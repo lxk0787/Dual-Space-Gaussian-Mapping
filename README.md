@@ -1,8 +1,8 @@
-# Dual-Space Gaussian Mixture Mapping for Open-Vocabulary Retrieval and Navigation
+# DGMM: Dual-Space Gaussian Mixture Mapping for Open-Vocabulary Retrieval and Navigation
 
 **Research implementation · IEEE RA-L manuscript companion · December 2026**
 
-This repository provides the implementation of our dual-space Gaussian mixture
+This repository provides the implementation of DGMM, our dual-space Gaussian mixture
 mapping system. It couples adaptive continuous occupied/free geometry, instance-
 constrained visual-language feature fusion and free-space-aware trajectory
 optimization to support compact indoor–outdoor maps, text retrieval and navigation.
@@ -159,7 +159,7 @@ See [copyright and third-party notices](LICENSE-NOTICE.md).
 ## Citation
 
 When referring to this implementation, please cite the accompanying manuscript
-*Dual-Space Gaussian Mixture Mapping for Open-Vocabulary Retrieval and Navigation*.
+*DGMM: Dual-Space Gaussian Mixture Mapping for Open-Vocabulary Retrieval and Navigation*.
 Bibliographic metadata will be updated when a public archival record is available.
 
 No publication acceptance, DOI or license grant is implied by the availability
