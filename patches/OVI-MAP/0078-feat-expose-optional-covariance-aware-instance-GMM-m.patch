@@ -1,0 +1,54 @@
+From 12aa03c2301cadecf31b05828315f156014456a7 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 8 Oct 2026 13:33:50 +0000
+Subject: [PATCH] feat: expose optional covariance-aware instance GMM merge
+ weight
+
+---
+ scripts/backend_runtime.py   | 2 ++
+ scripts/panoptic_mapping_.py | 2 ++
+ 2 files changed, 4 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 193702e..ff8c2d8 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -195,6 +195,7 @@ class BackendRuntime:
+         gmmap_lineage_gmm_boundary_orientation_consistency=0.70,
+         gmmap_lineage_gmm_boundary_plane_side_epsilon_m=0.01,
+         gmmap_lineage_gmm_boundary_crossing_penalty=0.0,
++        gmmap_lineage_gmm_shape_merge_weight=0.0,
+         gmmap_lineage_gmm_boundary_oriented_splits=False,
+         gmmap_lineage_gmm_boundary_soft_assignments=True,
+         gmmap_gaussian_instance_trace=False,
+@@ -848,6 +849,7 @@ class BackendRuntime:
+                     lineage_gmm_boundary_crossing_penalty=(
+                         gmmap_lineage_gmm_boundary_crossing_penalty
+                     ),
++                    lineage_gmm_shape_merge_weight=gmmap_lineage_gmm_shape_merge_weight,
+                     lineage_gmm_boundary_oriented_splits=(
+                         gmmap_lineage_gmm_boundary_oriented_splits
+                     ),
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 56600ef..bdae5ef 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -339,6 +339,7 @@ def parse_args():
+         "--gmmap_lineage_gmm_boundary_crossing_penalty",
+         type=float, default=0.0,
+     )
++    parse.add_argument("--gmmap_lineage_gmm_shape_merge_weight", type=float, default=0.0)
+     parse.add_argument(
+         "--gmmap_lineage_gmm_boundary_oriented_splits", action="store_true",
+     )
+@@ -1203,6 +1204,7 @@ def main(args):
+         gmmap_lineage_gmm_boundary_crossing_penalty=(
+             args.gmmap_lineage_gmm_boundary_crossing_penalty
+         ),
++        gmmap_lineage_gmm_shape_merge_weight=args.gmmap_lineage_gmm_shape_merge_weight,
+         gmmap_lineage_gmm_boundary_oriented_splits=(
+             args.gmmap_lineage_gmm_boundary_oriented_splits
+         ),
+-- 
+2.25.1
+

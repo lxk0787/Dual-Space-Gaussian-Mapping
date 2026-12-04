@@ -1,0 +1,42 @@
+{
+  "schema": "outdoor-three-full-development-scenes-v1",
+  "purpose": "Full-trajectory development gate; not held-out evaluation or cross-dataset macro",
+  "seed": 0,
+  "promotion_requires_all_three_complete": true,
+  "short_smoke_is_accuracy_evidence": false,
+  "freeze_baselines_after_provenance_validation": true,
+  "semantic_only_instance_metrics": null,
+  "scenes": {
+    "kitti360_0000": {
+      "dataset": "KITTI-360", "sequence": "0000", "start": 0, "end": 11468, "step": 11,
+      "expected_frames": 955,
+      "frame_reference": "/runs/kitti360-v22-public9/seq0000/seed-0/manifest.json",
+      "frame_reference_key": "selected_frames",
+      "selection": "all valid posed frames in the full registered step-11 trajectory; not all raw RGB frames",
+      "evaluation": "official static 44 windows, Cityscapes19, k=5, max distance 2m",
+      "max_depth_m": 80.0, "persistent_instance_gt": true,
+      "instance_metrics": ["AP25", "AP50", "AP75", "window_macro_instance_mIoU"],
+      "required_baselines": ["OVI-adapted", "RayFronts", "FindAnything-adapted", "NACLIP-3D", "Trident-3D"]
+    },
+    "semantickitti_08": {
+      "dataset": "SemanticKITTI", "sequence": "08", "start": 0, "end": 4071, "step": 1,
+      "expected_frames": 4071, "selection": "all 4071 frames",
+      "evaluation": "official 19-class all-return API; final surface nearest neighbour <=0.5m",
+      "temporal_mode": "retrospective final-map query; includes dynamic returns, not a static-only or causal result",
+      "max_depth_m": 80.0, "persistent_instance_gt": true,
+      "instance_metrics": ["scan_macro_matched_mIoU", "F1@25", "F1@50", "F1@75", "PQ", "LSTQ"],
+      "required_baselines": ["OVI-adapted", "RayFronts", "FindAnything-adapted", "NACLIP-3D", "Trident-3D"]
+    },
+    "tartanground_Downtown_P0000": {
+      "dataset": "TartanGround", "scene": "Downtown", "sequence": "Data_omni/P0000",
+      "start": 0, "end": 1125, "step": 11, "expected_frames": 103,
+      "selection": "entire registered trajectory at the frozen official frame_skip=10",
+      "evaluation": "RayFronts exact external surface path, 1m round-to-grid, k=5, 32 categories",
+      "ground_truth": "/runs/rayfronts-official-naradio-depth100/TartanAirDataset/Downtown/semseg_gt.pt",
+      "ground_truth_sha256": "7b44b2b3246f9556ed7c06203c5f062394cd2aeb02039d4d7395aad0bb0bff98",
+      "max_depth_m": 100.0, "persistent_instance_gt": false,
+      "instance_metrics": null,
+      "required_baselines": ["OVI-adapted", "RayFronts", "FindAnything-adapted", "NACLIP-3D", "Trident-3D", "ConceptFusion-3D"]
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "extends": "semantickitti_outdoor_v26_organized_lidar_dev.json",
+  "condition": "SemanticKITTI compact 64-line organized LiDAR GMMap",
+  "gmmap": {
+    "organized_lidar": {
+      "width": 256
+    }
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "performance_change": "retain all 64 vertical beams while z-buffering adjacent horizontal returns into a 4x256 atlas",
+    "heldout_sequences_used_for_tuning": false
+  }
+}

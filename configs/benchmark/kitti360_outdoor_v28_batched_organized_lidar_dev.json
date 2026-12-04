@@ -1,0 +1,12 @@
+{
+  "extends": "kitti360_outdoor_v26_organized_lidar_dev.json",
+  "condition": "KITTI-360 native organized LiDAR GMMap with one global fusion per sensor frame",
+  "gmmap": {
+    "geometry_view_batch_fusion": true
+  },
+  "protocol": {
+    "development_sequence": 0,
+    "performance_change": "four sector SPGF results are transformed first and fused into the global map once",
+    "heldout_sequences_used_for_tuning": false
+  }
+}

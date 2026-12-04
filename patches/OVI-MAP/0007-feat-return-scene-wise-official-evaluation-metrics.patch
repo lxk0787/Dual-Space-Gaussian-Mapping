@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 07:26:45 +0000
+Subject: [PATCH 07/24] feat: return scene-wise official evaluation metrics
+
+---
+ scripts/eval_inst_seg.py | 20 ++++++++++++++++++--
+ scripts/eval_sem_seg.py  | 11 +++++++++--
+ 2 files changed, 27 insertions(+), 4 deletions(-)
+
+diff --git a/scripts/eval_inst_seg.py b/scripts/eval_inst_seg.py
+index 6ad999b..dbb6a40 100644
+--- a/scripts/eval_inst_seg.py
++++ b/scripts/eval_inst_seg.py
+@@ -162,6 +162,24 @@ def assign_pred_inst_to_gt_inst(gt_inst_mesh_f, pred_inst_mesh_f, res_folder):
+     prec_75 = tp_75 / (tp_75 + fp_75)
+ 
+     print(f'{np.mean(gt_inst_iou_scores):.4f}\t{np.sum(weighted_iou_scores):.4f}\t{prec_75:.4f}\t{rec_75:.4f}\t{prec_50:.4f}\t{rec_50:.4f}\t{prec_25:.4f}\t{rec_25:.4f}')
++    return {
++        "instance_miou": float(np.mean(gt_inst_iou_scores)),
++        "instance_weighted_iou": float(np.sum(weighted_iou_scores)),
++        # OVI's paper table calls these AP@threshold, while the released code
++        # computes one operating-point mean precision (mP). Preserve both the
++        # requested table aliases and the exact implementation name.
++        "instance_ap75": float(prec_75),
++        "instance_ap50": float(prec_50),
++        "instance_ap25": float(prec_25),
++        "instance_mp75": float(prec_75),
++        "instance_mp50": float(prec_50),
++        "instance_mp25": float(prec_25),
++        "instance_recall75": float(rec_75),
++        "instance_recall50": float(rec_50),
++        "instance_recall25": float(rec_25),
++        "num_gt_instances": int(len(gt_inst_iou_scores)),
++        "num_pred_instances": int(tp_25 + fp_25),
++    }
+ 
+ 
+ 
+@@ -221,5 +239,3 @@ if __name__=="__main__":
+         args.scene_num = scene_id
+         # print(f'Processing scene: {scene_id}')
+         main(args)
+-
+-        
+\ No newline at end of file
+diff --git a/scripts/eval_sem_seg.py b/scripts/eval_sem_seg.py
+index 5043860..f0a4891 100644
+--- a/scripts/eval_sem_seg.py
++++ b/scripts/eval_sem_seg.py
+@@ -185,6 +185,15 @@ def eval_per_class_IoU(cfg_gt_mesh_list, cfg_pred_mesh_list, valid_ids, labels):
+     acc_values = np.array([i[1] for i in class_ious.values()])
+     print(f'\nmIoU\tmAcc')
+     print(f'{np.mean(iou_values):.4f}\t{np.mean(acc_values):.4f}')
++    return {
++        "semantic_miou": float(np.mean(iou_values)),
++        "semantic_macc": float(np.mean(acc_values)),
++        "num_present_classes": int(len(class_ious)),
++        "per_class": {
++            label: {"iou": float(values[0]), "accuracy": float(values[1])}
++            for label, values in class_ious.items()
++        },
++    }
+ 
+ 
+ 
+@@ -299,5 +308,3 @@ def main(args):
+ if __name__=="__main__":
+     args = parse_args()
+     main(args)
+-
+-        
+\ No newline at end of file

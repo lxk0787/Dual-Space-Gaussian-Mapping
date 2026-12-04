@@ -1,0 +1,31 @@
+{
+  "schema": "navigation_comparison_contract_v1",
+  "status": "measurement_contract_only_not_executed_official_baseline",
+  "reference_methods": ["Splat-Plan official", "FOCI official"],
+  "reference_sources": ["https://arxiv.org/abs/2403.02751", "https://arxiv.org/abs/2505.08510"],
+  "comparison_tracks": {
+    "paper_reproduction": "Use each original scene scale, task generator, robot, constraints, solver and collision model. Separate tables where protocols differ.",
+    "shared_map_adaptation": "All methods share sensor observations, occupied map, robot geometry, start-goal manifest, unknown-space policy, limits, timeout and independent path validator. Explicitly label adaptations, not original published scores.",
+    "free_space_ablation": "Same solver, collision checker, actual graph node budget, task set and optimizer; toggle only free-ellipsoid proposals/corridor initialization/cache. Share observation-derived known-space policy, even without free-ellipsoid acceleration. Do not change valid goals between arms."
+  },
+  "metrics": {
+    "success_rate": "Independent collision and dynamics validation plus terminal tolerance, divided by all pre-registered tasks, including timeout/failure.",
+    "planner_feasibility_rate": "Solver-reported feasibility; distinct from validated success.",
+    "path_length_m": "Success-only geometric arc length; additionally compare paired common successes.",
+    "minimum_signed_clearance_m": "Distance between robot boundary and obstacle geometry; not Mahalanobis distance. Separate map-relative and independent-reference validation.",
+    "terminal_error_m": "Executed terminal error for control experiments; planned polyline ending at goal is not navigation accuracy.",
+    "planning_time_s": "Search + collision/corridor + trajectory optimization, including GPU synchronization and CPU-GPU transfer. Report successes/all tasks and P50/P95.",
+    "preprocess_s": "Map conversion, index, free graph and other offline work, separately itemized.",
+    "cold_time_s": "Preprocessing plus first request; do not add dataset-average build time to an unrelated query percentile.",
+    "amortized_time_s": "Total preprocessing plus all query runtime divided by fixed request count, with actual reuse schedule.",
+    "dynamics": "Velocity, acceleration, orientation constraints and violation rates; mandatory for trajectory comparison.",
+    "memory_bytes": "Native map + language bank + planning structures + runtime peak RSS/VRAM, not graph bytes alone."
+  },
+  "tasks": {
+    "count": "Match each reproduced paper generator; Splat-Nav uses 100 requests per simulation scene. Shared-map adaptation must pre-register its count before running.",
+    "seeds": [0, 1, 2],
+    "report": "Scene-wise, seed-wise, mean/std and paired scene bootstrap 95% CI; retain all failures.",
+    "legacy_tasks": "Keep old camera-pose and supported-free-center diagnostics separately; never substitute supported tasks to hide invalid camera endpoints."
+  },
+  "unknown_values": "Use null/not measured; do not infer real-world collision freedom from an approximate representation alone."
+}

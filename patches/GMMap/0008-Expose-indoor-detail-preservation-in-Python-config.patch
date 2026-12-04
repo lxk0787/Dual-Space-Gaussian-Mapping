@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 11:17:35 +0000
+Subject: [PATCH 08/10] Expose indoor detail preservation in Python config
+
+---
+ src/python/bindings.cpp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 27feaff..d3a5d44 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -52,6 +52,7 @@ struct MapConfig {
+     int minimum_lines = 8;
+     int minimum_pixels = 200;
+     float free_space_distance_scale = 1.0f;
++    bool preserve_details_far_objects = false;
+ 
+     bool update_occupied = true;
+     bool update_free = true;
+@@ -123,6 +124,11 @@ gmm::map_param makeParameters(const MapConfig& config) {
+     frame.free_space_dist_scale = config.free_space_distance_scale;
+     frame.debug_row_idx = config.height / 2;
+     parameters.updateParameters();
++    // updateParameters() derives depth intervals and resets this upstream
++    // switch. Apply the explicit binding value afterwards so indoor runs can
++    // retain small distant structures when requested.
++    parameters.gmm_frame_param.preserve_details_far_objects =
++        config.preserve_details_far_objects;
+     return parameters;
+ }
+ 
+@@ -409,6 +415,7 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+         GMMAP_CONFIG_FIELD(minimum_lines)
+         GMMAP_CONFIG_FIELD(minimum_pixels)
+         GMMAP_CONFIG_FIELD(free_space_distance_scale)
++        GMMAP_CONFIG_FIELD(preserve_details_far_objects)
+         GMMAP_CONFIG_FIELD(update_occupied)
+         GMMAP_CONFIG_FIELD(update_free)
+         GMMAP_CONFIG_FIELD(fuse_across_frames)

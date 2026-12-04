@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "status": "office0-office1-failure-set-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v8_boundary",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v7.json",
+  "identity_owner": "official OVI online superpoint and global-instance fusion",
+  "geometry_owner": "native GMMap occupied/free geometry with complete RGB-D",
+  "representation": "causal per-instance incremental GMM with reversible CropFormer negative topology coreset",
+  "development_scenes": ["office0", "office1"],
+  "seed": 0,
+  "changes": {
+    "cropformer_positive_positive_boundary_only": true,
+    "boundary_voxel_m": 0.04,
+    "boundary_radius_m": 0.06,
+    "boundary_minimum_independent_views": 2,
+    "boundary_selected_frame_window": 10,
+    "native_depth_removed": false,
+    "instance_gmm_boundary_depth_used_as_positive_support": true,
+    "cross_boundary_component_assignment_or_merge": false
+  },
+  "scientific_boundary": {
+    "high_dimensional_language_per_gaussian": false,
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "semantic_owner": "OVI object-level SigLIP unchanged",
+    "not_tuned_on": ["room0", "office2", "Replica aggregate", "ScanNet aggregate"]
+  }
+}

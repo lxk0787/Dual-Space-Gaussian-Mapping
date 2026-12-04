@@ -1,0 +1,10 @@
+{
+  "extends": "outdoor_unified_u7_geometry_identity_v1.json",
+  "condition": "U8 active observed semantic support with parent-local surface competition; unchanged native geometry/frontend/online identity",
+  "gmmap": {"local_surface_publication": "competitive_observed"},
+  "provenance": {
+    "candidate": "U8",
+    "selection": "Pre-registered 2026-09-19 full KITTI3600000, SemanticKITTI08 and Downtown development; same candidate on natural transfer scenes, no per-scene thresholds",
+    "acceptance": "Per-scene semantic mIoU nondecrease and f-mIoU decrease at most .01; KITTI AP25/AP50 and SK matched mIoU/F1@25/F1@50 nondecrease. All failures retained; no macro winner across taxonomies."
+  }
+}

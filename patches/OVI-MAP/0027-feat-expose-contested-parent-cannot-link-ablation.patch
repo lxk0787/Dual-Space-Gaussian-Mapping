@@ -1,0 +1,57 @@
+From ac5702c0c1685e310f24187048b53a2380e1cc81 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 4 Aug 2026 03:04:01 +0000
+Subject: [PATCH] feat: expose contested-parent cannot-link ablation
+
+---
+ scripts/backend_runtime.py   | 4 ++++
+ scripts/panoptic_mapping_.py | 4 ++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index a32dfb0..4eac13d 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -109,6 +109,7 @@ class BackendRuntime:
+         gmmap_conflict_detail_max_sigma_m=0.08,
+         gmmap_conflict_detail_min_confirmations=1,
+         gmmap_conflict_detail_min_instance_observations=1,
++        gmmap_contested_parent_cannot_link=False,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+         gmmap_online_track_raw_boundary_constraints=False,
+@@ -245,6 +246,9 @@ class BackendRuntime:
+                     conflict_detail_min_instance_observations=(
+                         gmmap_conflict_detail_min_instance_observations
+                     ),
++                    contested_parent_cannot_link=(
++                        gmmap_contested_parent_cannot_link
++                    ),
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+                         gmmap_online_track_min_positive_frames
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 118f0da..ce5379f 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -172,6 +172,7 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_conflict_detail_min_instance_observations", type=int, default=1
+     )
++    parse.add_argument("--gmmap_contested_parent_cannot_link", action="store_true")
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+     parse.add_argument(
+@@ -647,6 +648,9 @@ def main(args):
+         gmmap_conflict_detail_min_instance_observations=(
+             args.gmmap_conflict_detail_min_instance_observations
+         ),
++        gmmap_contested_parent_cannot_link=(
++            args.gmmap_contested_parent_cannot_link
++        ),
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(
+             args.gmmap_online_track_min_positive_frames
+-- 
+2.25.1
+

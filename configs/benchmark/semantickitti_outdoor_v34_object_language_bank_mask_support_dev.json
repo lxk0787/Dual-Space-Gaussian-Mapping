@@ -1,0 +1,16 @@
+{
+  "extends": "semantickitti_outdoor_v33_object_language_bank_dev.json",
+  "condition": "v34 front-camera 80m evidence and object language bank with full-resolution mask-support crops",
+  "segmentation": {
+    "lightweight": {"crop_box_policy": "mask_support"}
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "development_frames": {"start": 0, "end": 100, "step": 1},
+    "change": "OpenCLIP proposal crop bounds are derived from exact full-resolution mask support; cached eSAM masks, metadata boxes, NMS and tracking remain unchanged",
+    "requires_new_class_prediction_cache": true,
+    "invalidates_metadata_crop_language_results": true,
+    "heldout_sequences_used_for_tuning": false,
+    "status": "corrected-crop functional development validation; not a heldout result"
+  }
+}

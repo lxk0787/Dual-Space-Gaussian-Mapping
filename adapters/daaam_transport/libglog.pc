@@ -1,0 +1,9 @@
+prefix=/data/envs/daaam-cpp
+exec_prefix=${prefix}
+libdir=${prefix}/lib
+includedir=${prefix}/include
+Name: glog
+Description: Conda glog 0.7.1 metadata for pinned upstream pkg-config consumer
+Version: 0.7.1
+Libs: -L${libdir} -lglog
+Cflags: -I${includedir} -DGLOG_USE_GLOG_EXPORT

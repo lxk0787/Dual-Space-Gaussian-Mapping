@@ -1,0 +1,60 @@
+From 3fb5b3794d3868ddfd9c3723ab65bc8261a91302 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 3 Sep 2026 08:19:24 +0000
+Subject: [PATCH] feat: trust persistent CropFormer cannot-links
+
+---
+ scripts/backend_runtime.py   | 4 ++++
+ scripts/panoptic_mapping_.py | 7 +++++++
+ 2 files changed, 11 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index fcf4653..35704b0 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -199,6 +199,7 @@ class BackendRuntime:
+         gmmap_ovi_merge_auditor_maximum_children=256,
+         gmmap_ovi_merge_auditor_maximum_pairs=4096,
+         gmmap_ovi_merge_auditor_maximum_points_per_observation=512,
++        gmmap_ovi_merge_auditor_require_explicit_boundary=True,
+         gmmap_sparse_semantic_cache=None,
+         gmmap_sparse_semantic_voxel_m=0.04,
+         gmmap_sparse_semantic_minimum_confidence=0.25,
+@@ -517,6 +518,9 @@ class BackendRuntime:
+                 maximum_points_per_observation=int(
+                     gmmap_ovi_merge_auditor_maximum_points_per_observation
+                 ),
++                require_explicit_rgb_depth_or_gap=bool(
++                    gmmap_ovi_merge_auditor_require_explicit_boundary
++                ),
+             )
+         )
+         self.last_surface_path = None
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 294de14..7729470 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -359,6 +359,10 @@ def parse_args():
+         "--gmmap_ovi_merge_auditor_maximum_points_per_observation", type=int,
+         default=512,
+     )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_allow_cropformer_only_boundary",
++        action="store_true",
++    )
+     parse.add_argument("--gmmap_sparse_semantic_cache", default=None)
+     parse.add_argument("--gmmap_sparse_semantic_voxel_m", type=float, default=0.04)
+     parse.add_argument(
+@@ -1156,6 +1160,9 @@ def main(args):
+         gmmap_ovi_merge_auditor_maximum_points_per_observation=(
+             args.gmmap_ovi_merge_auditor_maximum_points_per_observation
+         ),
++        gmmap_ovi_merge_auditor_require_explicit_boundary=(
++            not args.gmmap_ovi_merge_auditor_allow_cropformer_only_boundary
++        ),
+         gmmap_sparse_semantic_cache=args.gmmap_sparse_semantic_cache,
+         gmmap_sparse_semantic_voxel_m=args.gmmap_sparse_semantic_voxel_m,
+         gmmap_sparse_semantic_minimum_confidence=(
+-- 
+2.25.1
+

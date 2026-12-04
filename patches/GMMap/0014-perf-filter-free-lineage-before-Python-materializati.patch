@@ -1,0 +1,73 @@
+From 259d968c008e4e0d74daf245e41795e5b0ad8115 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 11 Sep 2026 08:05:00 +0000
+Subject: [PATCH] perf: filter free lineage before Python materialization
+
+---
+ src/python/bindings.cpp      | 24 ++++++++++++++++++++++++
+ tests/python_binding_test.py |  7 +++++++
+ 2 files changed, 31 insertions(+)
+
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 7841a99..38bbd16 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -634,6 +634,29 @@ public:
+         return result;
+     }
+ 
++    py::tuple drainOccupiedLineageEvents() {
++        // Drain the entire journal, including free events. Only avoid creating
++        // Python objects for entries an occupied-only consumer would discard.
++        const auto events = map_->drainLineageEvents();
++        py::list result;
++        for (const auto& event : events) {
++            if (event.kind != gmm::ComponentKind::kOccupied) continue;
++            py::dict record;
++            record["sequence"] = event.sequence;
++            record["operation"] = static_cast<std::uint8_t>(event.operation);
++            record["kind"] = static_cast<std::uint8_t>(event.kind);
++            record["result_id"] = event.result_id;
++            py::list sources;
++            for (const auto& source : event.sources) {
++                sources.append(py::make_tuple(source.component_id,
++                                              source.evidence_weight));
++            }
++            record["sources"] = std::move(sources);
++            result.append(std::move(record));
++        }
++        return py::make_tuple(result, events.size());
++    }
++
+     std::uint64_t discardLineageEvents() {
+         return static_cast<std::uint64_t>(map_->drainLineageEvents().size());
+     }
+@@ -755,6 +778,7 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+         .def("byte_accounting", &InstanceMap::byteAccounting)
+         .def("lineage_events", &InstanceMap::lineageEvents)
+         .def("drain_lineage_events", &InstanceMap::drainLineageEvents)
++        .def("drain_occupied_lineage_events", &InstanceMap::drainOccupiedLineageEvents)
+         .def("discard_lineage_events", &InstanceMap::discardLineageEvents)
+         .def("serialized_size_bytes", &InstanceMap::serializedSizeBytes)
+         .def("save", &InstanceMap::save)
+diff --git a/tests/python_binding_test.py b/tests/python_binding_test.py
+index f76b6b1..16846b2 100644
+--- a/tests/python_binding_test.py
++++ b/tests/python_binding_test.py
+@@ -40,6 +40,13 @@ batch_map.integrate_depth_batch(
+ )
+ assert all_components(batch_map, True)
+ assert batch_map.component_statistics()["occupied_components"] > 0
++all_events = batch_map.lineage_events()
++occupied_events, total_events = batch_map.drain_occupied_lineage_events()
++assert total_events == len(all_events)
++assert occupied_events == [event for event in all_events if event["kind"] == 0]
++assert all_events and len(occupied_events) < total_events
++assert batch_map.lineage_events() == []
++assert batch_map.drain_occupied_lineage_events() == ([], 0)
+ try:
+     batch_map.integrate_depth_batch(
+         depth[None], np.zeros((2, 4, 4), dtype=np.float32)
+-- 
+2.25.1
+

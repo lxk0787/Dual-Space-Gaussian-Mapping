@@ -1,0 +1,16 @@
+{
+  "extends": "semantickitti_outdoor_v26_organized_lidar_dev.json",
+  "condition": "SemanticKITTI range-adaptive organized LiDAR GMMap v31",
+  "gmmap": {
+    "organized_lidar": {
+      "width": 512,
+      "near_width": 256,
+      "near_max_range_m": 20.0
+    }
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "performance_change": "20 m near field is quantized to 256 angular bins; far field retains 512 bins and all 64 vertical beams",
+    "heldout_sequences_used_for_tuning": false
+  }
+}

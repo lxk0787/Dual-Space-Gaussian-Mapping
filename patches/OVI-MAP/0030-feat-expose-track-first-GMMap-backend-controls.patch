@@ -1,0 +1,60 @@
+From 1a09803cdf5b9c6b3a354c55fc74a7a16a9b9b1d Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 4 Aug 2026 10:59:25 +0000
+Subject: [PATCH] feat: expose track-first GMMap backend controls
+
+---
+ scripts/backend_runtime.py   | 6 ++++++
+ scripts/panoptic_mapping_.py | 6 ++++++
+ 2 files changed, 12 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index d8c16ad..7323784 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -122,6 +122,9 @@ class BackendRuntime:
+         gmmap_partition_association_weight=1.0,
+         gmmap_partition_decode_min_likelihood=0.35,
+         gmmap_partition_override_margin=0.05,
++        gmmap_track_first=False,
++        gmmap_track_first_window=5,
++        gmmap_observation_replay_dir=None,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+         gmmap_online_track_raw_boundary_constraints=False,
+@@ -281,6 +284,9 @@ class BackendRuntime:
+                         gmmap_partition_decode_min_likelihood
+                     ),
+                     partition_override_margin=gmmap_partition_override_margin,
++                    track_first_enabled=gmmap_track_first,
++                    track_first_window=gmmap_track_first_window,
++                    observation_replay_dir=gmmap_observation_replay_dir,
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+                         gmmap_online_track_min_positive_frames
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 6242a29..3bd263d 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -185,6 +185,9 @@ def parse_args():
+     parse.add_argument("--gmmap_partition_association_weight", type=float, default=1.0)
+     parse.add_argument("--gmmap_partition_decode_min_likelihood", type=float, default=0.35)
+     parse.add_argument("--gmmap_partition_override_margin", type=float, default=0.05)
++    parse.add_argument("--gmmap_track_first", action="store_true")
++    parse.add_argument("--gmmap_track_first_window", type=int, default=5)
++    parse.add_argument("--gmmap_observation_replay_dir", type=str, default=None)
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+     parse.add_argument(
+@@ -690,6 +693,9 @@ def main(args):
+             args.gmmap_partition_decode_min_likelihood
+         ),
+         gmmap_partition_override_margin=args.gmmap_partition_override_margin,
++        gmmap_track_first=args.gmmap_track_first,
++        gmmap_track_first_window=args.gmmap_track_first_window,
++        gmmap_observation_replay_dir=args.gmmap_observation_replay_dir,
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(
+             args.gmmap_online_track_min_positive_frames
+-- 
+2.25.1

@@ -1,0 +1,271 @@
+From ec161014cc3e3d92826b2966d84bfc0d33fc8791 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 4 Sep 2026 02:24:42 +0000
+Subject: [PATCH] feat: reconnect audited lineages through current roots
+
+---
+ scripts/backend_runtime.py            | 73 ++++++++++++++++-----
+ scripts/panoptic_mapping_.py          | 14 +++++
+ scripts/tests/test_backend_runtime.py | 91 +++++++++++++++++++++++++++
+ 3 files changed, 164 insertions(+), 14 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 378a541..ec3d2a3 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -209,6 +209,8 @@ class BackendRuntime:
+         gmmap_ovi_merge_auditor_maximum_pairs=4096,
+         gmmap_ovi_merge_auditor_maximum_points_per_observation=512,
+         gmmap_ovi_merge_auditor_require_explicit_boundary=True,
++        gmmap_ovi_merge_auditor_minimum_reconnect_support=0.0,
++        gmmap_ovi_merge_auditor_minimum_reconnect_margin=0.0,
+         gmmap_ovi_merge_auditor_transfer_object_history=False,
+         gmmap_sparse_semantic_cache=None,
+         gmmap_sparse_semantic_voxel_m=0.04,
+@@ -535,6 +537,12 @@ class BackendRuntime:
+                 require_explicit_rgb_depth_or_gap=bool(
+                     gmmap_ovi_merge_auditor_require_explicit_boundary
+                 ),
++                minimum_reconnect_support=float(
++                    gmmap_ovi_merge_auditor_minimum_reconnect_support
++                ),
++                minimum_reconnect_margin=float(
++                    gmmap_ovi_merge_auditor_minimum_reconnect_margin
++                ),
+             )
+         )
+         self.last_surface_path = None
+@@ -1566,14 +1574,17 @@ class BackendRuntime:
+                 known_labels = set(self._ovi_superpoint_parent)
+                 known_labels.update(self._ovi_superpoint_parent.values())
+                 known_labels.update(segment_labels)
+-                label_to_internal = {}
+-                for label in sorted(known_labels):
+-                    root = resolve_superpoint(label)
+-                    ovi_id = assignments.get(root, 0)
+-                    if ovi_id > 0:
+-                        label_to_internal[int(label)] = (
+-                            self._ovi_to_internal_instance[ovi_id]
+-                        )
++                # Audit current authoritative roots first.  Expanding every
++                # retained historical label before the audit allowed an old
++                # child to remain published after its superpoint had merged
++                # into a larger root, yielding a pure but tiny duplicate
++                # instance.  Raw lineage GMM statistics stay historical; only
++                # their reversible resolver follows the current root graph.
++                root_to_internal = {
++                    int(root): int(self._ovi_to_internal_instance[ovi_id])
++                    for root, ovi_id in sorted(assignments.items())
++                    if int(root) > 0 and int(ovi_id) > 0
++                }
+                 if merge_auditor is not None and merge_auditor.config.enabled:
+                     merge_audit_started = time.perf_counter()
+                     from gmmapro.tracking import LineageAuditObservation
+@@ -1602,9 +1613,36 @@ class BackendRuntime:
+                         int(frame.frame_id), observations,
+                         np.asarray(frame.rgb), np.asarray(frame.depth_m),
+                     )
+-                    label_to_internal = merge_auditor.resolve(
+-                        label_to_internal,
++                    lineage_roots = {
++                        int(label): int(resolve_superpoint(label))
++                        for label in sorted(known_labels)
++                    }
++                    base_label_to_internal = {
++                        int(label): int(root_to_internal[root])
++                        for label, root in sorted(lineage_roots.items())
++                        if root in root_to_internal
++                    }
++                    reconnect_query = None
++                    if (
++                        merge_auditor.config.minimum_reconnect_support > 0.0
++                        and hasattr(
++                            self.backend,
++                            "external_lineage_spatial_reconnect_scores",
++                        )
++                    ):
++                        reconnect_query = lambda labels, proposed: {
++                            int(instance): float(score)
++                            for instance, score in self.backend
++                            .external_lineage_spatial_reconnect_scores(
++                                labels, base_label_to_internal
++                            ).items()
++                            if int(instance) != int(proposed)
++                        }
++                    root_to_internal = merge_auditor.resolve(
++                        root_to_internal,
+                         self.backend.allocate_external_instance,
++                        lineage_roots=lineage_roots,
++                        reconnect_scores=reconnect_query,
+                     )
+                     pending_splits = getattr(
+                         self, "_pending_instance_splits", None
+@@ -1614,13 +1652,19 @@ class BackendRuntime:
+                     split_events = merge_auditor.drain_split_events()
+                     if self.gmmap_ovi_merge_auditor_transfer_object_history:
+                         pending_splits.extend(split_events)
+-                    internal_ids = [
+-                        int(label_to_internal.get(int(label), internal))
+-                        for label, internal in zip(segment_labels, internal_ids)
+-                    ]
+                     timings["runtime_ovi_merge_auditor_us"] = int(
+                         (time.perf_counter() - merge_audit_started) * 1.0e6
+                     )
++                label_to_internal = {}
++                for label in sorted(known_labels):
++                    root = int(resolve_superpoint(label))
++                    internal = root_to_internal.get(root)
++                    if internal is not None:
++                        label_to_internal[int(label)] = int(internal)
++                internal_ids = [
++                    int(root_to_internal.get(int(label), internal))
++                    for label, internal in zip(segment_labels, internal_ids)
++                ]
+                 self.backend.set_external_evidence_label_map(label_to_internal)
+                 if getattr(
+                     self, "gmmap_online_ovi_surface_incremental", False
+@@ -2419,6 +2463,7 @@ class BackendRuntime:
+                 "event": "ovi-merge-auditor-final",
+                 "statistics": merge_auditor.statistics(),
+                 "pairs": list(merge_auditor.audit_records()),
++                "reconnections": list(merge_auditor.reconnect_records()),
+             })
+         return events
+ 
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index b79079e..e4d8f7f 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -366,6 +366,14 @@ def parse_args():
+         "--gmmap_ovi_merge_auditor_allow_cropformer_only_boundary",
+         action="store_true",
+     )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_minimum_reconnect_support",
++        type=float, default=0.0,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_minimum_reconnect_margin",
++        type=float, default=0.0,
++    )
+     parse.add_argument(
+         "--gmmap_ovi_merge_auditor_transfer_object_history",
+         action="store_true",
+@@ -1172,6 +1180,12 @@ def main(args):
+         gmmap_ovi_merge_auditor_require_explicit_boundary=(
+             not args.gmmap_ovi_merge_auditor_allow_cropformer_only_boundary
+         ),
++        gmmap_ovi_merge_auditor_minimum_reconnect_support=(
++            args.gmmap_ovi_merge_auditor_minimum_reconnect_support
++        ),
++        gmmap_ovi_merge_auditor_minimum_reconnect_margin=(
++            args.gmmap_ovi_merge_auditor_minimum_reconnect_margin
++        ),
+         gmmap_ovi_merge_auditor_transfer_object_history=(
+             args.gmmap_ovi_merge_auditor_transfer_object_history
+         ),
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 36d1bf2..7d1f1c8 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -468,6 +468,97 @@ def test_merge_auditor_revises_only_lineage_resolver_after_three_views():
+     assert runtime.drain_instance_splits() == ()
+ 
+ 
++def test_merge_auditor_child_follows_current_superpoint_root():
++    class MergingShadow:
++        def __init__(self):
++            self.index = 0
++
++        def integrate(self, frame):
++            pass
++
++        def frame_instance_associations(self):
++            packets = (
++                {
++                    "segment_superpoint_labels": [101, 102],
++                    "segment_global_instance_ids": [12, 12],
++                    "label_instance_assignments": [(101, 12), (102, 12)],
++                    "superpoint_merges": [],
++                    "instance_redirects": [],
++                    "instance_split_conflicts": [],
++                },
++                {
++                    "segment_superpoint_labels": [101, 103],
++                    "segment_global_instance_ids": [12, 12],
++                    "label_instance_assignments": [(101, 12), (103, 12)],
++                    "superpoint_merges": [(102, 103)],
++                    "instance_redirects": [],
++                    "instance_split_conflicts": [],
++                },
++            )
++            packet = packets[self.index]
++            self.index += 1
++            return packet
++
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "common_surface"
++    runtime.gmmap_association_source = "ovi_label_lineage"
++    runtime.backend = AssignedGMMapBackend()
++    runtime._surface_backend = MergingShadow()
++    runtime._ovi_to_internal_instance = {}
++    runtime._ovi_superpoint_parent = {}
++    runtime._ovi_label_to_global_instance = {}
++    runtime._ovi_association_frames = 0
++    runtime._ovi_association_redirects = 0
++    runtime._ovi_association_split_conflicts = 0
++    runtime._ovi_association_segments = 0
++    runtime._ovi_association_background_segments = 0
++    runtime._ovi_superpoint_merges = 0
++    runtime._ovi_association_audit = []
++    runtime._ovi_merge_auditor = ReversibleLineageMergeAuditor(
++        LineageMergeAuditConfig(
++            enabled=True,
++            minimum_confirmations=1,
++            minimum_points=4,
++            minimum_bhattacharyya=.01,
++            minimum_trace_overlap=.01,
++        )
++    )
++    runtime.gmmap_ovi_merge_auditor_transfer_object_history = True
++
++    left_mask = np.zeros((8, 8), bool); left_mask[:, :4] = True
++    right_mask = np.zeros((8, 8), bool); right_mask[:, 4:] = True
++    rgb = np.zeros((8, 8, 3), np.uint8); rgb[:, 4:] = 255
++    left_points = np.column_stack((
++        np.linspace(0.00, 0.03, 16), np.linspace(0.00, 0.03, 16),
++        np.ones(16),
++    )).astype(np.float32)
++    right_points = left_points.copy(); right_points[:, 0] += .20
++    entities = (
++        SimpleNamespace(
++            upstream_segment=SimpleNamespace(instance_label=1),
++            points_world=left_points, mask=left_mask,
++        ),
++        SimpleNamespace(
++            upstream_segment=SimpleNamespace(instance_label=2),
++            points_world=right_points, mask=right_mask,
++        ),
++    )
++    for frame_id in range(2):
++        runtime.integrate(SimpleNamespace(
++            frame_id=frame_id, entities=entities, rgb=rgb,
++            depth_m=np.ones((8, 8), np.float32),
++        ))
++
++    labeled = [call for call in runtime.backend.calls if call[0] == "labeled"]
++    assert labeled[0][2] == (1, 2)
++    assert labeled[1][2] == (1, 2)
++    resolvers = [call[1] for call in runtime.backend.calls if call[0] == "resolver"]
++    assert resolvers[0] == {101: 1, 102: 2}
++    assert resolvers[1] == {101: 1, 102: 2, 103: 2}
++    assert runtime.drain_instance_splits() == ((1, 2),)
++
++
+ def test_split_feature_history_is_deep_copied_without_new_query():
+     parent_view = np.asarray([[1, 0], [0, 1]], np.uint8)
+     parent_feature = np.asarray([0.2, 0.8], np.float32)
+-- 
+2.25.1
+

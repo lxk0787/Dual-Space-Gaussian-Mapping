@@ -1,0 +1,344 @@
+From 5dd53f35519d9a713bcb1def119dc4f8320dd1d9 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 27 Aug 2026 12:35:35 +0000
+Subject: [PATCH] feat: consume sparse RADSeg modes after identity raycast
+
+---
+ scripts/backend_runtime.py            | 151 ++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py          |  48 ++++++++
+ scripts/tests/test_backend_runtime.py |  49 +++++++++
+ 3 files changed, 248 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 8a0c6a2..86592aa 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -6,6 +6,7 @@ import sys
+ import time
+ from concurrent.futures import ThreadPoolExecutor
+ 
++import cv2
+ import numpy as np
+ from plyfile import PlyData, PlyElement
+ 
+@@ -175,6 +176,15 @@ class BackendRuntime:
+         gmmap_lineage_gmm_boundary_radius_m=0.06,
+         gmmap_lineage_gmm_boundary_minimum_views=2,
+         gmmap_lineage_gmm_boundary_window_frames=10,
++        gmmap_sparse_semantic_cache=None,
++        gmmap_sparse_semantic_voxel_m=0.04,
++        gmmap_sparse_semantic_minimum_confidence=0.25,
++        gmmap_sparse_semantic_minimum_views=2,
++        gmmap_sparse_semantic_maximum_modes_per_object_class=8,
++        gmmap_sparse_semantic_override_minimum_score=0.55,
++        gmmap_sparse_semantic_override_margin=0.15,
++        gmmap_sparse_semantic_boundary_band_px=3,
++        gmmap_sparse_semantic_small_region_pixels=5000,
+         gmmap_preserve_ovi_semantic_raycast=False,
+         gmmap_final_ovi_surface_compaction=False,
+         gmmap_online_ovi_surface_gmm=False,
+@@ -300,6 +310,28 @@ class BackendRuntime:
+         self.gmmap_preserve_ovi_semantic_raycast = bool(
+             gmmap_preserve_ovi_semantic_raycast
+         )
++        self.gmmap_sparse_semantic_cache = (
++            None if gmmap_sparse_semantic_cache is None
++            else Path(gmmap_sparse_semantic_cache).resolve()
++        )
++        if self.gmmap_sparse_semantic_cache is not None and backend_name != "gmmap_instance":
++            raise ValueError("sparse semantic modes require the GMMap backend")
++        self.gmmap_sparse_semantic_boundary_band_px = int(
++            gmmap_sparse_semantic_boundary_band_px
++        )
++        self.gmmap_sparse_semantic_small_region_pixels = int(
++            gmmap_sparse_semantic_small_region_pixels
++        )
++        if (
++            self.gmmap_sparse_semantic_boundary_band_px < 0
++            or self.gmmap_sparse_semantic_small_region_pixels <= 0
++        ):
++            raise ValueError("invalid sparse semantic visual-detail gate")
++        self._sparse_semantic_frames = 0
++        self._sparse_semantic_missing_frames = 0
++        self._sparse_semantic_points = 0
++        self._sparse_semantic_detail_points = 0
++        self._sparse_semantic_observation_us = 0
+         if gmmap_final_ovi_surface_compaction and not (
+             gmmap_identity_conditioned_lineage_gmm
+             and gmmap_association_source == "ovi_label_lineage"
+@@ -680,6 +712,25 @@ class BackendRuntime:
+                     lineage_gmm_boundary_window_frames=(
+                         gmmap_lineage_gmm_boundary_window_frames
+                     ),
++                    sparse_semantic_modes=(
++                        gmmap_sparse_semantic_cache is not None
++                    ),
++                    sparse_semantic_voxel_m=gmmap_sparse_semantic_voxel_m,
++                    sparse_semantic_minimum_confidence=(
++                        gmmap_sparse_semantic_minimum_confidence
++                    ),
++                    sparse_semantic_minimum_views=(
++                        gmmap_sparse_semantic_minimum_views
++                    ),
++                    sparse_semantic_maximum_modes_per_object_class=(
++                        gmmap_sparse_semantic_maximum_modes_per_object_class
++                    ),
++                    sparse_semantic_override_minimum_score=(
++                        gmmap_sparse_semantic_override_minimum_score
++                    ),
++                    sparse_semantic_override_margin=(
++                        gmmap_sparse_semantic_override_margin
++                    ),
+                     lineage_gmm_external_validity_resolver=(
+                         gmmap_online_ovi_surface_incremental
+                     ),
+@@ -940,6 +991,93 @@ class BackendRuntime:
+             points_camera @ pose[:3, :3].T + pose[:3, 3], dtype=np.float32
+         )
+ 
++    def observe_sparse_semantics(self, frame, object_mask):
++        """Reverse-project cached top-k RADSeg evidence to local object modes.
++
++        The call is deliberately after instance raycast: it cannot participate
++        in association or alter an object ID. Only occupied depth pixels near a
++        persistent visual detail region are consumed.
++        """
++        if self.gmmap_sparse_semantic_cache is None:
++            return 0
++        cache_path = self.gmmap_sparse_semantic_cache / "{:06d}.npz".format(
++            int(frame.frame_id)
++        )
++        if not cache_path.is_file():
++            self._sparse_semantic_missing_frames += 1
++            raise FileNotFoundError("missing RADSeg evidence cache: {}".format(cache_path))
++        started = time.perf_counter()
++        with np.load(cache_path) as cache:
++            class_ids = np.asarray(cache["topk_labels"], np.uint16)
++            confidence = np.asarray(cache["topk_confidence"], np.float32)
++        depth = np.asarray(frame.depth_m, np.float32)
++        objects = np.asarray(object_mask, np.uint32)
++        if frame.constraint_masks is None:
++            raise ValueError("sparse semantic modes require CropFormer constraints")
++        constraints = np.asarray(frame.constraint_masks, np.int32)
++        if (
++            class_ids.shape[:2] != depth.shape
++            or confidence.shape != class_ids.shape
++            or objects.shape != depth.shape
++            or constraints.shape != depth.shape
++        ):
++            raise ValueError("RADSeg/CropFormer/depth cache shapes differ")
++
++        seam = np.zeros(depth.shape, bool)
++        vertical = (
++            (constraints[1:] > 0) & (constraints[:-1] > 0)
++            & (constraints[1:] != constraints[:-1])
++        )
++        horizontal = (
++            (constraints[:, 1:] > 0) & (constraints[:, :-1] > 0)
++            & (constraints[:, 1:] != constraints[:, :-1])
++        )
++        seam[1:] |= vertical; seam[:-1] |= vertical
++        seam[:, 1:] |= horizontal; seam[:, :-1] |= horizontal
++        radius = self.gmmap_sparse_semantic_boundary_band_px
++        if radius:
++            kernel = np.ones((2 * radius + 1, 2 * radius + 1), np.uint8)
++            seam = cv2.dilate(seam.astype(np.uint8), kernel).astype(bool)
++        positive = constraints[constraints > 0]
++        small_ids = np.empty(0, np.int32)
++        if len(positive):
++            ids, counts = np.unique(positive, return_counts=True)
++            small_ids = ids[counts <= self.gmmap_sparse_semantic_small_region_pixels]
++        detail = seam | np.isin(constraints, small_ids)
++        valid = (
++            detail & np.isfinite(depth) & (depth > 0.0) & (objects > 0)
++            & (class_ids[..., 0] > 0) & (confidence[..., 0] > 0.0)
++        )
++        rows, columns = np.nonzero(valid)
++        if len(rows) == 0:
++            self._sparse_semantic_frames += 1
++            return 0
++        values = depth[rows, columns]
++        intrinsics = np.asarray(frame.intrinsics, np.float32)
++        points_camera = np.column_stack((
++            (columns.astype(np.float32) - intrinsics[0, 2])
++            * values / intrinsics[0, 0],
++            (rows.astype(np.float32) - intrinsics[1, 2])
++            * values / intrinsics[1, 1],
++            values,
++        ))
++        pose = np.asarray(frame.world_from_camera, np.float32)
++        points_world = np.ascontiguousarray(
++            points_camera @ pose[:3, :3].T + pose[:3, 3], np.float32
++        )
++        touched = self.backend.observe_sparse_semantic_modes(
++            points_world, objects[rows, columns], class_ids[rows, columns],
++            confidence[rows, columns], np.ones(len(rows), bool),
++            view_key=int(self._sparse_semantic_frames + 1),
++        )
++        self._sparse_semantic_frames += 1
++        self._sparse_semantic_points += int(len(rows))
++        self._sparse_semantic_detail_points += int(np.count_nonzero(detail))
++        self._sparse_semantic_observation_us += int(
++            (time.perf_counter() - started) * 1.0e6
++        )
++        return int(touched)
++
+     @staticmethod
+     def _surface_cell_statistics(points_world, voxel_m):
+         """Reduce a depth surface to exact per-cell sufficient statistics."""
+@@ -1841,6 +1979,19 @@ class BackendRuntime:
+             key: int(value)
+             for key, value in getattr(self, "_last_runtime_timing_us", {}).items()
+         })
++        result.update({
++            "sparse_semantic_frames": int(self._sparse_semantic_frames),
++            "sparse_semantic_missing_frames": int(
++                self._sparse_semantic_missing_frames
++            ),
++            "sparse_semantic_points": int(self._sparse_semantic_points),
++            "sparse_semantic_detail_points": int(
++                self._sparse_semantic_detail_points
++            ),
++            "sparse_semantic_observation_us": int(
++                self._sparse_semantic_observation_us
++            ),
++        })
+         if getattr(self, "gmmap_association_source", "native") in (
+             "ovi_shadow", "ovi_label_lineage"
+         ):
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index af221d0..de65afe 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -288,6 +288,28 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_lineage_gmm_boundary_window_frames", type=int, default=10
+     )
++    parse.add_argument("--gmmap_sparse_semantic_cache", default=None)
++    parse.add_argument("--gmmap_sparse_semantic_voxel_m", type=float, default=0.04)
++    parse.add_argument(
++        "--gmmap_sparse_semantic_minimum_confidence", type=float, default=0.25
++    )
++    parse.add_argument("--gmmap_sparse_semantic_minimum_views", type=int, default=2)
++    parse.add_argument(
++        "--gmmap_sparse_semantic_maximum_modes_per_object_class", type=int,
++        default=8,
++    )
++    parse.add_argument(
++        "--gmmap_sparse_semantic_override_minimum_score", type=float, default=0.55
++    )
++    parse.add_argument(
++        "--gmmap_sparse_semantic_override_margin", type=float, default=0.15
++    )
++    parse.add_argument(
++        "--gmmap_sparse_semantic_boundary_band_px", type=int, default=3
++    )
++    parse.add_argument(
++        "--gmmap_sparse_semantic_small_region_pixels", type=int, default=5000
++    )
+     parse.add_argument("--gmmap_preserve_ovi_semantic_raycast", action="store_true")
+     parse.add_argument("--gmmap_final_ovi_surface_compaction", action="store_true")
+     parse.add_argument("--gmmap_online_ovi_surface_gmm", action="store_true")
+@@ -988,6 +1010,29 @@ def main(args):
+         gmmap_lineage_gmm_boundary_window_frames=(
+             args.gmmap_lineage_gmm_boundary_window_frames
+         ),
++        gmmap_sparse_semantic_cache=args.gmmap_sparse_semantic_cache,
++        gmmap_sparse_semantic_voxel_m=args.gmmap_sparse_semantic_voxel_m,
++        gmmap_sparse_semantic_minimum_confidence=(
++            args.gmmap_sparse_semantic_minimum_confidence
++        ),
++        gmmap_sparse_semantic_minimum_views=(
++            args.gmmap_sparse_semantic_minimum_views
++        ),
++        gmmap_sparse_semantic_maximum_modes_per_object_class=(
++            args.gmmap_sparse_semantic_maximum_modes_per_object_class
++        ),
++        gmmap_sparse_semantic_override_minimum_score=(
++            args.gmmap_sparse_semantic_override_minimum_score
++        ),
++        gmmap_sparse_semantic_override_margin=(
++            args.gmmap_sparse_semantic_override_margin
++        ),
++        gmmap_sparse_semantic_boundary_band_px=(
++            args.gmmap_sparse_semantic_boundary_band_px
++        ),
++        gmmap_sparse_semantic_small_region_pixels=(
++            args.gmmap_sparse_semantic_small_region_pixels
++        ),
+         gmmap_preserve_ovi_semantic_raycast=(
+             args.gmmap_preserve_ovi_semantic_raycast
+         ),
+@@ -1332,6 +1377,9 @@ def main(args):
+         glo_inst_map = backend_runtime.raycast_instances(backend_frame)
+         raycast_s = time.perf_counter() - raycast_start
+         artifact_writer.save(pjoin(predictions_dir, f'{f_i:06d}.npy'), glo_inst_map)
++        # Decode-only semantic evidence is observed after identity raycast, so
++        # it cannot feed back into OVI/GMMap association for the current frame.
++        backend_runtime.observe_sparse_semantics(backend_frame, glo_inst_map)
+ 
+         if not select_by_vis:
+             depth_scaled[~valid_d_mask] = 0.0
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 25d4fe1..aa6bdf2 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -26,6 +26,55 @@ def test_cropformer_boundary_lifts_only_positive_positive_edges():
+     # are deliberately ignored.
+     assert len(points) == 5
+     assert set(points[:, 0].astype(int).tolist()) == {1, 2}
++
++
++def test_sparse_semantics_use_post_raycast_ids_and_selected_frame_ordinals(tmp_path):
++    class SemanticBackend:
++        def __init__(self):
++            self.calls = []
++
++        def observe_sparse_semantic_modes(
++            self, points, objects, classes, confidence, occupied,
++            view_key, detail_mask=None,
++        ):
++            self.calls.append((points, objects, classes, confidence, occupied, view_key))
++            return len(points)
++
++    labels = np.asarray([
++        [1, 1, 2, 2], [1, 1, 2, 2],
++        [1, 1, 2, 2], [1, 1, 2, 2],
++    ], np.int32)
++    for frame_id in (0, 10):
++        np.savez(
++            tmp_path / f"{frame_id:06d}.npz",
++            topk_labels=np.full((4, 4, 2), [3, 4], np.uint16),
++            topk_confidence=np.full((4, 4, 2), [0.9, 0.4], np.float32),
++        )
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.gmmap_sparse_semantic_cache = tmp_path
++    runtime.gmmap_sparse_semantic_boundary_band_px = 0
++    runtime.gmmap_sparse_semantic_small_region_pixels = 1
++    runtime._sparse_semantic_frames = 0
++    runtime._sparse_semantic_missing_frames = 0
++    runtime._sparse_semantic_points = 0
++    runtime._sparse_semantic_detail_points = 0
++    runtime._sparse_semantic_observation_us = 0
++    runtime.backend = SemanticBackend()
++    for frame_id in (0, 10):
++        frame = SimpleNamespace(
++            frame_id=frame_id, constraint_masks=labels,
++            depth_m=np.ones((4, 4), np.float32),
++            intrinsics=np.eye(3, dtype=np.float32),
++            world_from_camera=np.eye(4, dtype=np.float32),
++        )
++        # These IDs are the already raycast identities; RADSeg cannot select or
++        # merge them because observation occurs after raycast.
++        runtime.observe_sparse_semantics(
++            frame, np.full((4, 4), 7, np.uint32)
++        )
++    assert [call[-1] for call in runtime.backend.calls] == [1, 2]
++    assert all(np.all(call[1] == 7) for call in runtime.backend.calls)
++    assert runtime._sparse_semantic_missing_frames == 0
+ from causal_lineage_commit import CausalLineageCommit
+ 
+ 
+-- 
+2.25.1
+

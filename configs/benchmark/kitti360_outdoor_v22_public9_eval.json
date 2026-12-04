@@ -1,0 +1,26 @@
+{
+  "extends": "kitti360_outdoor_v22_frozen_transfer.json",
+  "condition": "KITTI-360 outdoor v22 frozen public-label nine-drive evaluation",
+  "status": "evaluation-only manifest; no map, semantic, surface, or instance threshold changes",
+  "protocol": {
+    "development_sequence": 0,
+    "heldout_sequences": [2, 3, 4, 5, 6, 7, 9, 10],
+    "public_local_gt_sequences": [0, 2, 3, 4, 5, 6, 7, 9, 10],
+    "hidden_submission_sequences_excluded": [8, 18],
+    "selected_frame_ranges": {
+      "0": {"start": 0, "end": 11468, "step": 11},
+      "2": {"start": 4391, "end": 16224, "step": 11},
+      "3": {"start": 2, "end": 1010, "step": 11},
+      "4": {"start": 2897, "end": 11326, "step": 11},
+      "5": {"start": 0, "end": 6542, "step": 11},
+      "6": {"start": 2, "end": 9571, "step": 11},
+      "7": {"start": 2, "end": 2903, "step": 11},
+      "9": {"start": 2, "end": 13839, "step": 11},
+      "10": {"start": 2, "end": 3314, "step": 11}
+    },
+    "range_rule": "all locally labeled public train drives; preserve each downloaded every-eleventh-frame sensor grid while covering the union of the drive's official 3D semantic windows; 0000/0005 use the pre-existing zero-offset v22 grid and evaluation clips to labeled windows",
+    "evaluation": "official KITTI-360 static windows primary; dynamic windows and every empty/failed window remain explicit",
+    "seed_policy": "deterministic cache-to-map execution; seed 0 plus a short three-seed hash audit",
+    "parameter_changes_from_v22": false
+  }
+}

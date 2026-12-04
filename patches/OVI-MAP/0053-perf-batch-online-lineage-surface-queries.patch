@@ -1,0 +1,533 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 7 Aug 2026 23:40:58 +0000
+Subject: [PATCH] perf: batch online lineage surface queries
+
+---
+ .../global_segment_map_py.h                   |   6 +-
+ .../src/global_segment_map_py.cpp             |  22 +-
+ scripts/backend_runtime.py                    | 234 ++++++++++++++++--
+ scripts/panoptic_mapping_.py                  |  24 ++
+ scripts/tests/test_backend_runtime.py         |  23 ++
+ 5 files changed, 285 insertions(+), 24 deletions(-)
+
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
+index 36c9a57..9b23fa0 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
+@@ -202,7 +202,11 @@ pybind11::array_t<uint16_t> queryInstanceLabels(
+ // a global object: Python keeps the reversible lineage->object resolver.
+ pybind11::array_t<uint16_t> querySuperpointLabels(
+     pybind11::array_t<float, pybind11::array::c_style |
+-                            pybind11::array::forcecast> points_world);
++                            pybind11::array::forcecast> points_world,
++    int query_threads = 1);
++
++// Exact LabelVoxel resolution used to validate cell-deduplicated queries.
++float labelVoxelSize() const { return map_config_.voxel_size; }
+ 
+ // Export the exact online association decision made for the segments inserted
+ // in the current frame.  Superpoint labels and global instance labels are
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+index b9c6db5..1f24d0f 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+@@ -930,13 +930,24 @@ pybind11::array_t<uint16_t> GlobalSegmentMap_py::queryInstanceLabels(
+ 
+ pybind11::array_t<uint16_t> GlobalSegmentMap_py::querySuperpointLabels(
+     pybind11::array_t<float, pybind11::array::c_style |
+-                            pybind11::array::forcecast> points_world) {
++                            pybind11::array::forcecast> points_world,
++    int query_threads) {
+     if (points_world.ndim() != 2 || points_world.shape(1) != 3) {
+         throw std::invalid_argument("points_world must have shape N x 3");
+     }
++    if (query_threads <= 0) {
++        throw std::invalid_argument("query_threads must be positive");
++    }
+     pybind11::array_t<uint16_t> result(points_world.shape(0));
+     auto points = points_world.unchecked<2>();
+     auto labels = result.mutable_unchecked<1>();
++    // The integration call has completed before this read-only query. Release
++    // the GIL and use a static schedule so query ordering and labels remain
++    // deterministic while independent LabelVoxel lookups run in parallel.
++    pybind11::gil_scoped_release release;
++#ifdef _OPENMP
++#pragma omp parallel for schedule(static) num_threads(query_threads)
++#endif
+     for (pybind11::ssize_t index = 0; index < points_world.shape(0); ++index) {
+         labels(index) = BackgroundLabel;
+         const Point query_point(points(index, 0), points(index, 1), points(index, 2));
+@@ -1179,7 +1190,9 @@ PYBIND11_MODULE(consistent_gsm, m)
+         .def("insertSegments", &GlobalSegmentMap_py::insertSegments)
+         .def("insertSegmentsOpen", &GlobalSegmentMap_py::insertSegmentsOpen)
+         .def("insertSegmentsPoseConfidence", &GlobalSegmentMap_py::insertSegmentsPoseConfidence)
+-        .def("integrateFrame", &GlobalSegmentMap_py::integrateFrame)
++        .def(
++            "integrateFrame", &GlobalSegmentMap_py::integrateFrame,
++            pybind11::call_guard<pybind11::gil_scoped_release>())
+         .def("LogSegmentsLabels", &GlobalSegmentMap_py::LogSegmentsLabels)
+         .def("clearTemporaryMemory", &GlobalSegmentMap_py::clearTemporaryMemory)
+         .def("generateMesh", &GlobalSegmentMap_py::generateMesh)
+@@ -1195,7 +1208,10 @@ PYBIND11_MODULE(consistent_gsm, m)
+         .def("initializeCameraRayCaster", &GlobalSegmentMap_py::initializeCameraRayCaster)
+         .def("raycastInstancePredictions", &GlobalSegmentMap_py::raycastInstancePredictions)
+         .def("queryInstanceLabels", &GlobalSegmentMap_py::queryInstanceLabels)
+-        .def("querySuperpointLabels", &GlobalSegmentMap_py::querySuperpointLabels)
++        .def(
++            "querySuperpointLabels", &GlobalSegmentMap_py::querySuperpointLabels,
++            pybind11::arg("points_world"), pybind11::arg("query_threads") = 1)
++        .def("labelVoxelSize", &GlobalSegmentMap_py::labelVoxelSize)
+         .def(
+             "frameInstanceAssociations",
+             &GlobalSegmentMap_py::frameInstanceAssociations,
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index d341945..412d7f4 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -4,6 +4,7 @@ import logging
+ from pathlib import Path
+ import sys
+ import time
++from concurrent.futures import ThreadPoolExecutor
+ 
+ import numpy as np
+ from plyfile import PlyData, PlyElement
+@@ -166,6 +167,7 @@ class BackendRuntime:
+         gmmap_lineage_gmm_budget_rebalance_interval=10,
+         gmmap_lineage_gmm_budget_maintenance_operations=16,
+         gmmap_lineage_gmm_conflict_consensus_ratio=0.0,
++        gmmap_lineage_gmm_minimum_cell_views=1,
+         gmmap_preserve_ovi_semantic_raycast=False,
+         gmmap_final_ovi_surface_compaction=False,
+         gmmap_online_ovi_surface_gmm=False,
+@@ -175,6 +177,9 @@ class BackendRuntime:
+         gmmap_online_ovi_surface_causal_commit=False,
+         gmmap_online_ovi_surface_min_observed_points=16,
+         gmmap_online_ovi_surface_validity_threshold=0.1,
++        gmmap_online_ovi_surface_cell_query=False,
++        gmmap_online_ovi_surface_query_threads=1,
++        gmmap_parallel_ovi_gmmap_integration=False,
+         gmmap_track_first=False,
+         gmmap_track_first_assignment_threshold=None,
+         gmmap_track_first_window=5,
+@@ -323,6 +328,8 @@ class BackendRuntime:
+             raise ValueError("causal lineage support must be positive")
+         if gmmap_online_ovi_surface_validity_threshold < 0.0:
+             raise ValueError("OVI surface validity threshold must be non-negative")
++        if gmmap_online_ovi_surface_query_threads <= 0:
++            raise ValueError("OVI surface query threads must be positive")
+         self.gmmap_online_ovi_surface_gmm = bool(gmmap_online_ovi_surface_gmm)
+         self.gmmap_online_ovi_surface_min_stable_frames = int(
+             gmmap_online_ovi_surface_min_stable_frames
+@@ -342,6 +349,23 @@ class BackendRuntime:
+         self.gmmap_online_ovi_surface_validity_threshold = float(
+             gmmap_online_ovi_surface_validity_threshold
+         )
++        self.gmmap_online_ovi_surface_cell_query = bool(
++            gmmap_online_ovi_surface_cell_query
++        )
++        self.gmmap_online_ovi_surface_query_threads = int(
++            gmmap_online_ovi_surface_query_threads
++        )
++        self.gmmap_parallel_ovi_gmmap_integration = bool(
++            gmmap_parallel_ovi_gmmap_integration
++        )
++        self._parallel_geometry_executor = (
++            ThreadPoolExecutor(max_workers=1, thread_name_prefix="gmmap-depth")
++            if self.gmmap_parallel_ovi_gmmap_integration
++            else None
++        )
++        self.gmmap_lineage_gmm_coreset_voxel_m = float(
++            gmmap_lineage_gmm_coreset_voxel_m
++        )
+         self._ovi_lineage_stability = {}
+         self._ovi_online_surface_valid_labels = set()
+         self._ovi_online_surface_ever_valid_labels = set()
+@@ -358,6 +382,12 @@ class BackendRuntime:
+         self._ovi_online_surface_cells = 0
+         self._ovi_online_surface_fits = 0
+         self._ovi_online_surface_query_us = 0
++        self._ovi_online_surface_projection_us = 0
++        self._ovi_online_surface_cell_reduction_us = 0
++        self._ovi_online_surface_label_query_us = 0
++        self._ovi_online_surface_resolver_us = 0
++        self._ovi_online_surface_observation_us = 0
++        self._ovi_online_surface_query_cells = 0
+         self._ovi_online_surface_fit_us = 0
+         self._ovi_online_surface_incremental_updates = 0
+         self._ovi_online_surface_incremental_update_us = 0
+@@ -614,6 +644,9 @@ class BackendRuntime:
+                     lineage_gmm_conflict_consensus_ratio=(
+                         gmmap_lineage_gmm_conflict_consensus_ratio
+                     ),
++                    lineage_gmm_minimum_cell_views=(
++                        gmmap_lineage_gmm_minimum_cell_views
++                    ),
+                     lineage_gmm_external_validity_resolver=(
+                         gmmap_online_ovi_surface_incremental
+                     ),
+@@ -827,6 +860,39 @@ class BackendRuntime:
+             points_camera @ pose[:3, :3].T + pose[:3, 3], dtype=np.float32
+         )
+ 
++    @staticmethod
++    def _surface_cell_statistics(points_world, voxel_m):
++        """Reduce a depth surface to exact per-cell sufficient statistics."""
++        points = np.asarray(points_world, np.float64).reshape(-1, 3)
++        if voxel_m <= 0.0:
++            raise ValueError("surface cell size must be positive")
++        if len(points) == 0:
++            return (
++                np.empty((0, 3), np.int64),
++                np.empty((0, 3), np.float64),
++                np.empty((0, 6), np.float64),
++                np.empty(0, np.float64),
++                np.empty((0, 3), np.float32),
++            )
++        coordinates = np.floor(points / float(voxel_m)).astype(np.int64)
++        unique, inverse = np.unique(coordinates, axis=0, return_inverse=True)
++        counts = np.bincount(inverse).astype(np.float64)
++        sums = np.column_stack([
++            np.bincount(inverse, weights=points[:, axis])
++            for axis in range(3)
++        ])
++        outer_values = np.column_stack((
++            points[:, 0] * points[:, 0], points[:, 0] * points[:, 1],
++            points[:, 0] * points[:, 2], points[:, 1] * points[:, 1],
++            points[:, 1] * points[:, 2], points[:, 2] * points[:, 2],
++        ))
++        outer_sums = np.column_stack([
++            np.bincount(inverse, weights=outer_values[:, axis])
++            for axis in range(6)
++        ])
++        centroids = np.ascontiguousarray(sums / counts[:, None], np.float32)
++        return unique, sums, outer_sums, counts, centroids
++
+     def _causal_lineage_committer(self):
+         committer = getattr(self, "_ovi_online_surface_committer", None)
+         if committer is None:
+@@ -849,8 +915,27 @@ class BackendRuntime:
+         if association_source in ("ovi_shadow", "ovi_label_lineage"):
+             # OVI owns only the online identity decision.  GMMap independently
+             # integrates depth and is the sole source of final raycast labels.
++            geometry_future = None
++            if (
++                getattr(self, "gmmap_parallel_ovi_gmmap_integration", False)
++                and self.backend_name == "gmmap_instance"
++            ):
++                def integrate_geometry_timed():
++                    geometry_started = time.perf_counter()
++                    self.backend.integrate_geometry(frame)
++                    return int(
++                        (time.perf_counter() - geometry_started) * 1.0e6
++                    )
++                geometry_future = self._parallel_geometry_executor.submit(
++                    integrate_geometry_timed
++                )
+             started = time.perf_counter()
+-            self._surface_backend.integrate(frame)
++            try:
++                self._surface_backend.integrate(frame)
++            except BaseException:
++                if geometry_future is not None:
++                    geometry_future.result()
++                raise
+             timings["runtime_common_surface_us"] = int(
+                 (time.perf_counter() - started) * 1.0e6
+             )
+@@ -1093,9 +1178,16 @@ class BackendRuntime:
+                 ),
+             })
+             started = time.perf_counter()
+-            self.backend.integrate_geometry(frame)
+-            timings["runtime_backend_geometry_us"] = int(
+-                (time.perf_counter() - started) * 1.0e6
++            if geometry_future is None:
++                self.backend.integrate_geometry(frame)
++                geometry_us = int(
++                    (time.perf_counter() - started) * 1.0e6
++                )
++            else:
++                geometry_us = int(geometry_future.result())
++            timings["runtime_backend_geometry_us"] = geometry_us
++            timings["runtime_parallel_shadow_geometry"] = int(
++                geometry_future is not None
+             )
+             started = time.perf_counter()
+             if association_source == "ovi_label_lineage":
+@@ -1113,16 +1205,74 @@ class BackendRuntime:
+                         "by online stable-surface GMM"
+                     )
+                 query_started = time.perf_counter()
++                phase_started = time.perf_counter()
+                 points_world = self._depth_world_points(frame)
++                self._ovi_online_surface_projection_us = getattr(
++                    self, "_ovi_online_surface_projection_us", 0
++                ) + int((time.perf_counter() - phase_started) * 1.0e6)
++                cell_query = bool(getattr(
++                    self, "gmmap_online_ovi_surface_cell_query", False
++                ))
++                raw_coordinates = sums_xyz = outer_sums = cell_counts = None
++                if cell_query:
++                    if not hasattr(self.gsm_node, "labelVoxelSize"):
++                        raise RuntimeError(
++                            "cell query requires consistent_gsm labelVoxelSize"
++                        )
++                    label_voxel_m = float(self.gsm_node.labelVoxelSize())
++                    coreset_voxel_m = float(
++                        self.gmmap_lineage_gmm_coreset_voxel_m
++                    )
++                    if not np.isclose(
++                        label_voxel_m, coreset_voxel_m, rtol=0.0, atol=1.0e-7
++                    ):
++                        raise RuntimeError(
++                            "cell query requires LabelVoxel and coreset grids "
++                            "to have the same resolution"
++                        )
++                    phase_started = time.perf_counter()
++                    (
++                        raw_coordinates, sums_xyz, outer_sums, cell_counts,
++                        query_points,
++                    ) = self._surface_cell_statistics(
++                        points_world, coreset_voxel_m
++                    )
++                    self._ovi_online_surface_cell_reduction_us = getattr(
++                        self, "_ovi_online_surface_cell_reduction_us", 0
++                    ) + int((time.perf_counter() - phase_started) * 1.0e6)
++                else:
++                    query_points = points_world
++                    cell_counts = np.ones(len(points_world), np.float64)
++                phase_started = time.perf_counter()
+                 raw_labels = np.asarray(
+-                    self.gsm_node.querySuperpointLabels(points_world),
++                    self.gsm_node.querySuperpointLabels(
++                        query_points,
++                        int(self.gmmap_online_ovi_surface_query_threads),
++                    ) if cell_query else self.gsm_node.querySuperpointLabels(
++                        query_points
++                    ),
+                     dtype=np.uint16,
+                 ).reshape(-1)
+-                if len(raw_labels) != len(points_world):
++                self._ovi_online_surface_label_query_us = getattr(
++                    self, "_ovi_online_surface_label_query_us", 0
++                ) + int((time.perf_counter() - phase_started) * 1.0e6)
++                if len(raw_labels) != len(query_points):
+                     raise RuntimeError("OVI superpoint query changed point count")
++                self._ovi_online_surface_query_cells = getattr(
++                    self, "_ovi_online_surface_query_cells", 0
++                ) + int(len(query_points))
++                phase_started = time.perf_counter()
+                 resolved_labels = np.zeros(len(raw_labels), np.uint32)
+                 observed_support = {}
+-                for raw_label in sorted(int(value) for value in np.unique(raw_labels)):
++                unique_raw, raw_inverse = np.unique(
++                    raw_labels, return_inverse=True
++                )
++                support_by_raw = np.bincount(
++                    raw_inverse, weights=cell_counts
++                )
++                resolved_by_raw = np.zeros(len(unique_raw), np.uint32)
++                for raw_index, raw_value in enumerate(unique_raw):
++                    raw_label = int(raw_value)
+                     if raw_label <= 0:
+                         continue
+                     root = int(resolve_superpoint(raw_label))
+@@ -1136,7 +1286,7 @@ class BackendRuntime:
+                         if accepted_root:
+                             observed_support[root] = (
+                                 observed_support.get(root, 0)
+-                                + int(np.count_nonzero(raw_labels == raw_label))
++                                + int(round(float(support_by_raw[raw_index])))
+                             )
+                     else:
+                         stable = self._ovi_lineage_stability.get(root)
+@@ -1147,7 +1297,8 @@ class BackendRuntime:
+                             and root in label_to_internal
+                         )
+                     if accepted_root:
+-                        resolved_labels[raw_labels == raw_label] = root
++                        resolved_by_raw[raw_index] = root
++                resolved_labels = resolved_by_raw[raw_inverse]
+                 if getattr(
+                     self, "gmmap_online_ovi_surface_causal_commit", False
+                 ):
+@@ -1199,26 +1350,51 @@ class BackendRuntime:
+                     self._ovi_online_surface_identity_resets = (
+                         committer.identity_resets
+                     )
++                self._ovi_online_surface_resolver_us = getattr(
++                    self, "_ovi_online_surface_resolver_us", 0
++                ) + int((time.perf_counter() - phase_started) * 1.0e6)
+                 accepted = resolved_labels > 0
+                 cells = 0
+                 if np.any(accepted):
+-                    observation_args = (
+-                        points_world[accepted], resolved_labels[accepted]
+-                    )
+-                    if getattr(
+-                        self, "gmmap_online_ovi_surface_incremental", False
+-                    ):
+-                        cells = self.backend.observe_identity_gmm_surface(
+-                            *observation_args, view_key=int(frame.frame_id)
++                    phase_started = time.perf_counter()
++                    if cell_query:
++                        cells = self.backend.observe_identity_gmm_surface_cells(
++                            resolved_labels[accepted],
++                            raw_coordinates[accepted],
++                            sums_xyz[accepted],
++                            outer_sums[accepted],
++                            cell_counts[accepted],
++                            view_key=(
++                                int(frame.frame_id)
++                                if getattr(
++                                    self,
++                                    "gmmap_online_ovi_surface_incremental",
++                                    False,
++                                )
++                                else None
++                            ),
+                         )
+                     else:
+-                        cells = self.backend.observe_identity_gmm_surface(
+-                            *observation_args
++                        observation_args = (
++                            points_world[accepted], resolved_labels[accepted]
+                         )
++                        if getattr(
++                            self, "gmmap_online_ovi_surface_incremental", False
++                        ):
++                            cells = self.backend.observe_identity_gmm_surface(
++                                *observation_args, view_key=int(frame.frame_id)
++                            )
++                        else:
++                            cells = self.backend.observe_identity_gmm_surface(
++                                *observation_args
++                            )
++                    self._ovi_online_surface_observation_us = getattr(
++                        self, "_ovi_online_surface_observation_us", 0
++                    ) + int((time.perf_counter() - phase_started) * 1.0e6)
+                 self._ovi_online_surface_frames += 1
+                 self._ovi_online_surface_points += int(len(points_world))
+                 self._ovi_online_surface_accepted_points += int(
+-                    np.count_nonzero(accepted)
++                    round(float(np.sum(cell_counts[accepted])))
+                 )
+                 self._ovi_online_surface_cells += int(cells)
+                 self._ovi_online_surface_query_us += int(
+@@ -1541,6 +1717,24 @@ class BackendRuntime:
+                 "ovi_online_surface_query_us": getattr(
+                     self, "_ovi_online_surface_query_us", 0
+                 ),
++                "ovi_online_surface_projection_us": getattr(
++                    self, "_ovi_online_surface_projection_us", 0
++                ),
++                "ovi_online_surface_cell_reduction_us": getattr(
++                    self, "_ovi_online_surface_cell_reduction_us", 0
++                ),
++                "ovi_online_surface_label_query_us": getattr(
++                    self, "_ovi_online_surface_label_query_us", 0
++                ),
++                "ovi_online_surface_resolver_us": getattr(
++                    self, "_ovi_online_surface_resolver_us", 0
++                ),
++                "ovi_online_surface_observation_us": getattr(
++                    self, "_ovi_online_surface_observation_us", 0
++                ),
++                "ovi_online_surface_query_cells": getattr(
++                    self, "_ovi_online_surface_query_cells", 0
++                ),
+                 "ovi_online_surface_fit_us": getattr(
+                     self, "_ovi_online_surface_fit_us", 0
+                 ),
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index dc33447..0c2cd07 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -239,6 +239,9 @@ def parse_args():
+         "--gmmap_lineage_gmm_conflict_consensus_ratio", type=float,
+         default=0.0,
+     )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_minimum_cell_views", type=int, default=1
++    )
+     parse.add_argument("--gmmap_preserve_ovi_semantic_raycast", action="store_true")
+     parse.add_argument("--gmmap_final_ovi_surface_compaction", action="store_true")
+     parse.add_argument("--gmmap_online_ovi_surface_gmm", action="store_true")
+@@ -254,6 +257,15 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_online_ovi_surface_validity_threshold", type=float, default=0.1
+     )
++    parse.add_argument(
++        "--gmmap_online_ovi_surface_cell_query", action="store_true"
++    )
++    parse.add_argument(
++        "--gmmap_online_ovi_surface_query_threads", type=int, default=1
++    )
++    parse.add_argument(
++        "--gmmap_parallel_ovi_gmmap_integration", action="store_true"
++    )
+     parse.add_argument(
+         "--gmmap_online_ovi_surface_min_stable_frames", type=int, default=3
+     )
+@@ -885,6 +897,9 @@ def main(args):
+         gmmap_lineage_gmm_conflict_consensus_ratio=(
+             args.gmmap_lineage_gmm_conflict_consensus_ratio
+         ),
++        gmmap_lineage_gmm_minimum_cell_views=(
++            args.gmmap_lineage_gmm_minimum_cell_views
++        ),
+         gmmap_preserve_ovi_semantic_raycast=(
+             args.gmmap_preserve_ovi_semantic_raycast
+         ),
+@@ -904,6 +919,15 @@ def main(args):
+         gmmap_online_ovi_surface_validity_threshold=(
+             args.gmmap_online_ovi_surface_validity_threshold
+         ),
++        gmmap_online_ovi_surface_cell_query=(
++            args.gmmap_online_ovi_surface_cell_query
++        ),
++        gmmap_online_ovi_surface_query_threads=(
++            args.gmmap_online_ovi_surface_query_threads
++        ),
++        gmmap_parallel_ovi_gmmap_integration=(
++            args.gmmap_parallel_ovi_gmmap_integration
++        ),
+         gmmap_online_ovi_surface_min_stable_frames=(
+             args.gmmap_online_ovi_surface_min_stable_frames
+         ),
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 2e7364b..f97d007 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -484,6 +484,29 @@ def test_causal_lineage_commit_treats_missing_view_as_occlusion():
+     assert gate.update(assignments, valid, {}) == {101: 7}
+ 
+ 
++def test_surface_cell_statistics_preserve_exact_point_moments():
++    points = np.asarray([
++        [0.001, 0.002, 0.003], [0.004, 0.002, 0.003],
++        [0.012, 0.002, 0.003], [-0.011, 0.002, 0.003],
++    ], np.float32)
++    coordinates, sums, outer_sums, counts, centroids = (
++        BackendRuntime._surface_cell_statistics(points, 0.01)
++    )
++    assert int(np.sum(counts)) == len(points)
++    np.testing.assert_allclose(np.sum(sums, axis=0), np.sum(points, axis=0))
++    expected_outer = np.asarray([
++        np.sum(points[:, 0] ** 2), np.sum(points[:, 0] * points[:, 1]),
++        np.sum(points[:, 0] * points[:, 2]), np.sum(points[:, 1] ** 2),
++        np.sum(points[:, 1] * points[:, 2]), np.sum(points[:, 2] ** 2),
++    ])
++    np.testing.assert_allclose(
++        np.sum(outer_sums, axis=0), expected_outer, rtol=1.0e-6, atol=1.0e-12
++    )
++    np.testing.assert_array_equal(
++        np.floor(centroids / 0.01).astype(np.int64), coordinates
++    )
++
++
+ def test_causal_lineage_commit_resets_on_identity_change_and_withdrawal():
+     gate = CausalLineageCommit(minimum_observations=2)
+     assert gate.update({101: 7}, {101: 7}, {101: 20}) == {}

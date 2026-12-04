@@ -1,0 +1,196 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 06:21:40 +0000
+Subject: [PATCH 02/10] M1: add occupied-only sparse instance evidence
+
+---
+ include/gmm_map/component_api.h | 33 +++++++++++++
+ src/gmm_map/component_api.cpp   | 83 +++++++++++++++++++++++++++++++++
+ tests/component_api_test.cpp    | 27 +++++++++++
+ 3 files changed, 143 insertions(+)
+
+diff --git a/include/gmm_map/component_api.h b/include/gmm_map/component_api.h
+index 3673b8b..8b45308 100644
+--- a/include/gmm_map/component_api.h
++++ b/include/gmm_map/component_api.h
+@@ -8,6 +8,8 @@ namespace gmm {
+ 
+ using ComponentId = std::uint64_t;
+ constexpr ComponentId kInvalidComponentId = 0;
++using InstanceId = std::uint64_t;
++constexpr InstanceId kInvalidInstanceId = 0;
+ 
+ enum class ComponentKind : std::uint8_t {
+     kOccupied = 0,
+@@ -33,6 +35,37 @@ struct LineageEvent {
+     std::vector<LineageSource> sources;
+ };
+ 
++struct InstanceEvidence {
++    InstanceId instance_id = kInvalidInstanceId;
++    double weight = 0.0;
++    std::uint64_t observations = 0;
++};
++
++// Small deterministic evidence vector owned only by occupied components.
++// Entries are ordered by descending weight and then ascending instance ID.
++class SparseInstanceEvidence {
++public:
++    explicit SparseInstanceEvidence(ComponentKind owner_kind =
++                                        ComponentKind::kOccupied,
++                                    std::size_t max_entries = 4);
++
++    void add(InstanceId instance_id, double weight,
++             std::uint64_t observations = 1);
++    void mergeFrom(const SparseInstanceEvidence& source, double scale = 1.0);
++    void clear() noexcept;
++
++    ComponentKind ownerKind() const noexcept;
++    std::size_t maxEntries() const noexcept;
++    const std::vector<InstanceEvidence>& entries() const noexcept;
++
++private:
++    void sortAndPrune();
++
++    ComponentKind owner_kind_;
++    std::size_t max_entries_;
++    std::vector<InstanceEvidence> entries_;
++};
++
+ // Map-owned monotonic IDs are stable across pointer movement and visualization
+ // label changes. ID zero is permanently reserved as invalid.
+ class ComponentIdAllocator {
+diff --git a/src/gmm_map/component_api.cpp b/src/gmm_map/component_api.cpp
+index 5f99dea..5f26e2e 100644
+--- a/src/gmm_map/component_api.cpp
++++ b/src/gmm_map/component_api.cpp
+@@ -15,8 +15,91 @@ void requireValidId(ComponentId id) {
+     }
+ }
+ 
++void requireOccupied(ComponentKind kind) {
++    if (kind != ComponentKind::kOccupied) {
++        throw std::logic_error("free components cannot carry instance evidence");
++    }
++}
++
+ }  // namespace
+ 
++SparseInstanceEvidence::SparseInstanceEvidence(ComponentKind owner_kind,
++                                               std::size_t max_entries)
++    : owner_kind_(owner_kind), max_entries_(max_entries) {
++    requireOccupied(owner_kind_);
++    if (max_entries_ == 0) {
++        throw std::invalid_argument("instance evidence top-K must be positive");
++    }
++}
++
++void SparseInstanceEvidence::add(InstanceId instance_id, double weight,
++                                 std::uint64_t observations) {
++    requireOccupied(owner_kind_);
++    if (instance_id == kInvalidInstanceId) {
++        throw std::invalid_argument("instance ID zero is reserved as invalid");
++    }
++    if (!std::isfinite(weight) || weight <= 0.0 || observations == 0) {
++        throw std::invalid_argument(
++            "instance evidence requires positive finite weight and observations");
++    }
++
++    const auto existing = std::find_if(
++        entries_.begin(), entries_.end(),
++        [instance_id](const InstanceEvidence& evidence) {
++            return evidence.instance_id == instance_id;
++        });
++    if (existing == entries_.end()) {
++        entries_.push_back({instance_id, weight, observations});
++    } else {
++        existing->weight += weight;
++        existing->observations += observations;
++    }
++    sortAndPrune();
++}
++
++void SparseInstanceEvidence::mergeFrom(const SparseInstanceEvidence& source,
++                                       double scale) {
++    requireOccupied(owner_kind_);
++    requireOccupied(source.owner_kind_);
++    if (!std::isfinite(scale) || scale <= 0.0) {
++        throw std::invalid_argument("instance evidence scale must be positive");
++    }
++    for (const auto& evidence : source.entries_) {
++        add(evidence.instance_id, evidence.weight * scale,
++            evidence.observations);
++    }
++}
++
++void SparseInstanceEvidence::clear() noexcept {
++    entries_.clear();
++}
++
++ComponentKind SparseInstanceEvidence::ownerKind() const noexcept {
++    return owner_kind_;
++}
++
++std::size_t SparseInstanceEvidence::maxEntries() const noexcept {
++    return max_entries_;
++}
++
++const std::vector<InstanceEvidence>& SparseInstanceEvidence::entries() const
++    noexcept {
++    return entries_;
++}
++
++void SparseInstanceEvidence::sortAndPrune() {
++    std::sort(entries_.begin(), entries_.end(),
++              [](const InstanceEvidence& lhs, const InstanceEvidence& rhs) {
++                  if (lhs.weight != rhs.weight) {
++                      return lhs.weight > rhs.weight;
++                  }
++                  return lhs.instance_id < rhs.instance_id;
++              });
++    if (entries_.size() > max_entries_) {
++        entries_.resize(max_entries_);
++    }
++}
++
+ ComponentIdAllocator::ComponentIdAllocator(ComponentId first_id)
+     : next_id_(first_id) {
+     requireValidId(first_id);
+diff --git a/tests/component_api_test.cpp b/tests/component_api_test.cpp
+index 58f8716..9a78bd5 100644
+--- a/tests/component_api_test.cpp
++++ b/tests/component_api_test.cpp
+@@ -63,6 +63,33 @@ int main() {
+     }
+     require(rejected_invalid_fusion);
+ 
++    gmm::SparseInstanceEvidence evidence(gmm::ComponentKind::kOccupied, 3);
++    evidence.add(9, 1.0);
++    evidence.add(4, 2.0, 2);
++    evidence.add(9, 2.0);
++    evidence.add(7, 3.0);
++    evidence.add(2, 0.5);
++    require(evidence.entries().size() == 3);
++    require(evidence.entries()[0].instance_id == 7);
++    require(evidence.entries()[1].instance_id == 9);
++    require(evidence.entries()[2].instance_id == 4);
++    require(evidence.entries()[1].observations == 2);
++
++    gmm::SparseInstanceEvidence merged(gmm::ComponentKind::kOccupied, 3);
++    merged.add(4, 1.0);
++    merged.mergeFrom(evidence, 0.5);
++    require(merged.entries().size() == 3);
++    require(merged.entries()[0].instance_id == 4);
++    require(std::abs(merged.entries()[0].weight - 2.0) < 1e-12);
++
++    bool rejected_free_evidence = false;
++    try {
++        gmm::SparseInstanceEvidence free_evidence(gmm::ComponentKind::kFree);
++    } catch (const std::logic_error&) {
++        rejected_free_evidence = true;
++    }
++    require(rejected_free_evidence);
++
+     journal.clear();
+     require(journal.events().empty());
+     require(journal.recordAdd(1, gmm::ComponentKind::kFree).sequence == 1);

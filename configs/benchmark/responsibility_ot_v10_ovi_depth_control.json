@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "status": "two-scene-200-frame-seed0-control-complete",
+  "preset": "indoor_responsibility_ot_v10",
+  "method": "gmmap_common",
+  "map_backend": "gmmap_instance",
+  "entity_geometry_source": "ovi_depth",
+  "condition": "common_surface",
+  "scenes": ["office0", "office2"],
+  "frames": {"start": 0, "end": 2000, "step": 10, "selected": 200},
+  "seed": 0,
+  "frozen_controls": [
+    "RGB-D",
+    "GT pose",
+    "CropFormer masks",
+    "OVI cached depth segments",
+    "SigLIP",
+    "view coverage",
+    "postprocessing",
+    "official evaluator"
+  ],
+  "online_identity": "v10 TrackFirst; OVI final instance IDs are not used",
+  "parameter_tuning_during_run": false,
+  "run_root": "/runs/responsibility-ot-v10-ovi-depth-two-scene200",
+  "report": "reports/latest/v10_ovi_depth_two_scene200"
+}

@@ -1,0 +1,62 @@
+From f4b5f4b9b1ac428542e076a7f76b2bbb9fdec71c Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 27 Aug 2026 12:22:41 +0000
+Subject: [PATCH 60/60] fix: age topology barriers by selected frames
+
+---
+ scripts/backend_runtime.py | 21 ++++++++++++++++++++-
+ 1 file changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 451e1be..8a0c6a2 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -397,6 +397,8 @@ class BackendRuntime:
+         self._ovi_online_surface_label_query_us = 0
+         self._ovi_online_surface_resolver_us = 0
+         self._ovi_online_surface_observation_us = 0
++        self._ovi_online_surface_boundary_us = 0
++        self._ovi_online_surface_boundary_points = 0
+         self._ovi_online_surface_query_cells = 0
+         self._ovi_online_surface_fit_us = 0
+         self._ovi_online_surface_incremental_updates = 0
+@@ -1544,11 +1546,22 @@ class BackendRuntime:
+                 if getattr(
+                     self, "gmmap_lineage_gmm_boundary_topology", False
+                 ):
++                    boundary_started = time.perf_counter()
+                     boundary_points = self._cropformer_positive_boundary_points(
+                         frame
+                     )
+                     self.backend.observe_identity_gmm_boundaries(
+-                        boundary_points, view_key=int(frame.frame_id)
++                        boundary_points,
++                        # Boundary lifetimes are expressed in selected mapping
++                        # frames, not sparse source-frame IDs (Replica uses a
++                        # stride of ten in the official protocol).
++                        view_key=int(self._ovi_online_surface_frames),
++                    )
++                    self._ovi_online_surface_boundary_points += int(
++                        len(boundary_points)
++                    )
++                    self._ovi_online_surface_boundary_us += int(
++                        (time.perf_counter() - boundary_started) * 1.0e6
+                     )
+                 if getattr(
+                     self, "gmmap_online_ovi_surface_incremental", False
+@@ -1885,6 +1898,12 @@ class BackendRuntime:
+                 "ovi_online_surface_observation_us": getattr(
+                     self, "_ovi_online_surface_observation_us", 0
+                 ),
++                "ovi_online_surface_boundary_us": getattr(
++                    self, "_ovi_online_surface_boundary_us", 0
++                ),
++                "ovi_online_surface_boundary_points": getattr(
++                    self, "_ovi_online_surface_boundary_points", 0
++                ),
+                 "ovi_online_surface_query_cells": getattr(
+                     self, "_ovi_online_surface_query_cells", 0
+                 ),
+-- 
+2.25.1
+

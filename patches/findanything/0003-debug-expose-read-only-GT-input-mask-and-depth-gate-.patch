@@ -1,0 +1,85 @@
+From 4bad1daf37b80b7013e7d9c84208ae48289f2207 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 11 Sep 2026 13:27:35 +0000
+Subject: [PATCH] debug: expose read-only GT-input mask and depth gate
+ diagnostics
+
+---
+ okvis_apps/src/findanything_gt_rgbd.cpp | 44 +++++++++++++++++++++++--
+ 1 file changed, 42 insertions(+), 2 deletions(-)
+
+diff --git a/okvis_apps/src/findanything_gt_rgbd.cpp b/okvis_apps/src/findanything_gt_rgbd.cpp
+index 5690f6c..02a4e73 100644
+--- a/okvis_apps/src/findanything_gt_rgbd.cpp
++++ b/okvis_apps/src/findanything_gt_rgbd.cpp
+@@ -25,6 +25,42 @@ struct Observation {
+ };
+ using Frames = std::map<size_t, std::vector<okvis::CameraMeasurement>>;
+ 
++// Read-only diagnostics in the adapter, not a change to ObjectMap filtering.
++// Registered depth means these use the same native pixel grid; the actual
++// warped-depth/raycast/matching decisions remain entirely in upstream code.
++void auditMasks(std::ostream& stream, int frameId, const okvis::CameraMeasurement& m,
++                float nearPlane, float farPlane) {
++  const auto& masks=m.measurement.deep_learning_data.at("sam_masks");
++  const auto& features=m.measurement.deep_learning_data.at("language_features");
++  if (masks.shape.size()!=3 || masks.shape[0]<0 || masks.shape[1]<=0 || masks.shape[2]<=0)
++    throw std::runtime_error("Malformed SAM mask tensor in read-only input audit");
++  const auto& depth=m.measurement.depthImage;
++  const cv::Mat invalid=(depth<nearPlane)|(depth>farPlane);
++  const int minimum=int(0.00049*depth.cols*depth.rows);
++  stream << "{\"frame_id\":" << frameId << ",\"mask_shape\":["
++         << masks.shape[0] << ',' << masks.shape[1] << ',' << masks.shape[2]
++         << "],\"feature_shape\":[";
++  for (size_t i=0;i<features.shape.size();++i) stream << (i?",":"") << features.shape[i];
++  stream << "],\"registered_valid_depth_pixels\":" << cv::countNonZero(~invalid)
++         << ",\"minimum_mask_pixels\":" << minimum << ",\"masks\":[";
++  for (int64_t i=0;i<masks.shape[0];++i) {
++    cv::Mat original(masks.shape[1],masks.shape[2],CV_32FC1,
++        masks.data_ptr.get()+i*masks.shape[1]*masks.shape[2]);
++    const int raw=cv::countNonZero(original);
++    cv::Mat local; original.convertTo(local,CV_8UC1);
++    if (local.size()!=depth.size()) cv::resize(local,local,depth.size());
++    local.setTo(cv::Scalar(0),invalid);
++    const int valid=cv::countNonZero(local);
++    const float ratio=raw?float(valid)/raw:0.f;
++    const bool passes=raw>0 && !(valid<minimum || (ratio<.9f && valid<10*minimum));
++    stream << (i?",":"") << "{\"mask_index\":" << i << ",\"raw_pixels\":" << raw
++           << ",\"valid_registered_pixels\":" << valid
++           << ",\"passes_registered_depth_gate\":" << (passes?"true":"false") << '}';
++  }
++  stream << "]}\n";
++  if (!stream) throw std::runtime_error("Could not write native mask audit");
++}
++
+ okvis::CameraMeasurement load(const Observation& o, size_t camera, int width, int height) {
+   okvis::CameraMeasurement m;
+   m.sensorId = camera;
+@@ -159,7 +195,8 @@ int main(int argc, char** argv) {
+       return true;
+     });
+     std::ofstream timing(fs::path(argv[4]) / "timing.csv");
+-    timing << "frame_id,network_s,integration_s,latency_s,integrated_observations,objects,submaps\n";
++    std::ofstream maskAudit(fs::path(argv[4]) / "input_mask_audit.jsonl");
++    timing << "frame_id,network_s,integration_s,latency_s,integrated_observations,objects,submaps,input_audit_s\n";
+     for (const auto& o : observations) {
+       const auto start = Clock::now();
+       auto m = load(o, cameraId, width, height);
+@@ -184,10 +221,13 @@ int main(int argc, char** argv) {
+       const auto integrated = mapping.integrateKnownPoseRgbd(o.id,
+           okvis::kinematics::Transformation(o.T_WC), enriched);
+       const auto stop=Clock::now();
++      auditMasks(maskAudit,o.frameId,enriched,submapConfig.near_plane,submapConfig.far_plane);
++      const auto afterAudit=Clock::now();
+       auto seconds=[](auto a, auto b){ return std::chrono::duration<double>(b-a).count(); };
+       timing << std::setprecision(10) << o.frameId << ',' << seconds(start,afterNetwork) << ','
+              << seconds(afterNetwork,stop) << ',' << seconds(start,stop) << ',' << integrated << ','
+-             << mapping.objectMap_->numberOfObjects() << ',' << mapping.seSubmapLookup_.size() << std::endl;
++             << mapping.objectMap_->numberOfObjects() << ',' << mapping.seSubmapLookup_.size() << ','
++             << seconds(stop,afterAudit) << std::endl;
+       std::cout << "completed frame " << o.frameId << " integrated=" << integrated << std::endl;
+     }
+     if (unexpectedCallback) throw std::runtime_error("Unexpected or duplicate VL callback");
+-- 
+2.25.1
+

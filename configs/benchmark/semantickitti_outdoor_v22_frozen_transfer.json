@@ -1,0 +1,12 @@
+{
+  "extends": "semantickitti_outdoor_v1_transfer.json",
+  "condition": "SemanticKITTI outdoor v22 frozen transfer from the KITTI-360 outdoor mainline",
+  "status": "frozen map-side transfer; sequence 08 is validation and 00-07/09/10 are held-out evaluation",
+  "protocol": {
+    "source_outdoor_mainline": "outdoor-kitti360-v22-best at b647f3d",
+    "semantic_kitti_development_sequence": 8,
+    "semantic_kitti_heldout_sequences": [0, 1, 2, 3, 4, 5, 6, 7, 9, 10],
+    "hidden_test_sequences_excluded": [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+    "parameter_changes_from_v1_alias": false
+  }
+}

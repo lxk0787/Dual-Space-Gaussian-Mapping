@@ -1,0 +1,13 @@
+{
+  "extends": "outdoor_unified_u2_taxonomy_v1.json",
+  "condition": "U3 taxonomy repair limited to closed-set-missing classes, including all proposal-only classes; unchanged geometry and tracking",
+  "segmentation": {
+    "lightweight": {
+      "fusion_policy": "local_missing_vocabulary_likelihood_ratio"
+    }
+  },
+  "provenance": {
+    "candidate": "U3",
+    "selection": "Downtown-only routing development: retain B0 output domain; all missing names use mask-independent local support. Frozen before extra-scene results."
+  }
+}

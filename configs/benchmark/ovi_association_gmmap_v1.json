@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "status": "completed-two-scene-seed0-diagnostic",
+  "method": "gmmap_ovi_assoc",
+  "preset": "indoor_ovi_association_responsibility_v1",
+  "association_owner": "official OVI online LabelVoxel overlap and semantic-instance fusion",
+  "geometry_representation": "GMMap occupied/free continuous GMM",
+  "instance_decode": "GMMap sparse occupied evidence plus v10 responsibility field",
+  "evaluation_surface": "OVI common TSDF geometry relabeled exclusively by GMMap",
+  "development_scenes": ["office0", "room0"],
+  "diagnostic_scenes": ["office0", "office2"],
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "retained_v10_features": [
+    "boundary-adaptive native geometry",
+    "top-K sparse occupied-component evidence",
+    "decode-only linear responsibility field",
+    "optional native responsibility detail splits",
+    "raycast likelihood reuse",
+    "asynchronous artifact writes"
+  ],
+  "disabled_v10_features": [
+    "TrackFirst identity association",
+    "unbalanced optimal-transport assignment",
+    "native instance merge consensus",
+    "reversible partition and legacy spatial anchors"
+  ],
+  "invariants": {
+    "cropformer": "official unchanged cache",
+    "ovi_depth_segmentation": "official unchanged",
+    "siglip": "official object-level aggregation",
+    "view_coverage": "official unchanged",
+    "free_gaussian_instance_evidence": false,
+    "gaussian_language_embedding": false,
+    "labelvoxel_final_decode": false,
+    "shadow_map_accounted_separately": true
+  },
+  "interpretation": "association-oracle/shadow hybrid; not a full replacement of OVI TSDF association",
+  "validated_runs": {
+    "office0": "/runs/ovi-association-gmmap-v2-full200-office0/gmmap_ovi_assoc/office0/seed-0",
+    "office2": "/runs/ovi-association-gmmap-v2-full200-office2/gmmap_ovi_assoc/office2/seed-0"
+  },
+  "report": "reports/latest/ovi_association_gmmap_v2/README.md",
+  "known_limit": "global instance IDs are written causally; partial OVI superpoint reassignment is audited but historical Gaussian evidence is not label-locally retracted"
+}

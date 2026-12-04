@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "status": "office0 50-frame development gate failed; do not promote",
+  "development_scene": "office0",
+  "frames": {"start": 0, "end": 500, "step": 10},
+  "seed": 0,
+  "methods": {
+    "D7": {
+      "preset": "indoor_track_first_continuity_guard_v7",
+      "partition": false
+    },
+    "E7": {
+      "preset": "indoor_track_first_continuity_guard_partition_v7",
+      "partition": true
+    }
+  },
+  "mechanism": {
+    "description": "A native GMMap instance continuation may preserve its score for tentative or committed tracks only when the current observation independently overlaps the track component histogram or depth-consistent reprojection.",
+    "partition_affects_identity": false,
+    "semantic_features_in_gaussians_or_children": false,
+    "free_gaussians_carry_instance_or_semantic_evidence": false
+  },
+  "controlled_inputs": {
+    "rgb_depth_pose": "frozen Replica/OVI input",
+    "cropformer": "/data/ovi_cache/cropformer/replica/office0",
+    "vlm": "siglip-l-16-384",
+    "entity_fusion": "union",
+    "evaluation_surface": "common OVI TSDF surface; labels cannot flow back"
+  },
+  "gate": {
+    "D7_instance_ap50_minimum": 0.359,
+    "D7_fragmentation_maximum": 0.135,
+    "D7_unlabeled_maximum": 0.468,
+    "E7_max_ap50_drop_from_D7": 0.02,
+    "E7_partition_rollback_ratio_below": 0.30,
+    "no_room0_or_long_run_before_pass": true
+  },
+  "result": {
+    "D7": {
+      "instance_miou": 0.26068732279490925,
+      "instance_ap50": 0.2916666666666667,
+      "fragmentation": 0.20564163429510496,
+      "unlabeled": 0.4240104359272742
+    },
+    "E7": {
+      "instance_miou": 0.2634553857020793,
+      "instance_ap50": 0.2857142857142857,
+      "instance_ap75": 0.04081632653061224,
+      "partition_rollback_ratio": 0.07927411652340019
+    },
+    "advance_to_room0": false
+  }
+}

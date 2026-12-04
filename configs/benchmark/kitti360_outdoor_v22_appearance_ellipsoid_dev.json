@@ -1,0 +1,26 @@
+{
+  "extends": "kitti360_outdoor_v21_hierarchical_ellipsoid_dev.json",
+  "condition": "KITTI-360 outdoor v22 development: low-dimensional appearance-gated occupied ellipsoid graph",
+  "status": "sequence 0000 development only; appearance threshold not frozen",
+  "gmmap": {
+    "instance_appearance_evidence": true,
+    "instance_appearance_label_ids": [11, 26]
+  },
+  "evaluation": {
+    "hierarchical_ellipsoid": {
+      "maximum_bridge_aabb_gap_m": 6.0,
+      "maximum_bidirectional_plane_gap_m": 3.0,
+      "minimum_normal_cosine": 0.5,
+      "minimum_bridge_score": 0.05,
+      "minimum_best_margin": 0.0,
+      "maximum_appearance_distance": 0.05,
+      "minimum_appearance_weight": 0.001,
+      "require_appearance_support": false,
+      "maximum_bridge_rounds": 1
+    }
+  },
+  "development_record": {
+    "mechanism": "streaming RGB chromaticity moments keyed by occupied stable component ID; geometry remains the primary gate",
+    "storage_contract": "three mean, three diagonal second-moment and one scalar weight per occupied component; no language or dense image embedding"
+  }
+}

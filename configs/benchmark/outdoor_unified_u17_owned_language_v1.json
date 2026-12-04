@@ -1,0 +1,16 @@
+{
+  "extends": "outdoor_unified_u7_geometry_identity_v1.json",
+  "condition": "U17: U7 with selected-mask exclusive language pooling and semantic routing support; full masks retained for causal tracking",
+  "segmentation": {
+    "lightweight": {
+      "region_pooling_policy": "exclusive_support"
+    }
+  },
+  "provenance": {
+    "candidate": "U17",
+    "selection": "Single frozen development ablation on full KITTI-360 0000 and SemanticKITTI08; no scene-specific thresholds or test-aggregate tuning",
+    "unchanged": "FastSAM cache, selected-mask confidence budget, shared encoder/checkpoint, structure helper, geometry, native lineage, association scoring, semantic thresholds, evaluator",
+    "hypothesis": "A broad proposal must not pool or paint another selected smaller proposal's pixels; ownership is category-free and does not redefine tracking masks",
+    "limitations": "Small-mask priority may assign a real object's parts to separate semantic observations; not proven to improve accuracy; SegFormer structural helper retained and disclosed"
+  }
+}

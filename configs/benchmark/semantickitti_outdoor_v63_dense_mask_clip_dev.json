@@ -1,0 +1,24 @@
+{
+  "extends": "semantickitti_outdoor_v62_fastsam_completion_dev.json",
+  "condition": "v63 default-off one-pass dense masked OpenCLIP descriptor prototype plus v62 additive completion",
+  "segmentation": {
+    "lightweight": {
+      "region_descriptor_provider": "dense_mask_naclip_reduced_kk_gaussian_v1",
+      "dense_gaussian_sigma": 5.0
+    }
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "development_frames": "0:100:1 fixed before the run",
+    "native_binding_commit": "1d87f4a",
+    "descriptor_change": "Same v56 OpenCLIP checkpoint and text tower; one full-frame temporary patch map, locally ported NACLIP reduced K-K/Gaussian final attention, fractional proposal-mask pooling",
+    "not_official_naclip": true,
+    "no_new_weights": true,
+    "no_test_aggregate_selection": true,
+    "no_gt_candidate_selection": true,
+    "persistent_dense_features": false,
+    "object_bank_policy": "Create a new bank with dense descriptor provenance; never resume or append the v56 masked-crop bank",
+    "acceptance": "First record fixed-frame wall time and peak VRAM; then report all dev100 fixed19 and GT-present semantic metrics, per-class gained/overwritten counts, instance metrics, and exact native geometry provenance against v56. No threshold or sigma search.",
+    "failure_policy": "Retain as a development result if accuracy or runtime regresses; v56 remains unchanged"
+  }
+}

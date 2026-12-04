@@ -1,0 +1,15 @@
+{
+  "extends": "semantickitti_outdoor_v56_fastsam_language_dev.json",
+  "condition": "v58 default-off category-agnostic spatial instance modes with fresh FastSAM language",
+  "evaluation": {
+    "online_instance_graph": {
+      "spatial_mode_partition": {"enabled": true}
+    }
+  },
+  "protocol": {
+    "change": "Instance-only spatial-mode mechanism over v56; no per-Gaussian language, native geometry and evaluator unchanged",
+    "existing_numeric_thresholds_changed": false,
+    "gt_used_for_inference": false,
+    "status": "SemanticKITTI08 frames0-99 seed0 development only; not promoted"
+  }
+}

@@ -1,0 +1,36 @@
+From 8a687b0a6f3b92a5da3126effc4b506ff7b6a6e2 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 7 Aug 2026 11:24:28 +0000
+Subject: [PATCH] Preserve merged lineage support in incremental GMM
+
+---
+ scripts/backend_runtime.py | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index a95a611..16111e6 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -987,8 +987,18 @@ class BackendRuntime:
+                     self._ovi_online_surface_ever_valid_labels = (
+                         ever_valid.union(current_valid)
+                     )
++                    # Expand valid roots back to every known historical
++                    # lineage key.  Raw sufficient statistics intentionally
++                    # keep their original key, so an OVI superpoint merge must
++                    # migrate publication without rewriting those arrays.
++                    valid_label_to_internal = {}
++                    for label in sorted(known_labels):
++                        root = resolve_superpoint(label)
++                        internal = valid_assignments.get(root)
++                        if internal is not None:
++                            valid_label_to_internal[int(label)] = int(internal)
+                     self.backend.set_identity_gmm_valid_label_map(
+-                        valid_assignments
++                        valid_label_to_internal
+                     )
+                 next_stability = {}
+                 for label, ovi_id in sorted(assignments.items()):
+-- 
+2.25.1
+

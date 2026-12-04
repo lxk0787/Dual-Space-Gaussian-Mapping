@@ -1,0 +1,24 @@
+{
+  "schema": "tartanground-expanded-static-selection-v1",
+  "selection_registered": "2026-09-13",
+  "original_four_retained": ["Downtown", "FactoryWeather", "ConstructionSite", "AbandonedCable"],
+  "new_heldout_environments": {
+    "SeasonalForestAutumn": "nature: canopy, trunks, irregular surfaces",
+    "Gascola": "rural terrain: foliage and irregular free-space geometry",
+    "SeasideTown": "urban coastal: facades, street objects, open views",
+    "OldTownSummer": "urban: streets, facades and occluding structures"
+  },
+  "sequence": "Data_omni/P0000",
+  "camera": "lcam_front",
+  "frame_step": 11,
+  "all_selected_frames": true,
+  "semantic_only_until_persistent_instance_gt_verified": true,
+  "source": "theairlabcmu/TartanGround",
+  "destination": "/data/datasets/tartanground_expansion",
+  "estimated_archives_gb": 8.32,
+  "expanded_disk_reserve_gb": 60,
+  "fairness": "All systems receive identical frame and GT query manifests; retain their native frontends; no selection based on score; original RayFronts4 and expanded4 tables remain separate",
+  "label_policy": "Inspect official name_map before any run. Never use semantic pixel GT in mapping. Preserve complete class sets, record any predetermined name normalization for all methods.",
+  "development": "Original Downtown only; new four environments are not tuning scenes",
+  "baseline_status": "Not run; native OVI/RayFronts/FindAnything plus available published comparator implementations require explicit input/output adapters"
+}

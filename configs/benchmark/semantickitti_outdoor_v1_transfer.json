@@ -1,0 +1,85 @@
+{
+  "extends": "kitti360_outdoor_v22_appearance_ellipsoid_dev.json",
+  "condition": "SemanticKITTI outdoor v1: frozen KITTI-360 v22 map transfer",
+  "status": "zero-tune transfer; sequence 08 is the only future development sequence",
+  "dataset": {
+    "name": "SemanticKITTI",
+    "root": "/data/datasets/semantic_kitti",
+    "sequence": 8,
+    "camera": 2,
+    "frame_range": {"start": 0, "end": null, "step": 1},
+    "frame_selection": "all timestamp-aligned frames",
+    "max_depth_m": 10.0,
+    "depth_source": "lidar",
+    "ground_truth": "packed point labels, evaluation only"
+  },
+  "input": {
+    "semantic_source": "naradio",
+    "semantic_stride": 1,
+    "semantic_evidence_top_k": 1,
+    "ground_truth_use": "evaluation only"
+  },
+  "evaluation": {
+    "official_max_distance_m": 0.5,
+    "findanything_max_depth_m": 10.0,
+    "instance_decoder": "hierarchical_ellipsoid",
+    "instance_min_points": 5,
+    "instance_label_ids": [10, 11, 15, 18, 20, 30, 31, 32],
+    "instance_radius_by_label": {
+      "10": 1.0,
+      "11": 0.5,
+      "15": 0.5,
+      "18": 1.5,
+      "20": 1.5,
+      "30": 0.4,
+      "31": 0.6,
+      "32": 0.6
+    },
+    "hierarchical_ellipsoid": {
+      "core_radius_by_label": {
+        "10": 1.0,
+        "11": 0.5,
+        "15": 0.5,
+        "18": 1.5,
+        "20": 1.5,
+        "30": 0.4,
+        "31": 0.6,
+        "32": 0.6
+      },
+      "minimum_core_points": 5,
+      "structure_labels": [],
+      "maximum_bridge_aabb_gap_m": 6.0,
+      "maximum_bidirectional_plane_gap_m": 3.0,
+      "minimum_normal_cosine": 0.5,
+      "minimum_bridge_score": 0.05,
+      "minimum_best_margin": 0.0,
+      "maximum_appearance_distance": 0.05,
+      "minimum_appearance_weight": 0.001,
+      "require_appearance_support": false,
+      "maximum_bridge_rounds": 1
+    }
+  },
+  "gmmap": {
+    "max_depth_m": 10.0,
+    "official_surface_projection": "raw_samples",
+    "instance_appearance_evidence": true,
+    "instance_appearance_label_ids": [10, 11, 15, 18, 20, 30, 31, 32]
+  },
+  "transfer_disclosure": {
+    "source": "outdoor-kitti360-v22-best / b647f3d",
+    "unchanged": [
+      "native GMMap fusion thresholds",
+      "low-dimensional class evidence",
+      "adaptive spatial modes",
+      "semantic graph and region consensus",
+      "appearance-gated ellipsoid decoder"
+    ],
+    "dataset_only_changes": [
+      "10 m range",
+      "SemanticKITTI raw class IDs",
+      "SemanticKITTI thing-class radii",
+      "scan projection evaluator"
+    ],
+    "no_claim": "This zero-tune transfer is not yet the tuned SemanticKITTI result."
+  }
+}

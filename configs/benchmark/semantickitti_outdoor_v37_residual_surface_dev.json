@@ -1,0 +1,27 @@
+{
+  "extends": "semantickitti_outdoor_v34_object_language_bank_mask_support_dev.json",
+  "condition": "v37 existing semantic parent metric surface; primary-distance-miss-only residual decode",
+  "status": "sequence08 development only; not promoted or evaluated on held-out sequences",
+  "dataset": {
+    "sequence": 8,
+    "frame_range": {"start": 0, "end": 100, "step": 1}
+  },
+  "evaluation": {
+    "residual_semantic_surface": {
+      "enabled": true,
+      "max_samples_per_component": 1000000,
+      "policy": "native_metric_primary_distance_miss_only",
+      "inherit_extent_spacing_and_knn_gate": true,
+      "override_existing_surface_labels": false,
+      "modify_instance_ids": false
+    }
+  },
+  "development_gate_v37": {
+    "selection_data": "SemanticKITTI 08 selected frames 0:100 only",
+    "only_change": "remove fixed 5x5 sampling cap on a residual dominant-parent surface",
+    "must_preserve": ["primary covered labels", "all instance IDs", "native map", "visual evidence", "2-sigma ellipse extent", "0.5m evaluator distance gate"],
+    "never_fill": ["free components", "occupied components without semantic evidence", "unknown primary surface within the distance gate"],
+    "acceptance": "semantic mIoU19 and f-mIoU improve; category-agnostic instance outputs identical; report class-aware instance changes and all negative results",
+    "timing": "cached export/decode test is not end-to-end realtime mapping"
+  }
+}

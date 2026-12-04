@@ -1,0 +1,30 @@
+{
+  "note": "Hashes of local checkpoint files; these files are not distributed. Check access/license terms with model owners.",
+  "files": [
+    {
+      "path": "/checkpoints/CropFormer/CropFormer_hornet_3x_03823a.pth",
+      "sha256": "71915b7e9dc63fc662b32c59dff513530a06221c3b22f6de7ff4d6ef82df1128",
+      "bytes": 888996425
+    },
+    {
+      "path": "/checkpoints/FastSAM/FastSAM-s.pt",
+      "sha256": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844",
+      "bytes": 23851578
+    },
+    {
+      "path": "/checkpoints/CLIP/ViT-B-16.pt",
+      "sha256": "5806e77cd80f8b59890b7e101eabd078d9fb84e6937f9e85e4ecb61988df416f",
+      "bytes": 350837078
+    },
+    {
+      "path": "/checkpoints/huggingface/google/siglip-large-patch16-384/model.safetensors",
+      "sha256": "ab804d2c2c631159f65afa1de27787c5dba90cbfa189f26404de1944d50a18a2",
+      "bytes": 2610010520
+    },
+    {
+      "path": "/checkpoints/huggingface/models--nvidia--segformer-b0-finetuned-cityscapes-1024-1024/snapshots/21b3847fae21ddee674abd31129307b6a1235bd9/pytorch_model.bin",
+      "sha256": "027ed78d8ff9c535df5a66361c92b9673cca3cb923cbeb8c5802385b6b93194c",
+      "bytes": 14957601
+    }
+  ]
+}

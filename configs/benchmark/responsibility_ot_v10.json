@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "status": "four-scene-200-frame-seed0-development-evaluation-complete",
+  "preset": "indoor_responsibility_ot_v10",
+  "development_scene": "office0",
+  "frames": {"start": 0, "end": 500, "step": 10},
+  "seed": 0,
+  "frozen_parent": "indoor_track_first_consensus_alias_v9",
+  "changes": {
+    "geometry_cache": "stable component content signature plus graph-root cache",
+    "track_projection": "one batched CUDA projection with deterministic CPU fallback",
+    "raycast": "reuse per-component spatial likelihood between association and final decode",
+    "assignment": "K=5 history affinity followed by sparse unbalanced entropic transport",
+    "instance_decode": "linear softmax responsibility in parent-whitened coordinates",
+    "model_selection": "BIC-penalized multi-view log Bayes factor selects constant, gate, or native detail split",
+    "io": "bounded asynchronous copies for per-frame predictions and diagnostics"
+  },
+  "invariants": {
+    "free_gaussian_instance_evidence": false,
+    "gaussian_language_embedding": false,
+    "partition_identity_feedback": false,
+    "cropformer": "unchanged",
+    "siglip": "unchanged object-level aggregation",
+    "view_coverage": "unchanged",
+    "evaluation_surface": "common-surface TSDF geometry only; no LabelVoxel feedback"
+  },
+  "short_gate": {
+    "microbenchmark_association_decode_seconds_max": 0.5,
+    "office0_frames": 50,
+    "compare_to": [
+      "indoor_track_first_consensus_alias_v9",
+      "indoor_online_anchor_v1",
+      "OVI frozen baseline"
+    ],
+    "do_not_tune_on": ["room0", "five-scene aggregate"]
+  },
+  "full_development_diagnostic": {
+    "completed_utc": "2026-08-06",
+    "scenes": ["office0", "room0", "office2", "office3"],
+    "frames": {
+      "start": 0,
+      "end": 2000,
+      "step": 10,
+      "selected_per_scene": 200
+    },
+    "seed": 0,
+    "run_roots": [
+      "/runs/responsibility-ot-v10-four-scene200-a",
+      "/runs/responsibility-ot-v10-four-scene200-b"
+    ],
+    "report": "reports/latest/responsibility_ot_v10_four_scene200",
+    "statistical_status": "development diagnostic only; final 8-scene x seeds 0/1/2 matrix not run",
+    "parameter_tuning_during_run": false
+  }
+}

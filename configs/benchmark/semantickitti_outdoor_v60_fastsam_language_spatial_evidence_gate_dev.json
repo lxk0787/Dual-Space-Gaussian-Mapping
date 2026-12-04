@@ -1,0 +1,16 @@
+{
+  "extends": "semantickitti_outdoor_v58_fastsam_language_spatial_modes_dev.json",
+  "condition": "v60 default-off geometric evidence gate with fresh FastSAM language",
+  "evaluation": {
+    "online_instance_graph": {
+      "spatial_mode_partition": {"evidence_gate_enabled": true}
+    }
+  },
+  "protocol": {
+    "change": "Same instance-only co-view and real-gap gate as v59 over v58; dominant mode retains baseline ID and language remains object-level",
+    "parameter_source": "existing online view commitment and spatial coreset geometry only; no ground truth",
+    "existing_numeric_thresholds_changed": false,
+    "gt_used_for_inference": false,
+    "status": "SemanticKITTI08 frames0-99 seed0 development only; run once after code review; not promoted"
+  }
+}

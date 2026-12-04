@@ -1,0 +1,16 @@
+{
+  "extends": "kitti360_outdoor_v26_organized_lidar_dev.json",
+  "condition": "KITTI-360 compact 64-line organized LiDAR GMMap v30 transfer check",
+  "gmmap": {
+    "organized_lidar": {
+      "width": 256
+    }
+  },
+  "protocol": {
+    "development_sequence": 0,
+    "performance_change": "retain all 64 vertical beams while z-buffering adjacent horizontal returns into a 4x256 atlas",
+    "semantic_cache": "identical frozen v22 NARADIO cache",
+    "identity_and_semantic_parameters": "unchanged from v22",
+    "heldout_data_used_for_tuning": false
+  }
+}

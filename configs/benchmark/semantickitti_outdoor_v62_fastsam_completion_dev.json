@@ -1,0 +1,22 @@
+{
+  "extends": "semantickitti_outdoor_v56_fastsam_language_dev.json",
+  "condition": "v62 additive FastSAM taxonomy completion with global OpenCLIP odds gate; no spatial identity split",
+  "segmentation": {
+    "lightweight": {
+      "retain_region_class_scores": true,
+      "fusion_policy": "taxonomy_completion_likelihood_ratio",
+      "minimum_log_likelihood_ratio": 0.6931471805599453,
+      "require_unique_region_winner": true
+    }
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "development_frames": "0:100:1 fixed before the run",
+    "no_test_aggregate_selection": true,
+    "candidate_scope": "Only target names unreachable by both the dense Cityscapes branch and the frozen legacy proposal allow-list",
+    "evidence_gate": "The candidate OpenCLIP logit must exceed both the current-label logit and every other target-vocabulary logit by ln(2)",
+    "extra_clip_calls": 0,
+    "acceptance": "Compare against v56 with the identical fixed native binding 1d87f4a on dev100; promote only if fixed19 mIoU improves and newly assigned classes do not have more FP than TP; report every added class and do not search the threshold",
+    "failure_policy": "Retain as a negative result if the aggregate gate fails or added-class false positives dominate; v56 remains unchanged"
+  }
+}

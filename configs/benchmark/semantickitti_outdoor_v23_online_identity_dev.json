@@ -1,0 +1,47 @@
+{
+  "extends": "semantickitti_outdoor_v22_frozen_transfer.json",
+  "condition": "SemanticKITTI outdoor v23 development: v22 adaptive anisotropic semantics plus lightweight eSAM causal identity and reversible component evidence",
+  "status": "sequence 08 development only; do not report as a test result",
+  "outdoor_instance_tracker": {
+    "support_radius_m": 1.0,
+    "maximum_aabb_gap_m": 2.5,
+    "maximum_centroid_distance_m": 8.0,
+    "minimum_support_fraction": 0.12,
+    "minimum_affinity": 0.28,
+    "maximum_missed_frames": 5,
+    "coreset_voxel_m": 0.25,
+    "maximum_coreset_points": 4096,
+    "proposal_mask_pixel_budget": 4096,
+    "minimum_observation_points": 3,
+    "geometry_affinity_weight": 0.7,
+    "projection_affinity_weight": 0.0,
+    "aabb_affinity_weight": 0.2,
+    "centroid_affinity_weight": 0.1
+  },
+  "evaluation": {
+    "online_instance_graph": {
+      "top_k_instances_per_component": 4,
+      "minimum_component_weight": 0.05,
+      "minimum_committed_views": 2,
+      "minimum_dominant_fraction": 0.60,
+      "minimum_dominant_margin": 0.10,
+      "negative_evidence_scale": 1.0,
+      "minimum_core_support_fraction": 0.10,
+      "minimum_entity_purity": 0.55,
+      "minimum_entity_margin": 0.10,
+      "minimum_cores_per_merge": 2,
+      "minimum_track_observation_frames": 2,
+      "track_surface_partition": true,
+      "track_partition_radius_m": 0.75,
+      "track_partition_minimum_fraction": 0.10,
+      "track_partition_minimum_cores": 2,
+      "track_semantic_radius_m": 1.0
+    }
+  },
+  "development_record": {
+    "tuning_sequence": "08 only",
+    "identity_input": "official FindAnything lightweight eSAM; category agnostic",
+    "identity_contract": "causal one-to-one track coreset; top-K reversible occupied-component distribution; no semantic or language feature in Gaussian/track",
+    "free_space_contract": "free Gaussians cannot receive entity evidence"
+  }
+}

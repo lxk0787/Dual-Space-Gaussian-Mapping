@@ -1,0 +1,14 @@
+{
+  "extends": "semantickitti_outdoor_v27_lightweight_frontend_dev.json",
+  "condition": "SemanticKITTI organized GMMap, lightweight hybrid semantics and category-agnostic direct track support",
+  "evaluation": {
+    "online_instance_graph": {
+      "direct_track_surface_identity": true
+    }
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "instance_change": "external committed track distribution is decoded on occupied Gaussian support; free Gaussians remain excluded",
+    "heldout_sequences_used_for_tuning": false
+  }
+}

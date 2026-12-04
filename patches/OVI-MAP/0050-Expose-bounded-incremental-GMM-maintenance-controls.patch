@@ -1,0 +1,99 @@
+From ed803b774ccc88629f40c21c4cc073efe4ac6ceb Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 7 Aug 2026 12:06:38 +0000
+Subject: [PATCH] Expose bounded incremental GMM maintenance controls
+
+---
+ scripts/backend_runtime.py   |  8 ++++++++
+ scripts/panoptic_mapping_.py | 14 ++++++++++++++
+ 2 files changed, 22 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 16111e6..7053037 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -151,6 +151,7 @@ class BackendRuntime:
+         gmmap_responsibility_split_max_total=2048,
+         gmmap_identity_conditioned_lineage_gmm=False,
+         gmmap_lineage_gmm_coreset_voxel_m=0.01,
++        gmmap_lineage_gmm_incremental_model_voxel_m=0.0,
+         gmmap_lineage_gmm_component_budget=2048,
+         gmmap_lineage_gmm_covariance_floor_m=0.01,
+         gmmap_lineage_gmm_support_sigma=3.0,
+@@ -162,6 +163,7 @@ class BackendRuntime:
+         gmmap_lineage_gmm_workers=-1,
+         gmmap_lineage_gmm_effective_view_cap=8,
+         gmmap_lineage_gmm_budget_rebalance_interval=10,
++        gmmap_lineage_gmm_budget_maintenance_operations=16,
+         gmmap_preserve_ovi_semantic_raycast=False,
+         gmmap_final_ovi_surface_compaction=False,
+         gmmap_online_ovi_surface_gmm=False,
+@@ -544,6 +546,9 @@ class BackendRuntime:
+                     lineage_gmm_coreset_voxel_m=(
+                         gmmap_lineage_gmm_coreset_voxel_m
+                     ),
++                    lineage_gmm_incremental_model_voxel_m=(
++                        gmmap_lineage_gmm_incremental_model_voxel_m
++                    ),
+                     lineage_gmm_component_budget=(
+                         gmmap_lineage_gmm_component_budget
+                     ),
+@@ -582,6 +587,9 @@ class BackendRuntime:
+                     lineage_gmm_budget_rebalance_interval=(
+                         gmmap_lineage_gmm_budget_rebalance_interval
+                     ),
++                    lineage_gmm_budget_maintenance_operations=(
++                        gmmap_lineage_gmm_budget_maintenance_operations
++                    ),
+                     lineage_gmm_external_validity_resolver=(
+                         gmmap_online_ovi_surface_incremental
+                     ),
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 2906180..57a4eef 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -214,6 +214,10 @@ def parse_args():
+     parse.add_argument("--gmmap_responsibility_split_max_total", type=int, default=2048)
+     parse.add_argument("--gmmap_identity_conditioned_lineage_gmm", action="store_true")
+     parse.add_argument("--gmmap_lineage_gmm_coreset_voxel_m", type=float, default=.01)
++    parse.add_argument(
++        "--gmmap_lineage_gmm_incremental_model_voxel_m", type=float,
++        default=0.0,
++    )
+     parse.add_argument("--gmmap_lineage_gmm_component_budget", type=int, default=2048)
+     parse.add_argument("--gmmap_lineage_gmm_covariance_floor_m", type=float, default=.01)
+     parse.add_argument("--gmmap_lineage_gmm_support_sigma", type=float, default=3.0)
+@@ -227,6 +231,10 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_lineage_gmm_budget_rebalance_interval", type=int, default=10
+     )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_budget_maintenance_operations", type=int,
++        default=16,
++    )
+     parse.add_argument("--gmmap_preserve_ovi_semantic_raycast", action="store_true")
+     parse.add_argument("--gmmap_final_ovi_surface_compaction", action="store_true")
+     parse.add_argument("--gmmap_online_ovi_surface_gmm", action="store_true")
+@@ -835,6 +843,9 @@ def main(args):
+             args.gmmap_identity_conditioned_lineage_gmm
+         ),
+         gmmap_lineage_gmm_coreset_voxel_m=args.gmmap_lineage_gmm_coreset_voxel_m,
++        gmmap_lineage_gmm_incremental_model_voxel_m=(
++            args.gmmap_lineage_gmm_incremental_model_voxel_m
++        ),
+         gmmap_lineage_gmm_component_budget=args.gmmap_lineage_gmm_component_budget,
+         gmmap_lineage_gmm_covariance_floor_m=(
+             args.gmmap_lineage_gmm_covariance_floor_m
+@@ -858,6 +869,9 @@ def main(args):
+         gmmap_lineage_gmm_budget_rebalance_interval=(
+             args.gmmap_lineage_gmm_budget_rebalance_interval
+         ),
++        gmmap_lineage_gmm_budget_maintenance_operations=(
++            args.gmmap_lineage_gmm_budget_maintenance_operations
++        ),
+         gmmap_preserve_ovi_semantic_raycast=(
+             args.gmmap_preserve_ovi_semantic_raycast
+         ),
+-- 
+2.25.1
+

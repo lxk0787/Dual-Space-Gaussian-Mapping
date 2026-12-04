@@ -1,0 +1,16 @@
+{
+  "protocol": "ompl_dense_common_representation_v1",
+  "input_root": "/runs/navigation-paper-dense-v1/scenes",
+  "scenes": ["Abstract", "Apartment", "Apartment_hard", "Easy", "Home", "Twistycool", "Twistycooler", "alpha-1.0", "alpha-1.1", "alpha-1.2", "alpha-1.5", "bugtrap", "cubicles", "cubicles_opt", "escape", "pipedream", "pipedream_ring", "spirelli"],
+  "methods": ["voxel_common", "gmmap_common"],
+  "search_resolution": 64,
+  "voxel_resolution": 64,
+  "robot_axes": [0.12, 0.08, 0.08],
+  "native_occupancy_threshold": 0.500001,
+  "segment_sampling_step": 0.04,
+  "max_repairs": 8,
+  "outer_query_budget_s": 30,
+  "seeds": [0, 1, 2],
+  "tasks_per_scene": 20,
+  "claims": "Representation axis ONLY; planner axis uses the actual FOCI/Splat-Nav cores, not this A*. Intrinsics read from the shared mapping manifest."
+}

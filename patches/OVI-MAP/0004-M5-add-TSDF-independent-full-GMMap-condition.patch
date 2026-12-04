@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 07:03:30 +0000
+Subject: [PATCH 04/24] M5: add TSDF-independent full GMMap condition
+
+---
+ scripts/backend_runtime.py            | 25 +++++++++++++++++--
+ scripts/panoptic_mapping_.py          |  7 ++++--
+ scripts/tests/test_backend_runtime.py | 36 ++++++++++++++++++++++++++-
+ 3 files changed, 63 insertions(+), 5 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 4875ed5..e34e06c 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -70,13 +70,17 @@ class BackendRuntime:
+         top_k=4,
+         lock_threshold=0.20,
+         max_mahalanobis_squared=9.0,
++        gmmap_condition="common_surface",
+     ):
+         self.backend_name = backend_name
++        self.gmmap_condition = gmmap_condition
+         self.gsm_node = gsm_node
+         self._surface_backend = OviTsdfBackend(gsm_node)
+         if backend_name == "ovi_tsdf":
+             self.backend = self._surface_backend
+         elif backend_name == "gmmap_instance":
++            if gmmap_condition not in ("common_surface", "full_gmmap"):
++                raise ValueError("unknown GMMap condition: {}".format(gmmap_condition))
+             self.backend = GMMapInstanceBackend.from_camera(
+                 height,
+                 width,
+@@ -125,7 +129,10 @@ class BackendRuntime:
+         )
+ 
+     def integrate(self, frame):
+-        if self.backend_name == "gmmap_instance":
++        if (
++            self.backend_name == "gmmap_instance"
++            and self.gmmap_condition == "common_surface"
++        ):
+             # Geometry-only common-surface control. The TSDF node receives the
+             # same segments, but no TSDF raycast/LabelVoxel value is ever read by
+             # GMMap association or reprojection.
+@@ -156,6 +163,13 @@ class BackendRuntime:
+                 str(output_folder), str(frame_num), False, False, True
+             )
+ 
++        if self.gmmap_condition == "full_gmmap":
++            output_path = output_folder / "instance_points_gmmap_full_{}.ply".format(
++                frame_num
++            )
++            self.backend.export_occupied_surface(str(output_path))
++            return True
++
+         # Extract identical TSDF geometry via the label color scheme, then read
+         # positions/faces only. Persisted LabelVoxel labels and colors are
+         # intentionally ignored and cannot flow into the GMMap prediction.
+@@ -182,10 +196,17 @@ class BackendRuntime:
+         for instance_id in np.unique(labels):
+             if int(instance_id) != 0:
+                 colors[labels == instance_id] = instance_color(int(instance_id))
+-        output_path = output_folder / "instance_mesh_{}.ply".format(frame_num)
++        output_path = output_folder / (
++            "instance_mesh_gmmap_common_surface_{}.ply".format(frame_num)
++        )
+         _write_labeled_surface(str(output_path), positions, colors, labels, faces)
+         return True
+ 
++    def log_surface_metadata(self, output_folder):
++        if self.backend_name == "ovi_tsdf" or self.gmmap_condition == "common_surface":
++            self.gsm_node.LogLabelInformation()
++            self.gsm_node.LogMeshColors(str(output_folder))
++
+     def memory_breakdown(self):
+         if hasattr(self.backend, "memory_breakdown"):
+             return self.backend.memory_breakdown()
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 0475660..2d613e0 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -122,6 +122,9 @@ def parse_args():
+     parse.add_argument("--gmmap_lock_threshold", type=float, default=0.20)
+     parse.add_argument(
+         "--gmmap_max_mahalanobis_squared", type=float, default=9.0)
++    parse.add_argument(
++        "--gmmap_condition", choices=("common_surface", "full_gmmap"),
++        default="common_surface")
+     return parse.parse_args()
+ 
+ 
+@@ -372,6 +375,7 @@ def main(args):
+         top_k=args.gmmap_top_k,
+         lock_threshold=args.gmmap_lock_threshold,
+         max_mahalanobis_squared=args.gmmap_max_mahalanobis_squared,
++        gmmap_condition=args.gmmap_condition,
+     )
+ 
+     inst_dict = {}
+@@ -574,8 +578,7 @@ def main(args):
+     gsm_node.outputLog(f"Time taken per frame: {(time.time() - time_s)/len(frame_ids):.2f} seconds")
+ 
+     # generate log and mesh
+-    gsm_node.LogLabelInformation()
+-    gsm_node.LogMeshColors(exp_results)
++    backend_runtime.log_surface_metadata(exp_results)
+ 
+     logging.info("Start mesh generation!")
+     # flags: label_mesh, sem_mesh, inst_mesh
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 583d30f..423685d 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -47,12 +47,46 @@ class PointLabelBackend:
+ def test_common_surface_discards_all_tsdf_labels(tmp_path):
+     runtime = BackendRuntime.__new__(BackendRuntime)
+     runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "common_surface"
+     runtime.gsm_node = GeometryOnlyNode()
+     runtime.backend = PointLabelBackend()
+ 
+     assert runtime.generate_instance_mesh(tmp_path, "2")
+-    output = PlyData.read(tmp_path / "instance_mesh_2.ply")
++    output = PlyData.read(tmp_path / "instance_mesh_gmmap_common_surface_2.ply")
+     labels = np.asarray(output["vertex"]["label"])
+     np.testing.assert_array_equal(labels, [3, 3, 0])
+     assert 777 not in labels
+     assert not runtime.gsm_node.raycast_called
++
++
++class NoTsdfNode:
++    def integrateFrame(self):
++        raise AssertionError("full-GMMap condition touched TSDF geometry")
++
++    def generateMesh(self, *args):
++        raise AssertionError("full-GMMap condition requested a TSDF surface")
++
++
++class FullBackend:
++    def __init__(self):
++        self.integrated = 0
++
++    def integrate(self, frame):
++        self.integrated += 1
++        return ("gmmap",)
++
++    def export_occupied_surface(self, path):
++        with open(path, "wb") as output:
++            output.write(b"full-gmmap")
++
++
++def test_full_condition_never_touches_tsdf(tmp_path):
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "full_gmmap"
++    runtime.gsm_node = NoTsdfNode()
++    runtime._surface_backend = NoTsdfNode()
++    runtime.backend = FullBackend()
++    assert runtime.integrate(object()) == ("gmmap",)
++    assert runtime.generate_instance_mesh(tmp_path, "7")
++    assert (tmp_path / "instance_points_gmmap_full_7.ply").read_bytes() == b"full-gmmap"

@@ -1,0 +1,27 @@
+{
+  "extends": "kitti360_outdoor_v19_selected.json",
+  "condition": "KITTI-360 outdoor v21 development: online entity lineage to sparse occupied-Gaussian instance graph",
+  "status": "sequence 0000 architecture control only; OVI online category-agnostic entity cache is frozen and disclosed",
+  "evaluation": {
+    "instance_decoder": "online_ellipsoid_graph",
+    "online_instance_graph": {
+      "top_k_instances_per_component": 4,
+      "minimum_component_weight": 0.05,
+      "minimum_committed_views": 2,
+      "minimum_dominant_fraction": 0.6,
+      "minimum_dominant_margin": 0.1,
+      "negative_evidence_scale": 1.0,
+      "minimum_core_support_fraction": 0.05,
+      "minimum_entity_purity": 0.7,
+      "minimum_entity_margin": 0.15,
+      "minimum_cores_per_merge": 2
+    }
+  },
+  "development_record": {
+    "single_mechanism_change": "replace final semantic connected components with causal category-agnostic entity evidence on stable occupied component IDs",
+    "frontend_disclosure": "entity IDs are the frozen OVI sparse-depth online predictions; this control measures identity-to-GMMap representation and is not a GMMap-only frontend result",
+    "semantic_invariance": "uses the exact frozen v19 semantic cache; the graph receives no class ID, SigLIP feature or language embedding",
+    "free_space_rule": "free Gaussians are candidate rejection context only and have no instance evidence storage path",
+    "selection_rule": "do not tune thresholds on the four-window aggregate; compare once to v19 connected-components"
+  }
+}

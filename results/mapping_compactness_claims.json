@@ -1,0 +1,97 @@
+{
+  "storage": {
+    "replica": {
+      "ordinary_mean_bytes": 4439927.5,
+      "counted_mean_bytes": 4439927.5,
+      "smallest_baseline_mean_bytes": 176919936,
+      "smallest_baselines": [
+        "NACLIP",
+        "Trident",
+        "ConceptFusion"
+      ],
+      "hybrid_readout_included": false,
+      "percent_of_smallest_baseline": 2.509568791614304
+    },
+    "scannet_ovi18_nyu40": {
+      "ordinary_mean_bytes": 7209557.333333333,
+      "counted_mean_bytes": 7209557.333333333,
+      "smallest_baseline_mean_bytes": 371720504.8888889,
+      "smallest_baselines": [
+        "NACLIP",
+        "Trident",
+        "ConceptFusion"
+      ],
+      "hybrid_readout_included": false,
+      "percent_of_smallest_baseline": 1.9395102606697319
+    },
+    "kitti360": {
+      "ordinary_mean_bytes": 139637450.2222222,
+      "counted_mean_bytes": 150961213.1111111,
+      "smallest_baseline_mean_bytes": 2325285226.6666665,
+      "smallest_baselines": [
+        "NACLIP-3D",
+        "Trident-3D",
+        "ConceptFusion"
+      ],
+      "hybrid_readout_included": true,
+      "percent_of_smallest_baseline": 6.492158956667712
+    },
+    "semantickitti": {
+      "ordinary_mean_bytes": 73578022.45454545,
+      "counted_mean_bytes": 80231845.81818181,
+      "smallest_baseline_mean_bytes": 1326150679.2727273,
+      "smallest_baselines": [
+        "ConceptFusion"
+      ],
+      "hybrid_readout_included": true,
+      "percent_of_smallest_baseline": 6.049979619373393
+    }
+  },
+  "paired_semantic_miou_pp": {
+    "kitti360": {
+      "comparator": "Trident-3D",
+      "per_scene_delta": {
+        "kitti360-0000": 8.874054595532336,
+        "kitti360-0002": 1.1243586825614438,
+        "kitti360-0003": -1.536321457227896,
+        "kitti360-0004": 0.03378590592718056,
+        "kitti360-0005": 3.725559628588451,
+        "kitti360-0006": 2.9898627992784728,
+        "kitti360-0007": -2.1510558993825093,
+        "kitti360-0009": 7.15102565114048,
+        "kitti360-0010": 3.1839708314400945
+      },
+      "seed": 0,
+      "repetitions": 10000,
+      "mean_pp": 2.5994711930953396,
+      "ci95_pp": [
+        0.3383656167406925,
+        4.959624361485723
+      ]
+    },
+    "semantickitti": {
+      "comparator": "Trident-3D",
+      "per_scene_delta": {
+        "semantickitti-0000": 7.315206269386987,
+        "semantickitti-0001": 5.613739300042658,
+        "semantickitti-0002": -0.04720023534084683,
+        "semantickitti-0003": 4.688324589064094,
+        "semantickitti-0004": 4.49189097970131,
+        "semantickitti-0005": 2.9801248233258555,
+        "semantickitti-0006": 5.458130447132639,
+        "semantickitti-0007": 8.82330123425191,
+        "semantickitti-0008": 5.737099369489865,
+        "semantickitti-0009": 7.974102860603502,
+        "semantickitti-0010": 7.669187636804578
+      },
+      "seed": 0,
+      "repetitions": 10000,
+      "mean_pp": 5.518537024951142,
+      "ci95_pp": [
+        3.993212463660372,
+        6.871958751547725
+      ]
+    }
+  },
+  "rounding": "Ratios computed from unrounded mean bytes, before display formatting."
+}

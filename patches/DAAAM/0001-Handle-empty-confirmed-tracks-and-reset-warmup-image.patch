@@ -1,0 +1,45 @@
+From a0e360757634a1037c22423bcef55161fb736ff0 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 22 Sep 2026 03:02:00 +0000
+Subject: [PATCH] Handle empty confirmed tracks and reset warmup image
+ dimensions
+
+---
+ src/daaam/tracking/services.py | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/src/daaam/tracking/services.py b/src/daaam/tracking/services.py
+index 22cec6a..8f3a47f 100644
+--- a/src/daaam/tracking/services.py
++++ b/src/daaam/tracking/services.py
+@@ -37,8 +37,10 @@ class TrackingService:
+ 
+ 			self.tracker.update(dets, dummy_img)
+ 
+-			# Reset track state (not config: keep _first_frame_processed, h, w, asso_func)
++			# Reset tracks and initialize association dimensions on the first real frame.
++			# The fixed 480x640 warmup image may differ from the input dataset.
+ 			bot = self.tracker.tracker
++			bot._first_frame_processed = False
+ 			bot.active_tracks = []
+ 			bot.lost_stracks = []
+ 			bot.removed_stracks = []
+@@ -85,6 +87,8 @@ class TrackingService:
+ 		
+ 		if len(detections) > 0:
+ 			tracks = self.tracker.update(detections, frame)
++			if tracks.size == 0:
++				return np.empty((0, 8), dtype=tracks.dtype)
+ 			# increment track IDs by 1
+ 			tracks[:, 4] += 1
+ 			return tracks
+@@ -123,4 +127,4 @@ class BotSortAdapter(TrackerInterface):
+ 	def initialize(self, config: dict = None) -> None:
+ 		"""Initialize method for interface compliance."""
+ 		# BotSort doesn't require additional initialization
+-		pass
+\ No newline at end of file
++		pass
+-- 
+2.25.1
+

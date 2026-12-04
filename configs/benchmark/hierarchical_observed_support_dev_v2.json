@@ -1,0 +1,15 @@
+{
+  "schema": "hierarchical_observed_support_dev_v2",
+  "default_enabled": false,
+  "reference_commit": "e47b1f6",
+  "scenes": ["office0", "kitti360-0000"],
+  "seed": 0,
+  "source_config": "configs/benchmark/hierarchical_observed_support_cell_gate_v1.json",
+  "candidate_policy": "observed_cell_knn",
+  "receipt_storage": "packed",
+  "semantic_policy": "unowned_only",
+  "maximum_base_confidence": 0.75,
+  "minimum_cosine_margin": 0.03,
+  "changes": ["cell membership before nearest-neighbor budget", "protect all existing instance semantic support", "lossless array receipts without eviction"],
+  "constraints": ["all v1 accuracy thresholds unchanged", "no GT in readout", "no new tracker or model", "keep free unlabeled", "frozen frontend and geometry; not end-to-end rerun"]
+}

@@ -1,0 +1,1220 @@
+{
+  "schema": "upstream_tree_equivalence_v1",
+  "policy": "Historical private author email replaced by a public noreply identity; dependent parent IDs rewritten. Trees and patch diff payloads unchanged.",
+  "repositories": [
+    {
+      "name": "GMMap",
+      "base": "4b82c5b159b49e82df1eb2ac58b777e236796df0",
+      "historical_targets": {
+        "mapping": "669a1268924a24b1b62a210c1145b9988e062e10",
+        "planning": "55bd212b8d507af7fd102485240bb0903f4c8492"
+      },
+      "release_targets": {
+        "mapping": "cda44b385c67764a8c5d3b1d26fac36d3a19a93f",
+        "planning": "6cd3fabc2daffd0d2bc7f8fb5e3035968bdf5419"
+      },
+      "commits": [
+        {
+          "original_commit": "026a92501bdf4e0f2cb2699576b8a31de8990a82",
+          "release_commit": "026a92501bdf4e0f2cb2699576b8a31de8990a82",
+          "tree": "d189e20cf1e1215cca17a36d20fa2b1757adc1d9",
+          "patch": "patches/GMMap/0001-M1-add-stable-component-identity-primitives.patch",
+          "patch_sha256": "ad4d8db6e5c3861e2fc6732fe7977980e0f34575e41671967300edbbc891c8ee"
+        },
+        {
+          "original_commit": "ee8d9d914c753831b2e1c1da68c7e7fb84fc7274",
+          "release_commit": "ee8d9d914c753831b2e1c1da68c7e7fb84fc7274",
+          "tree": "4933860e3995b8dee3ad40ee27323dd9a860f8a6",
+          "patch": "patches/GMMap/0002-M1-add-occupied-only-sparse-instance-evidence.patch",
+          "patch_sha256": "82bf8df03ae37118b7a7f13b319906cfb60fd1d07df90c77399b9e039e97a9fc"
+        },
+        {
+          "original_commit": "f157c1ecf41668d14d0759fa77c636aa5fa0691f",
+          "release_commit": "f157c1ecf41668d14d0759fa77c636aa5fa0691f",
+          "tree": "9ecffd036439c1255a8a2e454aeceeaca4f5da26",
+          "patch": "patches/GMMap/0003-M1-wire-stable-identity-and-evidence-through-map-fus.patch",
+          "patch_sha256": "2d825c4345cae33d669cc17e85c3dc12772478f5bcc46f9a39bc462307ecb1c6"
+        },
+        {
+          "original_commit": "f1c686bcb26185bff5d49078ba339f43f43abd57",
+          "release_commit": "f1c686bcb26185bff5d49078ba339f43f43abd57",
+          "tree": "53c71e2632c3c52f0fb25a8f33451e5d049f8653",
+          "patch": "patches/GMMap/0004-M1-persist-component-identity-and-byte-accounting.patch",
+          "patch_sha256": "04505b7bd20398fe370ccb83fc04dc1df730271d08d2b4526b326de1b15700d9"
+        },
+        {
+          "original_commit": "eca207d8c2e168aa4c2ef9f7e10d4ec7925cd165",
+          "release_commit": "eca207d8c2e168aa4c2ef9f7e10d4ec7925cd165",
+          "tree": "bd3e71be15464ffdc432caac1a421ccac78279e1",
+          "patch": "patches/GMMap/0005-M2-expose-GMMap-instance-backend-to-Python.patch",
+          "patch_sha256": "15671a482633f5d7530fd0d05a7dd3ed553e972d4c6fb4b6f68164733355777d"
+        },
+        {
+          "original_commit": "3c36c61c2bdb77ca3f487667c58d325f82a4088c",
+          "release_commit": "3c36c61c2bdb77ca3f487667c58d325f82a4088c",
+          "tree": "b2514951c4773ce6e091ea23afd873722e89eb60",
+          "patch": "patches/GMMap/0006-test-bound-corrupted-maps-and-permute-fusion-sources.patch",
+          "patch_sha256": "2131b95ccaa0298819883d39e1ea93b0257616df1104fe4e170ac1400f455950"
+        },
+        {
+          "original_commit": "fb6e2163f80ede123f665cea8417ead530ba3c28",
+          "release_commit": "fb6e2163f80ede123f665cea8417ead530ba3c28",
+          "tree": "cfeff828a9eb75a1bddbb004bdc27f34dabb68f3",
+          "patch": "patches/GMMap/0007-feat-expose-deterministic-CUDA-mapping-backend.patch",
+          "patch_sha256": "cfa372dc63c49f60acc7343583f75a3fc1586bf887ac06bfa0cda90e3e0c10df"
+        },
+        {
+          "original_commit": "465701756d818f6888fdb2dd42183072de741621",
+          "release_commit": "465701756d818f6888fdb2dd42183072de741621",
+          "tree": "de01773cc180a76d146301490bd3c9c415ae9527",
+          "patch": "patches/GMMap/0008-Expose-indoor-detail-preservation-in-Python-config.patch",
+          "patch_sha256": "e00bee832a0f124749ecc23c722e3b183b91cfcb6fe574df1212ed616e3e8747"
+        },
+        {
+          "original_commit": "2174233d1e208291726736f2baf96827613b780d",
+          "release_commit": "2174233d1e208291726736f2baf96827613b780d",
+          "tree": "84809fd37d9b5dd6086f8ccecfc4f63d6fd42ae1",
+          "patch": "patches/GMMap/0009-Bound-consumed-lineage-journal-memory.patch",
+          "patch_sha256": "f3eced5f65ad62e74d39fcb517b018e3c266f573ff900bf4dda173b449cba00a"
+        },
+        {
+          "original_commit": "97324430abe81fba0bf8fbc1585696a276e27d4b",
+          "release_commit": "97324430abe81fba0bf8fbc1585696a276e27d4b",
+          "tree": "a48460cdfa3268e57b2a57c40f36bc04cea831e5",
+          "patch": "patches/GMMap/0010-Preserve-occupied-Gaussian-boundaries-during-fusion.patch",
+          "patch_sha256": "32fa4f4b51076024feacb87c1d2133a88eb80d80175da67554664a2853d1bcd8"
+        },
+        {
+          "original_commit": "f26b2f35fbff9a641e06c6ba404bba6b65f1c686",
+          "release_commit": "f26b2f35fbff9a641e06c6ba404bba6b65f1c686",
+          "tree": "129d4a2b6073a907c43308325e53c1a39248351f",
+          "patch": "patches/GMMap/0011-feat-insert-instance-bound-boundary-Gaussians.patch",
+          "patch_sha256": "0cd40bdce094b44e75b92f1468367ee854294d404ee586e362af9f17faed6ebb"
+        },
+        {
+          "original_commit": "ac167a8f3460cb3a0d2ec41746b0d2f2726162b3",
+          "release_commit": "ca046cb0bd7f98fc0b40973a778cd63589fdc7bc",
+          "tree": "9210afb4cccbf93f92020301d1fd6391fcb54655",
+          "patch": "patches/GMMap/0012-perf-batch-sparse-instance-evidence-writes.patch",
+          "patch_sha256": "e69b099c5d39d59a1525d369cd07d9bd34566ccba2481426f3296238663690fa"
+        },
+        {
+          "original_commit": "925666b8f1b54403ab4836f1f3a8e525f14f2d15",
+          "release_commit": "24b11490e118ca18df3a0b13eee55400afd32e2f",
+          "tree": "3ae0ce7e734fb38348b924478458681247de0cd1",
+          "patch": "patches/GMMap/0013-feat-add-range-aware-detail-and-batched-frame-APIs.patch",
+          "patch_sha256": "95799a14426f7b03be6601c7929cc7b058219014e5967b6b7c6c1ffe16af5284"
+        },
+        {
+          "original_commit": "259d968c008e4e0d74daf245e41795e5b0ad8115",
+          "release_commit": "4362280dbd2e29fa13555d76fdd72ed6ea6bf7fe",
+          "tree": "d6e22aa09f404cc23f51aabfff6344ad60da89bf",
+          "patch": "patches/GMMap/0014-perf-filter-free-lineage-before-Python-materializati.patch",
+          "patch_sha256": "eb69ced4feb125e372991ba5eb8de5ac2454ea99e409dc324d2d8f777afb31dc"
+        },
+        {
+          "original_commit": "1d87f4a377e3f0d481e0e7f71e627e70d5805153",
+          "release_commit": "3f4eee0bdc19c66b593b9a6f6b8b7e31645636a0",
+          "tree": "1ddfb8395a6dcada969e2b245369307a3a395615",
+          "patch": "patches/GMMap/0015-fix-validate-rotated-covariance-factorization-and-ad.patch",
+          "patch_sha256": "0ec6afbcb0ffa2429a73f57a7cb3763e1cd28e861e4498073b3d184e66b5860d"
+        },
+        {
+          "original_commit": "af1927db780a8802dbdb87ac1241220348757832",
+          "release_commit": "0ec7eecc480aca333b106851c38ecb1184b0c0ba",
+          "tree": "adec7e7b10b129518e795b2fe47f914ecfaf345c",
+          "patch": "patches/GMMap/0016-Expose-deterministic-stable-ID-component-snapshot-ba.patch",
+          "patch_sha256": "0baee259d85554c2bd3017e65b6b2ccb0d077f9b224bafcdf1c6f34d8ce5ccbe"
+        },
+        {
+          "original_commit": "1a5a2b93c3b8fe6605ccefe1fbfaa7a3a6bf13bd",
+          "release_commit": "67f226c84bfee1945bbcfbd6b3b2bf69451b07c6",
+          "tree": "da327ceaf395238e1d9cfe2d7dd5fee0cff6b73c",
+          "patch": "patches/GMMap/0017-Add-immutable-exact-ellipsoid-support-R-tree-with-bo.patch",
+          "patch_sha256": "c0fbf3bf977b964908df0d83be304a98bc660d1ce6b6ac17771a0cc0dd545b00"
+        },
+        {
+          "original_commit": "70cfc62c0e21022595c69482fbe8cd88a8d39a2d",
+          "release_commit": "d0eb8f615709e243618003ec28665ff85c34288a",
+          "tree": "aae625f2a3c96ed32bd3d3c2a966e00069dfb061",
+          "patch": "patches/GMMap/0018-perf-add-exact-values-only-occupied-support-queries.patch",
+          "patch_sha256": "c3d4498dd65d3714be94cc3d2380543d028f3de0f2a380e4723d1d1f39700ac4"
+        },
+        {
+          "original_commit": "669a1268924a24b1b62a210c1145b9988e062e10",
+          "release_commit": "cda44b385c67764a8c5d3b1d26fac36d3a19a93f",
+          "tree": "08c292bd6493cf26f4506b2f0787d539ea27bb5c",
+          "patch": "patches/GMMap/0019-perf-batch-coherent-ellipsoid-support-queries-with-e.patch",
+          "patch_sha256": "fbec5d01aa7b89a54a08df539482568955b023d4b8110b0e91330808aee0a328"
+        },
+        {
+          "original_commit": "55bd212b8d507af7fd102485240bb0903f4c8492",
+          "release_commit": "6cd3fabc2daffd0d2bc7f8fb5e3035968bdf5419",
+          "tree": "9b2eb8782c23afc5c9a921e368a26c4a7b6566e7",
+          "patch": "patches/GMMap/0020-Expose-native-Cholesky-factor-and-validity-for-geome.patch",
+          "patch_sha256": "f285eb286f67493ecc1ebc1e99c8f54d45024bf6eb85f7bb395772153816ff4e"
+        }
+      ]
+    },
+    {
+      "name": "OVI-MAP",
+      "base": "58a804e2d7c82ba05a489eb071aba3367301fed8",
+      "historical_targets": {
+        "mapping": "12aa03c2301cadecf31b05828315f156014456a7"
+      },
+      "release_targets": {
+        "mapping": "df91117f156725474a35735c3cdd25988c571877"
+      },
+      "commits": [
+        {
+          "original_commit": "989baa8b72a355527fe9f4d54b6d8c2b06f3ea6c",
+          "release_commit": "989baa8b72a355527fe9f4d54b6d8c2b06f3ea6c",
+          "tree": "e8d2c3a7a4f0163dc1ecc53eca041f6665f02a22",
+          "patch": "patches/OVI-MAP/0001-M0-lock-OVI-catkin-dependency-revisions.patch",
+          "patch_sha256": "7a2d1e6cc60bda5e0e62658b2469bf056714a371b10d7cf90d9cfd59fece6796"
+        },
+        {
+          "original_commit": "858f9ada1b7684ef6dd8a421d330218458e0e840",
+          "release_commit": "858f9ada1b7684ef6dd8a421d330218458e0e840",
+          "tree": "973fd479cfa8892a0a3fab3b05c8ee8720855332",
+          "patch": "patches/OVI-MAP/0002-M0-use-pinned-catkin-workspace-revisions.patch",
+          "patch_sha256": "2c8619859a5b75e47a45ccc9a6b9f0c9339d729dab899c98de979df64bfe4c86"
+        },
+        {
+          "original_commit": "64fa5c3de43d42381d50efff34531d72d3f984a9",
+          "release_commit": "64fa5c3de43d42381d50efff34531d72d3f984a9",
+          "tree": "12c2da93863ef5b0251a42dd56e243056efe6ade",
+          "patch": "patches/OVI-MAP/0003-M2-route-OVI-mapping-through-instance-backends.patch",
+          "patch_sha256": "5b94831d8dd1837f27b76f0b66f4a61705d4f692894a4640eece8953ea91d0d6"
+        },
+        {
+          "original_commit": "f6074c728857ec86b7d668aa2b36344095b065ea",
+          "release_commit": "f6074c728857ec86b7d668aa2b36344095b065ea",
+          "tree": "b87cd9ecccb58afe264b0dcb6dcbc06e39b2006a",
+          "patch": "patches/OVI-MAP/0004-M5-add-TSDF-independent-full-GMMap-condition.patch",
+          "patch_sha256": "204ee05d8983ba8639dbc30237ea4ac26a5f5116bad0e7364d09afc5f7d6cec2"
+        },
+        {
+          "original_commit": "52826f5cd6dcf9317e3936e71a91b795b5968af0",
+          "release_commit": "52826f5cd6dcf9317e3936e71a91b795b5968af0",
+          "tree": "344eb612ee6a67906959e5cf816f277eb4e82b21",
+          "patch": "patches/OVI-MAP/0005-M4-persist-run-artifacts-and-resource-telemetry.patch",
+          "patch_sha256": "65cff3351ff3a7b6985adc5a4fa8c50e74ab34962b986d587211d09a1ef9b7f1"
+        },
+        {
+          "original_commit": "a3628dea52caad6b359fb75f3eada407d71e9771",
+          "release_commit": "a3628dea52caad6b359fb75f3eada407d71e9771",
+          "tree": "7dcdca0a3c9e900926eab6c3b07703604efa388e",
+          "patch": "patches/OVI-MAP/0006-feat-account-and-serialize-OVI-map-state.patch",
+          "patch_sha256": "60d5e1b400b87c4ace502cf2ed93599edc12f01720ee293bca5eca4d13348e61"
+        },
+        {
+          "original_commit": "d534a18971912da4e61aa508c998402406c82bb8",
+          "release_commit": "d534a18971912da4e61aa508c998402406c82bb8",
+          "tree": "9a1d0eea9119fb387ceca80bf707aa621a43dfb7",
+          "patch": "patches/OVI-MAP/0007-feat-return-scene-wise-official-evaluation-metrics.patch",
+          "patch_sha256": "5c7ef45ec1497a881cb40435f02181ee638e19e983e3fd224ddac8c86ac5ad84"
+        },
+        {
+          "original_commit": "61cf0add8e0f42c53d56a20716bd16fd66eade21",
+          "release_commit": "61cf0add8e0f42c53d56a20716bd16fd66eade21",
+          "tree": "93d4d6503635a8aea8a80f9174c5e3ed33c4d797",
+          "patch": "patches/OVI-MAP/0008-feat-freeze-deterministic-GPU-and-local-text-model.patch",
+          "patch_sha256": "9fc8cd5af2a69943f1e7a0719b98270dce332bd8ee3c619c8e4967d97aecdc35"
+        },
+        {
+          "original_commit": "43f8f0803f0d0340d2dade25d5a811042cc13212",
+          "release_commit": "43f8f0803f0d0340d2dade25d5a811042cc13212",
+          "tree": "e397c8fc3147d1fe5b2fa729130e8efce838b318",
+          "patch": "patches/OVI-MAP/0009-feat-eliminate-TSDF-construction-in-full-GMMap-mode.patch",
+          "patch_sha256": "2ef894a1d6b722ece1181f206a73f9602732684ed6abb963e1f700e4374187a0"
+        },
+        {
+          "original_commit": "66088a37a458dee68723479a1ef4d50a98fc1acd",
+          "release_commit": "66088a37a458dee68723479a1ef4d50a98fc1acd",
+          "tree": "9cda95cb7aee17171c668e62e8e3606b81e39094",
+          "patch": "patches/OVI-MAP/0010-feat-select-GMMap-CUDA-clustering-from-OVI.patch",
+          "patch_sha256": "dd60011b8240c9c9d650b03ee231f13af8cf8bb49680bcbe57cfc5c198ea5dd8"
+        },
+        {
+          "original_commit": "63a22b435ba931f609e39e43a704d8f6c494e4cc",
+          "release_commit": "63a22b435ba931f609e39e43a704d8f6c494e4cc",
+          "tree": "3a0642bea829ce8392ff3977c6f7c864d2dfa3df",
+          "patch": "patches/OVI-MAP/0011-M4-derive-Replica-GT-from-public-semantic-meshes.patch",
+          "patch_sha256": "9a3b2c909d412dfa731b7f018da5350fb2f1833ace5bbbede593d4b1e91c4dcc"
+        },
+        {
+          "original_commit": "8f05243f33c199146e555b856892f5468cd2c609",
+          "release_commit": "8f05243f33c199146e555b856892f5468cd2c609",
+          "tree": "f4178f91cef17b0dcf4dcbeea97cf6c9c98af438",
+          "patch": "patches/OVI-MAP/0012-feat-expose-GMMap-geometry-detail-controls.patch",
+          "patch_sha256": "c9d50e4f17fb7d266c5a6682f01b934063f984c56868d950381b65d502321b37"
+        },
+        {
+          "original_commit": "c40faa7374a4f2a4be6dd8bccec07b29e7a55cd8",
+          "release_commit": "c40faa7374a4f2a4be6dd8bccec07b29e7a55cd8",
+          "tree": "16265ea5df3ac6b14e528cb188f0dcbef70f6dd0",
+          "patch": "patches/OVI-MAP/0013-feat-account-evaluation-surface-artifacts.patch",
+          "patch_sha256": "195cf3844badccddf09da9c1429814a4e65736964cf8e1a6fb8e2e93f9a6af85"
+        },
+        {
+          "original_commit": "1d1008031148fe953579238a801a706502104d91",
+          "release_commit": "1d1008031148fe953579238a801a706502104d91",
+          "tree": "c6f1a08e496a563ec415b65a7043fade9cdaf2ee",
+          "patch": "patches/OVI-MAP/0014-Expose-indoor-GMMap-detail-and-graph-controls.patch",
+          "patch_sha256": "2ff14a109480a208be16ce11a927de4bde0a643cdbde5313b36add897d71ca1d"
+        },
+        {
+          "original_commit": "5ebebcd4036d2b420196e40314450e944f6cadd2",
+          "release_commit": "5ebebcd4036d2b420196e40314450e944f6cadd2",
+          "tree": "b33802367ed0c8b546f01f68cdc45fc17b97aa71",
+          "patch": "patches/OVI-MAP/0015-Expose-adaptive-GMMap-fusion-controls.patch",
+          "patch_sha256": "30bfebbd9385ac56a0c7489ba934ca819f15596fb33dac342ebe3f1f87d6bcee"
+        },
+        {
+          "original_commit": "3d6ddf6ea1284375e5db5eefdd9e2cd081208403",
+          "release_commit": "3d6ddf6ea1284375e5db5eefdd9e2cd081208403",
+          "tree": "18613edf3178ef47de49f2fdd67e3c049c596cb0",
+          "patch": "patches/OVI-MAP/0016-Integrate-boundary-adaptive-GMMap-backend.patch",
+          "patch_sha256": "30526c517fedabcbf7096a8076e016624e59031c2f161e0d28ab730a34252b92"
+        },
+        {
+          "original_commit": "e443055d1ca3c6d261ab320434eb28244424bc56",
+          "release_commit": "e443055d1ca3c6d261ab320434eb28244424bc56",
+          "tree": "0ba5f31ae37b154a4d6757c7e24f783681e2244a",
+          "patch": "patches/OVI-MAP/0017-Bound-boundary-detail-Gaussian-growth.patch",
+          "patch_sha256": "0ba5e59ae98b67ffb07494a8c180ea257decd254928a3620ab461fe838206ab9"
+        },
+        {
+          "original_commit": "e87c519fe7aae12f33ce3e656cb456007e29740c",
+          "release_commit": "e87c519fe7aae12f33ce3e656cb456007e29740c",
+          "tree": "01dc1dc7808e1dc7f3b964fa93d640dcdc89956b",
+          "patch": "patches/OVI-MAP/0018-Add-adaptive-GMMap-association-controls.patch",
+          "patch_sha256": "dd7cb221df525fa4711558fe4382eae31719c05c603897dda374866a37eb9d92"
+        },
+        {
+          "original_commit": "f4590079435014315ef8b5cecc2dbd9f0dabe204",
+          "release_commit": "f4590079435014315ef8b5cecc2dbd9f0dabe204",
+          "tree": "5d51af660f5f380496b548ba3ad13a6056bff0fb",
+          "patch": "patches/OVI-MAP/0019-Keep-delayed-GMMap-merging-opt-in.patch",
+          "patch_sha256": "2e36d9786a99b462bc497a669347a89108ecb03f4eec8ea703aa4f42fca11ba5"
+        },
+        {
+          "original_commit": "dfc3e7e3dd22fe012025e43a1c3cef6740e4b6e2",
+          "release_commit": "dfc3e7e3dd22fe012025e43a1c3cef6740e4b6e2",
+          "tree": "6bd4a5a34441981193f4662a92a6b7d7dd0bd2bd",
+          "patch": "patches/OVI-MAP/0020-Lock-balanced-GMMap-track-reuse-threshold.patch",
+          "patch_sha256": "1045338eb9ca7d32ef578f18fb9ae7d5c3bc0ed50ee7d7b940db9a9256d5f6b1"
+        },
+        {
+          "original_commit": "d13f591d59947758d2c8dabbfa844687a2ed6d4b",
+          "release_commit": "d13f591d59947758d2c8dabbfa844687a2ed6d4b",
+          "tree": "f06b4bfa85749e65f32812b510354e2e0a62a476",
+          "patch": "patches/OVI-MAP/0021-Add-consensus-merge-and-surface-decode-controls.patch",
+          "patch_sha256": "d7f083f85cf2fc9d71c5147694635e7e59700853a992574fd589e4492f98aaed"
+        },
+        {
+          "original_commit": "146e7a78313553b14a11ae4f29e4b4ec89d48acf",
+          "release_commit": "146e7a78313553b14a11ae4f29e4b4ec89d48acf",
+          "tree": "486a47cfac29caf9a0d7f357a6bff8ded7551250",
+          "patch": "patches/OVI-MAP/0022-feat-fuse-CropFormer-entities-with-GMMap-structure.patch",
+          "patch_sha256": "4e6e1ed45d0f290f93b77e58807d076c2b0eabac8fdf9a9ed4adb7f1d095ca3c"
+        },
+        {
+          "original_commit": "e3f0092d66994dc6d260155a26b3382983f516c1",
+          "release_commit": "e3f0092d66994dc6d260155a26b3382983f516c1",
+          "tree": "3e914c361c0a5ab48ea8f9485aab5e3bc0044796",
+          "patch": "patches/OVI-MAP/0023-test-isolate-GMMap-structure-from-TSDF-control.patch",
+          "patch_sha256": "91cccd4150c99f3e48c4d1b574470df13bb17409f91c8e75fba6da578664f739"
+        },
+        {
+          "original_commit": "8ae0c9abee8304205f0d9132d666edd54aa04b9d",
+          "release_commit": "8ae0c9abee8304205f0d9132d666edd54aa04b9d",
+          "tree": "2ea83686d6f16b951a34f5000b5519139ffb4466",
+          "patch": "patches/OVI-MAP/0024-feat-stabilize-GMMap-object-association-causally.patch",
+          "patch_sha256": "6377ef9e1a13b7099b1c16af1cf75aac5919ec6a12f05835672ab526104d851d"
+        },
+        {
+          "original_commit": "ad1834d96cf92262d73c2519e0924f102e72b18b",
+          "release_commit": "14833ec3da2f315f8723c3acde820fa9e51a8be1",
+          "tree": "f3579afc6f9691d531e0266c7a575c7407a3eae3",
+          "patch": "patches/OVI-MAP/0025-feat-expose-ambiguous-Gaussian-spatial-anchors.patch",
+          "patch_sha256": "bf9420066ca8a5fc5b0e5b9405f187bc532fc81ff3d64a5440a8ce34ac184a21"
+        },
+        {
+          "original_commit": "ecc550cdccc17a7fe336daca57add2eb1b32ff26",
+          "release_commit": "a033af09a6ba452d2bca7a9c359fd3a05d5cf497",
+          "tree": "db6c9d38bc2103f598debf5ef2e0f61a6c51b7d4",
+          "patch": "patches/OVI-MAP/0026-feat-expose-confirmed-conflict-detail-refinement.patch",
+          "patch_sha256": "b3ef14c190261019720ee4203e7cc5446d941752f8e79301392bcd1af20db6e7"
+        },
+        {
+          "original_commit": "ac5702c0c1685e310f24187048b53a2380e1cc81",
+          "release_commit": "75cf45ab76b310634f50ecac3def0496e62d31d7",
+          "tree": "ede79ab8650436e01759a0cc8b4a90d1fae77b94",
+          "patch": "patches/OVI-MAP/0027-feat-expose-contested-parent-cannot-link-ablation.patch",
+          "patch_sha256": "4b40e3f93e7616baa82ceb43a608ebaf7f984261fde7814a82a49e81d01401e9"
+        },
+        {
+          "original_commit": "f4bce07d0ebd073786880fe8754f24bd3eb56256",
+          "release_commit": "86c9b83d1fc666e484c84608eb8a861df49a9d52",
+          "tree": "0d4efd4c2784074d047810334a7c4fc9a4b8f18a",
+          "patch": "patches/OVI-MAP/0028-feat-expose-reversible-GMMap-evidence-partitions.patch",
+          "patch_sha256": "821dcb3ef401895fa815b4fa1847c3ea1e73204e94fdf0c437ee169ecd4f1bbd"
+        },
+        {
+          "original_commit": "c65e20f7856fd82ae183a3f70fb9d8be27421f39",
+          "release_commit": "38a818ac3324719e0f328def18299c52820f0bc1",
+          "tree": "cfe0bedcbd8825dddc25cbaef89f3b023150bb5d",
+          "patch": "patches/OVI-MAP/0029-conservative-reversible-partition-decoder-gates.patch",
+          "patch_sha256": "2a64b1b1fe94750e0e0df69a31cc0fd5aa3c4257ed861e24e8914776376b2d51"
+        },
+        {
+          "original_commit": "1a09803cdf5b9c6b3a354c55fc74a7a16a9b9b1d",
+          "release_commit": "7d9222596812bd1a083dc02ec0c3393060cfc1db",
+          "tree": "767c5018b467e73c02e92692e8e19015b4315ced",
+          "patch": "patches/OVI-MAP/0030-feat-expose-track-first-GMMap-backend-controls.patch",
+          "patch_sha256": "c712b968e33a2ac673631fe053729a3e3b2a7cb582ca5d2a586509df3192a66d"
+        },
+        {
+          "original_commit": "215e59e497e51cc76c5916763e111d8171125d40",
+          "release_commit": "d0563e1f1628abcb39e764028099f9795a834cf2",
+          "tree": "9ec922599fac531143f9c41d999b09591608f7d6",
+          "patch": "patches/OVI-MAP/0031-feat-expose-geometric-track-first-affinity-controls.patch",
+          "patch_sha256": "694d5b2e2b8b829794a34bb797a60484fd62b3950f027403559c113a016b9001"
+        },
+        {
+          "original_commit": "1d8ad7eef1579f6762c2a7e159c4ed2e77de2feb",
+          "release_commit": "6141565014c96bb05ae139543126bd895d898e4a",
+          "tree": "4486e78e58ff723a085bcead3ca4246824528827",
+          "patch": "patches/OVI-MAP/0032-feat-expose-bounded-RGBD-track-history-controls.patch",
+          "patch_sha256": "e33d14e1384ad0bcfc77220f85a3c8f0083e0c346a6919298b3f55991f530b3f"
+        },
+        {
+          "original_commit": "40f6d18bf5803bfbf6713de54c7edf4e3c02ca87",
+          "release_commit": "bc033a8ff2f7cfcbda367c7f98cd398699062d57",
+          "tree": "8658d558f9117a7f801780096062a9d6437bdb09",
+          "patch": "patches/OVI-MAP/0033-Expose-robust-TrackFirst-controls.patch",
+          "patch_sha256": "675fe48d00eaee3649cc330e4c1edccebf0483a83af83b0d0b948cfe340190b6"
+        },
+        {
+          "original_commit": "f6c1d483bfe4413fdba1a72af88687a07ce11912",
+          "release_commit": "261ef4559dddc9b1a26d22b93ce504b7b41ca39b",
+          "tree": "caf94ff864956a4d474cd2af8570feaea92d8175",
+          "patch": "patches/OVI-MAP/0034-perf-expose-backend-stage-timings.patch",
+          "patch_sha256": "070ebc803b64cd8b9d4a2165329e0eadd2ea9f5af0c15b34848482c2725d9f5d"
+        },
+        {
+          "original_commit": "f72ad6caad1121c6186646d59585af52db195cb6",
+          "release_commit": "0578e35e757714a676884c5cdb79c2b5a482932d",
+          "tree": "8f5ebfb1e9846e55273648883179cb2195e831cb",
+          "patch": "patches/OVI-MAP/0035-perf-reuse-fixed-common-evaluation-surfaces.patch",
+          "patch_sha256": "d98953a93b6177982f77238042592c8320e6fb7b5cede9ae10190eef6dfe8a26"
+        },
+        {
+          "original_commit": "4fa177940fdd6e2296d5c00db902558bf036c4c6",
+          "release_commit": "57abaf2e95540d9179c588f8d122434cfd53e2a5",
+          "tree": "5ec80867a853b20569d1ea1fd9c1f4956efb1bd8",
+          "patch": "patches/OVI-MAP/0036-Expose-TrackFirst-visibility-cascade-controls.patch",
+          "patch_sha256": "4f6e7c56462d8a13969d7b71757dfdacd39db7bed77803af53654776cbce9077"
+        },
+        {
+          "original_commit": "90e87ab4ed1a77f7bba3cab760568c5eafab2fe8",
+          "release_commit": "67b9f9a2c04209c9cfb16824dfd8a156ba1a9bba",
+          "tree": "3f3dcfcd0dc55dd7cc0303b3c22c56d0e9bc8a03",
+          "patch": "patches/OVI-MAP/0037-feat-expose-responsibility-field-runtime-and-async-a.patch",
+          "patch_sha256": "d31dc61c04a810a2c163794ca6280b593b749d7d96632b5cd32f34288678b0b3"
+        },
+        {
+          "original_commit": "1b8e3a1d5ed2497b7837c10a94a363702511db58",
+          "release_commit": "4bf240e752f4f347f1c63ce5fabca978357353de",
+          "tree": "c634e7b6f172374fe89de60f86c93d89a1116564",
+          "patch": "patches/OVI-MAP/0038-Add-exact-OVI-association-shadow-for-GMMap-decode.patch",
+          "patch_sha256": "a9796e203c55070187ba73c3b6fc6ad9d703e0ea8be50d5de9484a7cc764c7ef"
+        },
+        {
+          "original_commit": "a9b034bbd7c1725e5ff7a3ebde518a6006b37b33",
+          "release_commit": "3649576194ba89a26457264cc60e39259c40a90d",
+          "tree": "cd577ad347eead687d3f293ed9193dd03bdb5793",
+          "patch": "patches/OVI-MAP/0039-Guard-OVI-redirects-against-partial-superpoint-reass.patch",
+          "patch_sha256": "511b360dc0e607acf2fedbcf0d537dee2113352bd68fb3391933e8ea1040d743"
+        },
+        {
+          "original_commit": "12791897cd9dddb91b6d3ec13405c41684d87526",
+          "release_commit": "b8dc732d6c23185677997772604d01b26f60e400",
+          "tree": "f8705fb9a4ce46107e1d243c31353ed2d8bbd202",
+          "patch": "patches/OVI-MAP/0040-Test-OVI-association-audit-with-frame-metadata.patch",
+          "patch_sha256": "258864426900ffb27e125f250448281f0f204f2e94bc9bb65df510e0a7111335"
+        },
+        {
+          "original_commit": "b1f661e2733b558803bfc3dac7b3c7575e3b44e7",
+          "release_commit": "b5b9bcc9e2b58e02654262222243f9775bab83d7",
+          "tree": "625ad478e6502b94ba7a4efb6f7e4e9ba4a4b56a",
+          "patch": "patches/OVI-MAP/0041-Add-reversible-OVI-superpoint-lineage-control.patch",
+          "patch_sha256": "abc0a8aac663bc1a9d5849958d5ae93939bd59f48a6ea55945b14306df20d65c"
+        },
+        {
+          "original_commit": "1213e6eeca8241966b571971f57b5bcbb3cf9218",
+          "release_commit": "7247817a03fb1227ad50de2086f6426e6dc3acff",
+          "tree": "a47ea50a8d3c6a8ad27066b0391bf557e02bf81a",
+          "patch": "patches/OVI-MAP/0042-Expose-trusted-tentative-lineage-responsibility-deco.patch",
+          "patch_sha256": "b2a209c558132650b209d3dca0d41536b33d8ff289f0d88e0ea289dd3d5f4d4f"
+        },
+        {
+          "original_commit": "27cfee81fb8619aaa87d2a01d9e0f3a4b63f7b9a",
+          "release_commit": "64dd69d962a35e22d5295016bb39b0c05c6d5744",
+          "tree": "400558de948b1592ccca026b6b3f037c573063d9",
+          "patch": "patches/OVI-MAP/0043-Gate-tentative-lineage-modes-by-persistent-support.patch",
+          "patch_sha256": "f6c6838754e8bd69ac8e72902fde4a8e90474b3450d6058ba5d677aba71aa30f"
+        },
+        {
+          "original_commit": "a06f85c583fc4471d35e32143de9d14cdce62223",
+          "release_commit": "4283c1e57ff9033e7de06a6b87261bb57d21a198",
+          "tree": "0599f352569b2659817548bbe6b1f93b78cf0fef",
+          "patch": "patches/OVI-MAP/0044-Add-identity-conditioned-GMM-representation-control.patch",
+          "patch_sha256": "9e5f32ab9b1681f3d41f75ab1a7a70755c24588bcd217b3e23cb9eca3fac2c2a"
+        },
+        {
+          "original_commit": "81f0f99ce9931a5c0d4acd6c6080a9376ba6cc80",
+          "release_commit": "cdf18d87fce6091b2c0d7d88e7b06ca4804ee4cb",
+          "tree": "6c084bcd56f952ceb4c8df69cdfd5ef3b6d9562c",
+          "patch": "patches/OVI-MAP/0045-Add-final-OVI-surface-GMM-compaction-control.patch",
+          "patch_sha256": "3074af9e889a50ae2563c95be61bedcc46046d442628bccd94e28a1f28e485c1"
+        },
+        {
+          "original_commit": "0840bf6d115a4271f618cef3d217cc37a1335f0a",
+          "release_commit": "667dea16e1838806aa18b0f3995f5996bc56cd29",
+          "tree": "57639cd87d49ade8c5efba0ab8dd76d13e39d186",
+          "patch": "patches/OVI-MAP/0046-Match-final-point-labels-to-official-OVI-mesh.patch",
+          "patch_sha256": "9e60ff3396ef41295fc52c4dc93f85fa141827a91e201f4230238092ca0c16ef"
+        },
+        {
+          "original_commit": "8ecf3e4169b280a3ce165793c5fbe750a5c106c0",
+          "release_commit": "babd55e2fd51e365e9d28605002644c7f828a28c",
+          "tree": "b98c06a577a7fdb644265a46459f325e5383e4aa",
+          "patch": "patches/OVI-MAP/0047-Add-stable-online-OVI-surface-observations.patch",
+          "patch_sha256": "fdaefd0f916d794fe3c3bebb03d3e91820e718734a7e783a07a9c855941e8499"
+        },
+        {
+          "original_commit": "f2a884178fa801dc22b96682ca5ffccefa5cf4f7",
+          "release_commit": "e60811ba773043590b6414730d5f5418ef11d9b7",
+          "tree": "fc3a0748135a4e0e795154ead3b5ca256ec0887f",
+          "patch": "patches/OVI-MAP/0048-Add-causal-incremental-OVI-surface-GMM-runtime.patch",
+          "patch_sha256": "b48a87580810c9773bb073a92273a1940c2c8d91d92e1cb391be795d9dc17cc7"
+        },
+        {
+          "original_commit": "8a687b0a6f3b92a5da3126effc4b506ff7b6a6e2",
+          "release_commit": "c02f18dff14d7ec86c96d082114a47b4b20d2d9e",
+          "tree": "df1833117f8e00a4a4d1cb1bea132aac4f136bea",
+          "patch": "patches/OVI-MAP/0049-Preserve-merged-lineage-support-in-incremental-GMM.patch",
+          "patch_sha256": "264998c82fdfcd0f3f34ad37d16fb738fe8620534c48561f9105f69062c650ff"
+        },
+        {
+          "original_commit": "ed803b774ccc88629f40c21c4cc073efe4ac6ceb",
+          "release_commit": "1bb0e66fdc5b6e0ca87af49c555aebc8e640ff81",
+          "tree": "2f7718c4d469fde193ec0519798414121b9d9125",
+          "patch": "patches/OVI-MAP/0050-Expose-bounded-incremental-GMM-maintenance-controls.patch",
+          "patch_sha256": "694b8e127d089e3b52163b886f8ec0f925ce1fdbf59d200a74053119bb105804"
+        },
+        {
+          "original_commit": "aa3a63de0de42b63b5261c3d91e9c511a54215aa",
+          "release_commit": "87d4021e8d819187cbb3917ab5507d9b6fa3850d",
+          "tree": "a2934adeac71dee2e9457ad3a95434f582de096f",
+          "patch": "patches/OVI-MAP/0051-Gate-incremental-GMM-publication-by-observed-lineage.patch",
+          "patch_sha256": "2035c42b0d326fece247bf901ac00a56d7d99600ad27f415d0de729cb1088417"
+        },
+        {
+          "original_commit": "0d037fd88e217247d8af2538e84544b8402c488f",
+          "release_commit": "2c82198877f0ae2bf702dc2488a7f060de26b15d",
+          "tree": "a612467219ab2dd5b44839e086e6366f3d632c5f",
+          "patch": "patches/OVI-MAP/0052-Expose-local-lineage-conflict-consensus.patch",
+          "patch_sha256": "b5f23aeadf86f7eba21923c741439b83ec2e10ce0f88821e7baca1c927e9d833"
+        },
+        {
+          "original_commit": "dacf531df15357a28a47793f01b644b411c094eb",
+          "release_commit": "ce8b0b4e3cb46e8357aeb6dcc7e2ad849fabc13a",
+          "tree": "bd305199216d548ebc1f6372a584b80a163c2059",
+          "patch": "patches/OVI-MAP/0053-perf-batch-online-lineage-surface-queries.patch",
+          "patch_sha256": "45ce7375f6a81d3ad347033f0325037cca94b9b6133e0aab11e0bbd502e1c168"
+        },
+        {
+          "original_commit": "e420fb53f0af23e10c3f7bfe8fa0f517c395ce68",
+          "release_commit": "911b47110b18718e6cb21133d24d6cbd1decdc1a",
+          "tree": "ea3345809ed6b62b6373840f2e5d0517e67dad21",
+          "patch": "patches/OVI-MAP/0054-perf-pack-surface-cell-keys.patch",
+          "patch_sha256": "35293ed91b141dbd0378a4b5b689457d2d865ac6fb2a775a1131dba64a29f3b6"
+        },
+        {
+          "original_commit": "3abd6de3839cd0acce77566029dd1347ebfb224c",
+          "release_commit": "e0a7a5d5e20a39b9f4bd3d2edc5319490353d8f8",
+          "tree": "a07280465a1e2593e0332554cd103d43e19e672f",
+          "patch": "patches/OVI-MAP/0055-perf-preserve-exact-cell-query-representatives.patch",
+          "patch_sha256": "f31c9f74058f1f9b3224f56a7b1d2740a6d10835d8bb3595f276a30e0a0915c9"
+        },
+        {
+          "original_commit": "5bee77960b06f0f18c8cf738d2caed98bd402878",
+          "release_commit": "ee0a455b17700847a5d9c9c7fcb2c245c11e6d0d",
+          "tree": "b5e90dc680f7a4686dc00cb336b240383a99716f",
+          "patch": "patches/OVI-MAP/0056-feat-expose-adapted-outdoor-mapping-limits.patch",
+          "patch_sha256": "d41a83514fa1fa5dc767596c7e53c803f12c0cfeff204ba19756445985dabca3"
+        },
+        {
+          "original_commit": "689ddfc395aec037259e03111733c624651c7a22",
+          "release_commit": "f14143763018206e92ee1a1cce5c879b180ddd0d",
+          "tree": "4099d5f11c8dc660100164b852f8bdc8f4db3d83",
+          "patch": "patches/OVI-MAP/0057-feat-add-auditable-sparse-depth-entity-lifting.patch",
+          "patch_sha256": "e1ab6b016576aefdd773fb67d5ce5a8f02d2853a968c4695d72778676f8b5d07"
+        },
+        {
+          "original_commit": "69411a28287e2bbb8c623111e4c55b96c4513c25",
+          "release_commit": "370e235c62e28688c0f2c455b0614fd8f9f47ad2",
+          "tree": "2711e9cc062b00d3d265b8788d56a5b31ceccbe7",
+          "patch": "patches/OVI-MAP/0058-fix-detach-withdrawn-OVI-superpoint-lineage.patch",
+          "patch_sha256": "c5658e536e2f37c782a07dc3dfd69075343607001dfb1254b26c8ea311a14c3d"
+        },
+        {
+          "original_commit": "a60161c9205ff8c4647c329af2d2315517303fb5",
+          "release_commit": "feac2b0e8e4475f46182b7e18087ffba58ab5289",
+          "tree": "0b5ff104f91dd36f9f9d4c7b2cb438f5dcae64a5",
+          "patch": "patches/OVI-MAP/0059-feat-add-reversible-CropFormer-topology-barriers.patch",
+          "patch_sha256": "ac69471b945bda21bd5dbaf7d96bded4c8f8a5d9bf7bc2b727268f98b8114c5f"
+        },
+        {
+          "original_commit": "f4b5f4b9b1ac428542e076a7f76b2bbb9fdec71c",
+          "release_commit": "c0db3a284f4330bbd226b1cf45211b5814530f6e",
+          "tree": "533a889bf59eb0c9186d1b0fe4527f48eab9f000",
+          "patch": "patches/OVI-MAP/0060-fix-age-topology-barriers-by-selected-frames.patch",
+          "patch_sha256": "11f25ac8be7a2f51ffaa2099f02161e69406a4792da114aab476a5d0bfd213c1"
+        },
+        {
+          "original_commit": "5dd53f35519d9a713bcb1def119dc4f8320dd1d9",
+          "release_commit": "4bb347d6f6554919bab399b6ab4bc319d77cd79a",
+          "tree": "84905191047932188572a52d29a906fb9772f19e",
+          "patch": "patches/OVI-MAP/0061-feat-consume-sparse-RADSeg-modes-after-identity-rayc.patch",
+          "patch_sha256": "dcb96d851a4a35660ea1dd2256d7402253b749a9ec8c5036ee43a12e585b3c9b"
+        },
+        {
+          "original_commit": "05bffccf386ca7942af93860b638a074e2db9f89",
+          "release_commit": "0b05c3a271b8108ff31df33b99ce7e9807dfc026",
+          "tree": "b45785991571456abe0ca05802bf6daf71503258",
+          "patch": "patches/OVI-MAP/0062-fix-preserve-dataset-depth-calibration-by-default.patch",
+          "patch_sha256": "c1eaf8f4db02cd498b4f621e91a7cef2391cb2be98495aaeb1962a6ea5eb09c3"
+        },
+        {
+          "original_commit": "4cc98608d6755f7d08478d4d7abda6142dc607a2",
+          "release_commit": "44c64d1d59f3febf9443c46a99b50fd671fbd5d1",
+          "tree": "a01e42ba0bf735d1ad493de40636021b15cac42f",
+          "patch": "patches/OVI-MAP/0063-feat-add-oriented-CropFormer-boundary-planes.patch",
+          "patch_sha256": "ef24775ebc271828676100583921dbfb0b23a55e1d336137b6e9c37c1a849707"
+        },
+        {
+          "original_commit": "72c1b11cb1da072866b05fce083183d2fb07622e",
+          "release_commit": "7cf48e27a5f87312f34950da7c859727c8d57bb5",
+          "tree": "411e55dd81c6b349c74e3d143e1becba1b501bd7",
+          "patch": "patches/OVI-MAP/0064-feat-expose-causal-boundary-budget-policies.patch",
+          "patch_sha256": "0f76c2154754a66b3c1e29cc840946f15df9fe7199ad31d32fb829b1d78a940f"
+        },
+        {
+          "original_commit": "e6d311064f9053e5c50b46ca8b877f52f2def960",
+          "release_commit": "4cc959527f45dc2463d1d7037e9d26f378ac21da",
+          "tree": "4624fd333c7c489e006b68a45787f81aebe13536",
+          "patch": "patches/OVI-MAP/0065-feat-expose-calibrated-sparse-semantic-decoding.patch",
+          "patch_sha256": "ecfeef5699d8d51fe61a99cbd1ca6dda4c3683370407e723c5b5827a7e67a8e9"
+        },
+        {
+          "original_commit": "72bfbe66f786535a822b4a2e8a6b6f7e6b75b738",
+          "release_commit": "8f974799c733ab5fa377bf809152fc600a583e1a",
+          "tree": "21a97e79f85d7aca842f3db2898bc1dc97f79a05",
+          "patch": "patches/OVI-MAP/0066-feat-audit-OVI-merges-with-Gaussian-lineage-evidence.patch",
+          "patch_sha256": "cd588203f535760acc9355c429b0c1ea382a71bb5af9f81b1cf2505114a71391"
+        },
+        {
+          "original_commit": "3fb5b3794d3868ddfd9c3723ab65bc8261a91302",
+          "release_commit": "a1c7e975fa28c2b78a995a42e12663dbf5695495",
+          "tree": "e6fb21a50c23e8b01ee123472099801fe9be5288",
+          "patch": "patches/OVI-MAP/0067-feat-trust-persistent-CropFormer-cannot-links.patch",
+          "patch_sha256": "4c75f1988672189c8047a76eb2aa7ca2f59a85758cd8963e793e484149e17200"
+        },
+        {
+          "original_commit": "f98f0fdf7ef07348db289f9ac1894ff4e1138454",
+          "release_commit": "507db6f508205aa70254baa4f5cca99320282a50",
+          "tree": "f75af59a05818fb8ac11e967baa642ab7f4a74e5",
+          "patch": "patches/OVI-MAP/0068-perf-expose-OVI-merge-audit-timing.patch",
+          "patch_sha256": "a2c33e6ea146d14602411b716f9681f13bec6d6b3240aad75af060a466bcab9f"
+        },
+        {
+          "original_commit": "7b03a40d03109c4dfdd9a5a9f036b0fb72da65c1",
+          "release_commit": "001305995f36393cb3e2ad90a90e9a879d88022f",
+          "tree": "321b9ba85e71bdd44798271dd1f7d7780222c52c",
+          "patch": "patches/OVI-MAP/0069-fix-keep-causal-GMM-validity-aligned-with-audited-id.patch",
+          "patch_sha256": "fa03ca6fb0356ff958df166871a83cc6db83b1c00da1b39cd97d471cd8ea10f6"
+        },
+        {
+          "original_commit": "a54f69d41a73c7431f9d9b3607e4bf365baab70e",
+          "release_commit": "b8f6380f46d34a36c9d6294805b87091b75916be",
+          "tree": "0ef8b74b6a79df50b0b77f5f7395cdc50f66a70a",
+          "patch": "patches/OVI-MAP/0070-feat-transfer-object-history-to-audited-children.patch",
+          "patch_sha256": "644ae43d9b46880ef9026a5e44b8e5e73be82ff30193e1961be9e425e4bad703"
+        },
+        {
+          "original_commit": "ec161014cc3e3d92826b2966d84bfc0d33fc8791",
+          "release_commit": "778f71410f6011c96f9ca97585eb481e868785a3",
+          "tree": "677dade10fd321459e482458617c362b24933656",
+          "patch": "patches/OVI-MAP/0071-feat-reconnect-audited-lineages-through-current-root.patch",
+          "patch_sha256": "e12ada7a3eca08bf8b4ef977bdc5b3d613e98488fefccdc11b90a81dc5b9ac78"
+        },
+        {
+          "original_commit": "eddc6588c61a8d9e42a7a4eeb89e1da532950e2a",
+          "release_commit": "698d342ec24f57a1bac0c688fabfeb86721b5e97",
+          "tree": "83fa2fc4e0b48d8cd8c0d01659d711d163a57b6c",
+          "patch": "patches/OVI-MAP/0072-feat-refine-OVI-proposals-from-GMMap-priors.patch",
+          "patch_sha256": "fbb4e8efb4aa44d651782909be9fd0b7825e53c1f6b70d34b626d5d4ec1ba79b"
+        },
+        {
+          "original_commit": "5b1675699513da85a4497933335821183da9a9f1",
+          "release_commit": "3565203cac62ad4f44a1ebd0fbeba5c6ebb82f9a",
+          "tree": "3b6d9489210175a0cbcec37fdb9945aeee773194",
+          "patch": "patches/OVI-MAP/0073-perf-decode-fine-priors-only-on-entity-support.patch",
+          "patch_sha256": "ae7b9fcc09b546f78e96a07adb21a87d93b17fc14d3b6fcea0f61d2e4c330ad0"
+        },
+        {
+          "original_commit": "6151d1b6a95837cbdef56974857dc9885693ce4b",
+          "release_commit": "bd08c17149d293d1e1f093238886ec22d8ee7399",
+          "tree": "4e9f8c5a85c68727a82f0cf0ccb58da7850b01f2",
+          "patch": "patches/OVI-MAP/0074-feat-require-multi-prior-evidence-for-AP-splits.patch",
+          "patch_sha256": "e7b0438c8a22d7f22c53051db15f153a4dcb82a170b642c257aa28a1e87f8187"
+        },
+        {
+          "original_commit": "378c0d94c4b9766202c0f96d3d6e3fa321a8f50d",
+          "release_commit": "7ab148039a4ded50ab22ab02bfb41aaf5f29c051",
+          "tree": "d2b029b34be2bd0a9b440de041b13f2a646775f0",
+          "patch": "patches/OVI-MAP/0075-feat-expose-reversible-instance-responsibility-decod.patch",
+          "patch_sha256": "d9104c253b03783d6ccbfd6b1d3eb5d637427c937dd3fe62940154c7ca399d0c"
+        },
+        {
+          "original_commit": "5b8995b99128535faa882ba114ccbfdf66a35fd2",
+          "release_commit": "f1e05a7c3fa9f007efc65725ebe82b87ed5cd59c",
+          "tree": "70a94456ecfbac2736485e1fe1c0e7f9036ba457",
+          "patch": "patches/OVI-MAP/0076-feat-expose-opt-in-max-component-responsibility-deco.patch",
+          "patch_sha256": "f88409f1407ba7e376d0a456035eb2b8aaf914f2706245206cdaad388ab029af"
+        },
+        {
+          "original_commit": "b3dfac8ec2573617f0100e9d4a29de68823e4f85",
+          "release_commit": "6f2858a5c4e8354871b68c5f2265bc4393580894",
+          "tree": "05ce9ca23bbd18c0f1632af26a52fc7d86798fd3",
+          "patch": "patches/OVI-MAP/0077-feat-expose-shared-object-responsibility-readout-mod.patch",
+          "patch_sha256": "c608570eb3d5d325ec9cd1f0040edc89c697e6f27c11d4123d1a020dc488efab"
+        },
+        {
+          "original_commit": "12aa03c2301cadecf31b05828315f156014456a7",
+          "release_commit": "df91117f156725474a35735c3cdd25988c571877",
+          "tree": "885ee3d5f3036775d29f5e1695d8b2a4ec07f672",
+          "patch": "patches/OVI-MAP/0078-feat-expose-optional-covariance-aware-instance-GMM-m.patch",
+          "patch_sha256": "b2f3cf97659abc266da1b0c7faeb8380f13c162e6837151b06fa899df760dc63"
+        }
+      ]
+    },
+    {
+      "name": "RayFronts",
+      "base": "cfa0e6ae6ff02d1b2791d885e6fc5016f7123c5b",
+      "historical_targets": {
+        "perception": "653182772feb738cfb9ce56b052f868782d46f7a"
+      },
+      "release_targets": {
+        "perception": "461107c6c5c179b46423683443d3039d51492e3a"
+      },
+      "commits": [
+        {
+          "original_commit": "76f4e5f3b085e4d1a15755e8a9e851ade193948c",
+          "release_commit": "6be01dacebbf16c769f8d1957a8978cb369da3d4",
+          "tree": "4a4713dfc4675085097e99bc71a683704c730fa2",
+          "patch": "patches/RayFronts/0001-Fix-external-semantic-prediction-category-remap.patch",
+          "patch_sha256": "187a67bddde9aa850714a565757725795e387c7c4b119ef4b200549ce59c3d0c"
+        },
+        {
+          "original_commit": "653182772feb738cfb9ce56b052f868782d46f7a",
+          "release_commit": "461107c6c5c179b46423683443d3039d51492e3a",
+          "tree": "45632dbde5336a9c75754aacb6c4173599c41f94",
+          "patch": "patches/RayFronts/0002-Fix-ConceptFusion-output-size-initialization.patch",
+          "patch_sha256": "a006d3fd6124cfdc9a0b9f3acea2c51a69bd378181e2137100c3e6411d7ad69c"
+        }
+      ]
+    }
+  ],
+  "header_only_patch_changes": [
+    {
+      "path": "patches/DAAAM/0001-Handle-empty-confirmed-tracks-and-reset-warmup-image.patch",
+      "old_sha256": "fadd6311e19e411a2d5bc29f68e209a00c64da1bc9245a656c6e61df7772fe61",
+      "release_sha256": "a2c51c1ef27c4649cada3305a40c69d296b769339148cbc709b0788ecb0909b0",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/DAAAM/0002-Handle-empty-qualified-track-selection-without-chang.patch",
+      "old_sha256": "269a9636212508413946b3d7f5f8ca6d7c51a912a773b9c78b601e452862f43a",
+      "release_sha256": "4d1231d5bed9e3a8e82f47ee62db0cad8da6153238174d818e603bc864fc050f",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/FOCI/0001-Migrate-complete-FOCI-optimization-pipeline-to-singl.patch",
+      "old_sha256": "f9ee8040eb82ac438d9770bd6a123dcedff3f52275271a429697a63226641bfa",
+      "release_sha256": "799a2a5d8694dbb1cfd7c815f98c95dbbe5459406e2c7ecd3d683c94516fc92b",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/FOCI/0002-Gate-certified-SO3-free-problems-and-preserve-occupi.patch",
+      "old_sha256": "a3cb2a4f078732d51b58fec26330f90bb6a4318fbb63c05463164128039f452e",
+      "release_sha256": "fe32523fca8ad1561ddd9bd398ab0da6b1f10d5ea22ee858ee977e0e95ecd685",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/GMMap/0012-perf-batch-sparse-instance-evidence-writes.patch",
+      "old_sha256": "19a4eb71b0ec78efe126f2aad5f55bf3c26cd626a767c5661fa01e1b4fc1e94f",
+      "release_sha256": "e69b099c5d39d59a1525d369cd07d9bd34566ccba2481426f3296238663690fa",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/GMMap/0013-feat-add-range-aware-detail-and-batched-frame-APIs.patch",
+      "old_sha256": "339b68395e0478e8f8671c386f8d062c635d0faccf2ea88b5c4405c35c8d9e76",
+      "release_sha256": "95799a14426f7b03be6601c7929cc7b058219014e5967b6b7c6c1ffe16af5284",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/GMMap/0014-perf-filter-free-lineage-before-Python-materializati.patch",
+      "old_sha256": "0183b088f7a08b731f2f32d4d988a998e1f7d32339db11cf639599c8439ef5ce",
+      "release_sha256": "eb69ced4feb125e372991ba5eb8de5ac2454ea99e409dc324d2d8f777afb31dc",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/GMMap/0015-fix-validate-rotated-covariance-factorization-and-ad.patch",
+      "old_sha256": "ccc82e155764dd873c2743043180819cf736d977f3e5cea5b93ed23f9e27b5b5",
+      "release_sha256": "0ec6afbcb0ffa2429a73f57a7cb3763e1cd28e861e4498073b3d184e66b5860d",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/GMMap/0016-Expose-deterministic-stable-ID-component-snapshot-ba.patch",
+      "old_sha256": "bec61dbe66c42490782c3731ee50888b3fce1775482fefbd4fca90793e01ebbf",
+      "release_sha256": "0baee259d85554c2bd3017e65b6b2ccb0d077f9b224bafcdf1c6f34d8ce5ccbe",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/GMMap/0017-Add-immutable-exact-ellipsoid-support-R-tree-with-bo.patch",
+      "old_sha256": "b70dcf233014bacb9c665e133a1c899dfdf087f57300336c5c2846f5160ef751",
+      "release_sha256": "c0fbf3bf977b964908df0d83be304a98bc660d1ce6b6ac17771a0cc0dd545b00",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/GMMap/0018-perf-add-exact-values-only-occupied-support-queries.patch",
+      "old_sha256": "6cf11372eedf570976b4a46bc88d9dc19fcb7e5be785de2d82d2d66ee6dda001",
+      "release_sha256": "c3d4498dd65d3714be94cc3d2380543d028f3de0f2a380e4723d1d1f39700ac4",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/GMMap/0019-perf-batch-coherent-ellipsoid-support-queries-with-e.patch",
+      "old_sha256": "e2bc3f378c7299f8fc916b21b0940eec491359ed288837ac3eb1acd10cb5dc8c",
+      "release_sha256": "fbec5d01aa7b89a54a08df539482568955b023d4b8110b0e91330808aee0a328",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/GMMap/0020-Expose-native-Cholesky-factor-and-validity-for-geome.patch",
+      "old_sha256": "de24c1e48d170ff96dae5b3e3bd568708b67166e8baf726829f5039294af89b2",
+      "release_sha256": "f285eb286f67493ecc1ebc1e99c8f54d45024bf6eb85f7bb395772153816ff4e",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0025-feat-expose-ambiguous-Gaussian-spatial-anchors.patch",
+      "old_sha256": "c9eaf4337d39ce5c10197c633aaf2ae42a3a5720fc0a92a3c7c1c50204ecee48",
+      "release_sha256": "bf9420066ca8a5fc5b0e5b9405f187bc532fc81ff3d64a5440a8ce34ac184a21",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0026-feat-expose-confirmed-conflict-detail-refinement.patch",
+      "old_sha256": "ea67ad674a4e53b7f3e464e58cb75eb640e9d1967a77ff80dc41e619edd642d0",
+      "release_sha256": "b3ef14c190261019720ee4203e7cc5446d941752f8e79301392bcd1af20db6e7",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0027-feat-expose-contested-parent-cannot-link-ablation.patch",
+      "old_sha256": "28a0d6b5568c1f5c5a0f9f999bd577d456bf29cb7ff9bf3d4d53453ddc169246",
+      "release_sha256": "4b40e3f93e7616baa82ceb43a608ebaf7f984261fde7814a82a49e81d01401e9",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0028-feat-expose-reversible-GMMap-evidence-partitions.patch",
+      "old_sha256": "8bc2a3ee823ba119c1c3d00a8e9a88a9f24b7419c7f8fcd474d0576c78f9fee6",
+      "release_sha256": "821dcb3ef401895fa815b4fa1847c3ea1e73204e94fdf0c437ee169ecd4f1bbd",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0029-conservative-reversible-partition-decoder-gates.patch",
+      "old_sha256": "11d5307251156c7b94cdcfa9e40b4440ff7144427116310adb8be9185e1e9960",
+      "release_sha256": "2a64b1b1fe94750e0e0df69a31cc0fd5aa3c4257ed861e24e8914776376b2d51",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0030-feat-expose-track-first-GMMap-backend-controls.patch",
+      "old_sha256": "abe1500dae97abaf3be63cad8d58944de810062ea591558cd548f880f8820de4",
+      "release_sha256": "c712b968e33a2ac673631fe053729a3e3b2a7cb582ca5d2a586509df3192a66d",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0031-feat-expose-geometric-track-first-affinity-controls.patch",
+      "old_sha256": "408062d942ebb0bb6d9b2c7441e46286df4881a02a143a905b6d1bb06e82b749",
+      "release_sha256": "694d5b2e2b8b829794a34bb797a60484fd62b3950f027403559c113a016b9001",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0032-feat-expose-bounded-RGBD-track-history-controls.patch",
+      "old_sha256": "8197412b10c1f7f63aaeedca0b8e714c093a3435a99deda2f0f0112d4393c93e",
+      "release_sha256": "e33d14e1384ad0bcfc77220f85a3c8f0083e0c346a6919298b3f55991f530b3f",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0033-Expose-robust-TrackFirst-controls.patch",
+      "old_sha256": "618c100481aeb03006ecee4a6b48dee2b1c29e51c44111bd3896da5ce11cd455",
+      "release_sha256": "675fe48d00eaee3649cc330e4c1edccebf0483a83af83b0d0b948cfe340190b6",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0034-perf-expose-backend-stage-timings.patch",
+      "old_sha256": "a4350db908269894a87bd0d849b5f5252ba69a6df421a1fa30cec7342d77ff11",
+      "release_sha256": "070ebc803b64cd8b9d4a2165329e0eadd2ea9f5af0c15b34848482c2725d9f5d",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0035-perf-reuse-fixed-common-evaluation-surfaces.patch",
+      "old_sha256": "8a18968705c575968cd8398dbd8e5de146d128dc8defce72880a83333055cc01",
+      "release_sha256": "d98953a93b6177982f77238042592c8320e6fb7b5cede9ae10190eef6dfe8a26",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0036-Expose-TrackFirst-visibility-cascade-controls.patch",
+      "old_sha256": "fd5bcb3eaf5f0cbf0a8cb7f4b1874753a39b405dfbcaee5cf379cf59a95d4447",
+      "release_sha256": "4f6e7c56462d8a13969d7b71757dfdacd39db7bed77803af53654776cbce9077",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0037-feat-expose-responsibility-field-runtime-and-async-a.patch",
+      "old_sha256": "d1ef8d7553ee4d71b3532a6db9c7ef63087df0aa89d4a5a7e4f01e27dd98d8fe",
+      "release_sha256": "d31dc61c04a810a2c163794ca6280b593b749d7d96632b5cd32f34288678b0b3",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0038-Add-exact-OVI-association-shadow-for-GMMap-decode.patch",
+      "old_sha256": "ad3c51a07d08f6f5ac83ce2a625900a4cde2c77e1e292e7a4b43553c2a639faf",
+      "release_sha256": "a9796e203c55070187ba73c3b6fc6ad9d703e0ea8be50d5de9484a7cc764c7ef",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0039-Guard-OVI-redirects-against-partial-superpoint-reass.patch",
+      "old_sha256": "8f25b6c47dee2341082e7664607dc94a49126b28006fdfc0f330433d0c38b380",
+      "release_sha256": "511b360dc0e607acf2fedbcf0d537dee2113352bd68fb3391933e8ea1040d743",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0040-Test-OVI-association-audit-with-frame-metadata.patch",
+      "old_sha256": "7d3c9b59e45fe48d0e43d4712ef8b9dd69cbcaf115fb692d86bb66d9e1d8bcc1",
+      "release_sha256": "258864426900ffb27e125f250448281f0f204f2e94bc9bb65df510e0a7111335",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0041-Add-reversible-OVI-superpoint-lineage-control.patch",
+      "old_sha256": "a4d763caf5ebeef043c331bcf8df2684c5f739e780960a055781e6eb172316f3",
+      "release_sha256": "abc0a8aac663bc1a9d5849958d5ae93939bd59f48a6ea55945b14306df20d65c",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0042-Expose-trusted-tentative-lineage-responsibility-deco.patch",
+      "old_sha256": "5f4acd85467adbb313486790bc8c5562acb70628d1156bb4b3602f33374ff541",
+      "release_sha256": "b2a209c558132650b209d3dca0d41536b33d8ff289f0d88e0ea289dd3d5f4d4f",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0043-Gate-tentative-lineage-modes-by-persistent-support.patch",
+      "old_sha256": "7228b81e92ad4e03f15204950b52b20f90990bfe2063a3a7db38e71c5e1783dd",
+      "release_sha256": "f6c6838754e8bd69ac8e72902fde4a8e90474b3450d6058ba5d677aba71aa30f",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0044-Add-identity-conditioned-GMM-representation-control.patch",
+      "old_sha256": "39dbd330b612e3df07728fdfb68b7641d3d858414782dbc72383465c36336835",
+      "release_sha256": "9e5f32ab9b1681f3d41f75ab1a7a70755c24588bcd217b3e23cb9eca3fac2c2a",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0045-Add-final-OVI-surface-GMM-compaction-control.patch",
+      "old_sha256": "e280f4c63bc7354b8e0080665b9c2aeff970f5b4559db4ca396ff0aabd28f4e5",
+      "release_sha256": "3074af9e889a50ae2563c95be61bedcc46046d442628bccd94e28a1f28e485c1",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0046-Match-final-point-labels-to-official-OVI-mesh.patch",
+      "old_sha256": "3857c95156d9c262ee24e07b293eab150d68a77cb4602dfc6241b07d41674a04",
+      "release_sha256": "9e60ff3396ef41295fc52c4dc93f85fa141827a91e201f4230238092ca0c16ef",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0047-Add-stable-online-OVI-surface-observations.patch",
+      "old_sha256": "9bc3c04259dc8b519d2363bdeb9b9c2bfbf19eacfec5d375acf115479aeed13f",
+      "release_sha256": "fdaefd0f916d794fe3c3bebb03d3e91820e718734a7e783a07a9c855941e8499",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0048-Add-causal-incremental-OVI-surface-GMM-runtime.patch",
+      "old_sha256": "481476b3e30529a28128662a64ce0c3cd57634576051ca1772a310d32f7b059e",
+      "release_sha256": "b48a87580810c9773bb073a92273a1940c2c8d91d92e1cb391be795d9dc17cc7",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0049-Preserve-merged-lineage-support-in-incremental-GMM.patch",
+      "old_sha256": "77a4d0714761a3663dd93ebb20ba3abd7a5fa2250f73ade44fe7cb13257ac469",
+      "release_sha256": "264998c82fdfcd0f3f34ad37d16fb738fe8620534c48561f9105f69062c650ff",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0050-Expose-bounded-incremental-GMM-maintenance-controls.patch",
+      "old_sha256": "0f74e0eefcfe058afb5699b420f3a5d0904f0af16d277f074c3be85138b2a8ea",
+      "release_sha256": "694b8e127d089e3b52163b886f8ec0f925ce1fdbf59d200a74053119bb105804",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0051-Gate-incremental-GMM-publication-by-observed-lineage.patch",
+      "old_sha256": "d996a9020222e07203062efe1baaa5964c25cb166b7a915cf47a275fe523f8d0",
+      "release_sha256": "2035c42b0d326fece247bf901ac00a56d7d99600ad27f415d0de729cb1088417",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0052-Expose-local-lineage-conflict-consensus.patch",
+      "old_sha256": "cc65ecbe817ab3dc5216d9692169babb20dec030f6a4a0b36c9c5b26b01af861",
+      "release_sha256": "b5f23aeadf86f7eba21923c741439b83ec2e10ce0f88821e7baca1c927e9d833",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0053-perf-batch-online-lineage-surface-queries.patch",
+      "old_sha256": "4ab3054edddc6114385e74622fcac3163ac486ab2f0de93b5f6bf1afe7a9c868",
+      "release_sha256": "45ce7375f6a81d3ad347033f0325037cca94b9b6133e0aab11e0bbd502e1c168",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0054-perf-pack-surface-cell-keys.patch",
+      "old_sha256": "2d97a6eec6f4486a51c188da6718fe608c1cb33cd7c53c92370c92f33d17d1dc",
+      "release_sha256": "35293ed91b141dbd0378a4b5b689457d2d865ac6fb2a775a1131dba64a29f3b6",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0055-perf-preserve-exact-cell-query-representatives.patch",
+      "old_sha256": "6dcf6e161201b4f7d232207e6736c08c6a28d47776a25062fc0c71dee47c4c7f",
+      "release_sha256": "f31c9f74058f1f9b3224f56a7b1d2740a6d10835d8bb3595f276a30e0a0915c9",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0056-feat-expose-adapted-outdoor-mapping-limits.patch",
+      "old_sha256": "0cc073e7e20e18c8659e15db29ffb389cf080997272f44a4b1ead36cfaba7d01",
+      "release_sha256": "d41a83514fa1fa5dc767596c7e53c803f12c0cfeff204ba19756445985dabca3",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0057-feat-add-auditable-sparse-depth-entity-lifting.patch",
+      "old_sha256": "86b230e50d94c98782994f309ed14ab7d44846d751dc7aabf9cf7a87fe03865b",
+      "release_sha256": "e1ab6b016576aefdd773fb67d5ce5a8f02d2853a968c4695d72778676f8b5d07",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0058-fix-detach-withdrawn-OVI-superpoint-lineage.patch",
+      "old_sha256": "ce813c01f73fd49dae4d7f1bf6c36b7c292e118b03e90fb2e46809c912931e93",
+      "release_sha256": "c5658e536e2f37c782a07dc3dfd69075343607001dfb1254b26c8ea311a14c3d",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0059-feat-add-reversible-CropFormer-topology-barriers.patch",
+      "old_sha256": "ccd56a00c1c1c6ffb296d12af8fa459a483ab920b2ed1b941403a98f3ecbfe28",
+      "release_sha256": "ac69471b945bda21bd5dbaf7d96bded4c8f8a5d9bf7bc2b727268f98b8114c5f",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0060-fix-age-topology-barriers-by-selected-frames.patch",
+      "old_sha256": "c4d6553a9e353876378f70b18afe8d28464744fab64bd975674e983caf579094",
+      "release_sha256": "11f25ac8be7a2f51ffaa2099f02161e69406a4792da114aab476a5d0bfd213c1",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0061-feat-consume-sparse-RADSeg-modes-after-identity-rayc.patch",
+      "old_sha256": "057459a6e84cc493f5d0f221b9920de9cd468b1c53de9d9c7da7a9658fc4dace",
+      "release_sha256": "dcb96d851a4a35660ea1dd2256d7402253b749a9ec8c5036ee43a12e585b3c9b",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0062-fix-preserve-dataset-depth-calibration-by-default.patch",
+      "old_sha256": "a87a9c74f5c3212934ca9e5042e2bf7e19ff65f06dff985b59e99e1281c7254a",
+      "release_sha256": "c1eaf8f4db02cd498b4f621e91a7cef2391cb2be98495aaeb1962a6ea5eb09c3",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0063-feat-add-oriented-CropFormer-boundary-planes.patch",
+      "old_sha256": "26a3142e4b5e6dfe42f657fe33e38090b434f640dcb878d25a53e1d555c8b1f8",
+      "release_sha256": "ef24775ebc271828676100583921dbfb0b23a55e1d336137b6e9c37c1a849707",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0064-feat-expose-causal-boundary-budget-policies.patch",
+      "old_sha256": "61aff7b9658caaf7bdf48baaa99894e6ac9cb52c91288e40f11234eddaae8ae2",
+      "release_sha256": "0f76c2154754a66b3c1e29cc840946f15df9fe7199ad31d32fb829b1d78a940f",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0065-feat-expose-calibrated-sparse-semantic-decoding.patch",
+      "old_sha256": "f1ca06ddd2991f004461f0e08caf286bd78eaff7e4e89f9ca2a94e9fb6adfbef",
+      "release_sha256": "ecfeef5699d8d51fe61a99cbd1ca6dda4c3683370407e723c5b5827a7e67a8e9",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0066-feat-audit-OVI-merges-with-Gaussian-lineage-evidence.patch",
+      "old_sha256": "6257fec676f18b7d28f37b3d2300fe3f4a9907c6239a87870b4e76fe0a496eed",
+      "release_sha256": "cd588203f535760acc9355c429b0c1ea382a71bb5af9f81b1cf2505114a71391",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0067-feat-trust-persistent-CropFormer-cannot-links.patch",
+      "old_sha256": "b37697f0645c1b86fc6f58dab9574079692b77be929f185cd1fe37fc0daed6f1",
+      "release_sha256": "4c75f1988672189c8047a76eb2aa7ca2f59a85758cd8963e793e484149e17200",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0068-perf-expose-OVI-merge-audit-timing.patch",
+      "old_sha256": "272d118ed4700f4317829939d845ab43475f9d829429be76e41b46a2761c6e90",
+      "release_sha256": "a2c33e6ea146d14602411b716f9681f13bec6d6b3240aad75af060a466bcab9f",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0069-fix-keep-causal-GMM-validity-aligned-with-audited-id.patch",
+      "old_sha256": "4e0b4e73407ce81b424fbea3d9393c93579210cb2613fafd8f52ce8cd29683f3",
+      "release_sha256": "fa03ca6fb0356ff958df166871a83cc6db83b1c00da1b39cd97d471cd8ea10f6",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0070-feat-transfer-object-history-to-audited-children.patch",
+      "old_sha256": "f35f31b9f90be2517397c0a28f9c46d2dfc788f1d793466ae5e6a30cb68e5b33",
+      "release_sha256": "644ae43d9b46880ef9026a5e44b8e5e73be82ff30193e1961be9e425e4bad703",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0071-feat-reconnect-audited-lineages-through-current-root.patch",
+      "old_sha256": "347204a577e9b97b41638ac196f80cb96deae8262b8bdf08d55d3aba1103be66",
+      "release_sha256": "e12ada7a3eca08bf8b4ef977bdc5b3d613e98488fefccdc11b90a81dc5b9ac78",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0072-feat-refine-OVI-proposals-from-GMMap-priors.patch",
+      "old_sha256": "08f03993855d233ab1b9c821889dba2179268a0f7be15741b5711aec9d803f06",
+      "release_sha256": "fbb4e8efb4aa44d651782909be9fd0b7825e53c1f6b70d34b626d5d4ec1ba79b",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0073-perf-decode-fine-priors-only-on-entity-support.patch",
+      "old_sha256": "0e97bd14101972a0f938caf057a3a55e83d10bc224a7bd7424ad4bd83625f525",
+      "release_sha256": "ae7b9fcc09b546f78e96a07adb21a87d93b17fc14d3b6fcea0f61d2e4c330ad0",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0074-feat-require-multi-prior-evidence-for-AP-splits.patch",
+      "old_sha256": "b04ee4d05237d56e4e59b13ff15295b07184fb447fe272e64de69e22f6fe01d1",
+      "release_sha256": "e7b0438c8a22d7f22c53051db15f153a4dcb82a170b642c257aa28a1e87f8187",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0075-feat-expose-reversible-instance-responsibility-decod.patch",
+      "old_sha256": "72a812fa891823591a71def822477e59c2a01e9f8b3bf841cc571adc61324321",
+      "release_sha256": "d9104c253b03783d6ccbfd6b1d3eb5d637427c937dd3fe62940154c7ca399d0c",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0076-feat-expose-opt-in-max-component-responsibility-deco.patch",
+      "old_sha256": "111cffbe59e4fc37bf4cd8227113a67f74d46d5c5d357a703f138dd23971fbc6",
+      "release_sha256": "f88409f1407ba7e376d0a456035eb2b8aaf914f2706245206cdaad388ab029af",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0077-feat-expose-shared-object-responsibility-readout-mod.patch",
+      "old_sha256": "64f0dafe79ceeeee86c7761a8d2176852ba39fd2cd024b30c83bdf439545ff16",
+      "release_sha256": "c608570eb3d5d325ec9cd1f0040edc89c697e6f27c11d4123d1a020dc488efab",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/OVI-MAP/0078-feat-expose-optional-covariance-aware-instance-GMM-m.patch",
+      "old_sha256": "05022126642da3c8e30812a91bf979dac7fd2a6324114cdfbe4ba3b6661cb4b9",
+      "release_sha256": "b2f3cf97659abc266da1b0c7faeb8380f13c162e6837151b06fa899df760dc63",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/RayFronts/0001-Fix-external-semantic-prediction-category-remap.patch",
+      "old_sha256": "61737d3f2bc4ac3ed4adb75a2ac9c7624345844695d0239a69c00f16247e32da",
+      "release_sha256": "187a67bddde9aa850714a565757725795e387c7c4b119ef4b200549ce59c3d0c",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/RayFronts/0002-Fix-ConceptFusion-output-size-initialization.patch",
+      "old_sha256": "d0cbc26174bf66cd68caf3f8d2b4c249ee6191900db58995a9e9f54436fb69ac",
+      "release_sha256": "a006d3fd6124cfdc9a0b9f3acea2c51a69bd378181e2137100c3e6411d7ad69c",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/Splat-Nav/0001-Extend-official-Splat-corridor-and-spline-pipeline-t.patch",
+      "old_sha256": "a2a83aa83866460b626b795c20e2cba664bde07bd743569690c93d574a5fba78",
+      "release_sha256": "59d8d046cf6a415d751e31bb90a1f20cc0d721949af30f79026541b54412ea2f",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/Splat-Nav/0002-Use-directional-Bezier-free-certificates-with-an-ide.patch",
+      "old_sha256": "6978be990ee713bcdd4fdf01fc417db276914fc942708eeae65daf32ee685420",
+      "release_sha256": "c6341d67672c3641e6253fc4aa48b362fee42852df92de7fad8c44992c548a45",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/Splat-Nav/0003-Constrain-SO3-splines-to-shared-floor-and-stair-supp.patch",
+      "old_sha256": "93ac0b148df5fb055681ce0794cecf479539c02e6899613528a64f7cfe5cc66a",
+      "release_sha256": "b26462a83e97abb8f56212967885aeb8a9a639e6f346a5ede5a50b9c7dcc300e",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/findanything/0002-feat-add-synchronous-known-pose-RGB-D-input-using-na.patch",
+      "old_sha256": "09380d7cb98cd25b6a4416d51fd7683b3150323031bf8cc8f4ee93b344143b86",
+      "release_sha256": "b52f911138ad0a4f349589ff489d5798ddfa767b79d14602008988c19c130d2f",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/findanything/0003-debug-expose-read-only-GT-input-mask-and-depth-gate-.patch",
+      "old_sha256": "9401102f1a4321a15245a6a0243add735f0ba4618ba9f5aba6d3c257a52558f9",
+      "release_sha256": "c2068baed91a2804bd9f2336db4f7254c573fc3c7fc812f0febe12f4e3271850",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/findanything/0004-fix-audit-official-singleton-mask-layout-and-live-ob.patch",
+      "old_sha256": "a600d95d13a19b48704af4196eed6768dd7ead55dfbcfcdb483a469ed90f006a",
+      "release_sha256": "3207679447f9f70334b24afa36d11a26eceeb9d86acab858112f1194588bdf05",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/findanything/0005-debug-characterize-native-NaN-depth-gate-without-cha.patch",
+      "old_sha256": "4aabe7d88dbf758e1c94a149d7abe8ca5be92cf0f7d6fedcbbd13318f3a12ee8",
+      "release_sha256": "f5ab80518aeee265b5e0ce7a7767b509955b5e254d22659eb5bfb45c517bf5ec",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/findanything/0006-fix-count-diagnostic-NaNs-explicitly-across-SIMD-and.patch",
+      "old_sha256": "32024b12c4436fd3be769248310a125cf4e079c6aff3dfb39c0b78034f62d624",
+      "release_sha256": "4e4a099a9909ce2795edb25cc8396e9c8948f2bc5b94354eb694da7b963502db",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/findanything/0007-fix-adapt-released-fixed-grid-eSAM-input-without-res.patch",
+      "old_sha256": "8e73a93e8fbdf16c9eff1642ed2dd8328e26700aed2eb03df8f849fede3550ea",
+      "release_sha256": "81de53637b9528cd0814b896de2478f842935ab17732fb8e805f403f2ecea210",
+      "changed_header_only": true
+    },
+    {
+      "path": "patches/recovered/0001-archive-exact-old-causal-online-track-runtime.patch",
+      "old_sha256": "161bf84a2fc6eacbc2ace35380d71372f9fa465d95cc573c38bdec6806eb0782",
+      "release_sha256": "09bb1f82d38fbff6b97c444292732134d27ad05cd98af7b0b7e4c8ecd83bf3a4",
+      "changed_header_only": true
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "extends": "semantickitti_outdoor_v47_canonical_esam_dev.json",
+  "condition": "v48 development: canonical fast eSAM proposals with original v34 lightweight semantic injection and object language bank",
+  "input": {"semantic_source": "proposal_clip", "prediction_cache": null},
+  "segmentation": {"feature_persistence": "object_language_bank"},
+  "protocol": {
+    "requires_new_class_prediction_cache": true,
+    "object_language_bank_rebuilt": true,
+    "geometry_or_semantic_frontend_changed": true,
+    "change": "Only corrected eSAM mask input contract; regenerate affected original SegFormer-B0/OpenCLIP hybrid evidence, no new network or threshold",
+    "comparison_scope": "v47 isolates proposal tracking; v48 regenerates mask-dependent semantic evidence",
+    "semantic_cache_required": null,
+    "status": "development only; not promoted; no heldout tuning"
+  }
+}

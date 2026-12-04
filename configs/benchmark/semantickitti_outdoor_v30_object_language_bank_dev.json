@@ -1,0 +1,17 @@
+{
+  "extends": "semantickitti_outdoor_v30_lightweight_compact_dev.json",
+  "condition": "SemanticKITTI v30 compact lightweight frontend with object-level post-hoc language bank",
+  "segmentation": {
+    "feature_persistence": "object_language_bank"
+  },
+  "object_language_bank": {
+    "minimum_observations": 2,
+    "retraction_window_frames": 8
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "language_storage": "one normalized FP16 prototype plus one FP32 accumulator per causal object track; bounded recent-frame retraction journal",
+    "automatic_tracker_split_merge_connected": false,
+    "heldout_sequences_used_for_tuning": false
+  }
+}

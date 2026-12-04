@@ -1,0 +1,496 @@
+From 1b8e3a1d5ed2497b7837c10a94a363702511db58 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 6 Aug 2026 11:09:41 +0000
+Subject: [PATCH] Add exact OVI association shadow for GMMap decode
+
+---
+ .../global_segment_map_py.h                   |  10 ++
+ .../src/global_segment_map_py.cpp             | 102 ++++++++++++
+ scripts/backend_runtime.py                    | 151 +++++++++++++++++-
+ scripts/panoptic_mapping_.py                  |   9 +-
+ scripts/tests/test_backend_runtime.py         |  60 +++++++
+ 5 files changed, 326 insertions(+), 6 deletions(-)
+
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
+index c7bf676..53e0f84 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
+@@ -11,6 +11,7 @@
+ #include <cmath>
+ #include <fstream>
+ #include <memory>
++#include <set>
+ #include <string>
+ #include <thread>
+ #include <unordered_map>
+@@ -189,6 +190,14 @@ pybind11::array_t<uint16_t> raycastInstancePredictions(
+     pybind11::array &depth_img_scaled  // float
+ );
+ 
++// Export the exact online association decision made for the segments inserted
++// in the current frame.  Superpoint labels and global instance labels are
++// deliberately separate: segment->label_ is a LabelVoxel/superpoint identity,
++// while the instance label is the value used by raycastInstancePredictions.
++// This method must be called after integrateFrame and before
++// clearTemporaryMemory.
++pybind11::dict frameInstanceAssociations();
++
+ void raycastPanopticPredictions(
+     pybind11::array &T_G_C, 
+     pybind11::array& panoptic_mask,
+@@ -224,6 +233,7 @@ private:
+ 
+     std::vector<Label> segment_labels_to_publish_;
+     std::map<Label, std::set<Label>> merges_to_publish_;
++    std::map<Label, InstanceLabel> preintegration_instance_assignments_;
+     // Semantic labels.
+     std::map<Label, std::map<SemanticLabel, int>>* label_class_count_ptr_;
+     // Current frame label propagation.
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+index f61725f..c59314d 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+@@ -339,6 +339,15 @@ float GlobalSegmentMap_py::cosineSimilarity(
+ 
+ bool GlobalSegmentMap_py::integrateFrame()
+ {
++    preintegration_instance_assignments_.clear();
++    const SemanticInstanceLabelFusion* pre_fusion =
++        integrator_->semantic_instance_label_fusion_ptr_;
++    for (const auto& item : pre_fusion->label_frames_count_) {
++        const InstanceLabel instance = pre_fusion->getInstanceLabel(item.first);
++        if (instance != BackgroundLabel) {
++            preintegration_instance_assignments_.emplace(item.first, instance);
++        }
++    }
+     bool whether_merge_alias = false;
+     LOG(INFO) << "Integrating frame n." << ++integrated_frames_count_;
+     int curMem = getValue()-systemMem_;
+@@ -455,6 +464,98 @@ bool GlobalSegmentMap_py::integrateFrame()
+ }
+ 
+ 
++pybind11::dict GlobalSegmentMap_py::frameInstanceAssociations()
++{
++    pybind11::dict result;
++    pybind11::list segment_superpoint_labels;
++    pybind11::list segment_global_instance_ids;
++    pybind11::list label_instance_assignments;
++    pybind11::list superpoint_merges;
++    pybind11::list instance_redirects;
++    pybind11::list instance_split_conflicts;
++
++    const SemanticInstanceLabelFusion* fusion =
++        integrator_->semantic_instance_label_fusion_ptr_;
++    std::map<Label, Label> label_redirects;
++    for (const auto& merge : merges_to_publish_) {
++        for (const Label absorbed : merge.second) {
++            label_redirects[absorbed] = merge.first;
++            pybind11::tuple pair(2);
++            pair[0] = pybind11::int_(absorbed);
++            pair[1] = pybind11::int_(merge.first);
++            superpoint_merges.append(pair);
++        }
++    }
++    auto resolve_label = [&label_redirects](Label label) {
++        std::set<Label> visited;
++        auto it = label_redirects.find(label);
++        while (it != label_redirects.end() && visited.emplace(label).second) {
++            label = it->second;
++            it = label_redirects.find(label);
++        }
++        return label;
++    };
++
++    std::map<Label, InstanceLabel> current;
++    for (const auto& item : fusion->label_frames_count_) {
++        const Label label = resolve_label(item.first);
++        const InstanceLabel instance = fusion->getInstanceLabel(label);
++        if (instance == BackgroundLabel) {
++            continue;
++        }
++        current[label] = instance;
++    }
++    for (const auto& item : current) {
++        pybind11::tuple pair(2);
++        pair[0] = pybind11::int_(item.first);
++        pair[1] = pybind11::int_(item.second);
++        label_instance_assignments.append(pair);
++    }
++
++    for (const Segment* segment : segments_to_integrate_) {
++        const Label label = resolve_label(segment->label_);
++        segment_superpoint_labels.append(pybind11::int_(label));
++        segment_global_instance_ids.append(
++            pybind11::int_(fusion->getInstanceLabel(label)));
++    }
++
++    // A superpoint merge can change the numeric global instance selected for
++    // already integrated support.  Emit deterministic old->new redirects so a
++    // non-voxel representation can migrate its sparse evidence atomically.
++    std::map<InstanceLabel, std::set<InstanceLabel>> redirect_targets;
++    for (const auto& item : preintegration_instance_assignments_) {
++        const Label current_label = resolve_label(item.first);
++        const InstanceLabel current_instance = fusion->getInstanceLabel(current_label);
++        if (item.second != BackgroundLabel && current_instance != BackgroundLabel &&
++            item.second != current_instance) {
++            redirect_targets[item.second].insert(current_instance);
++        }
++    }
++    for (const auto& item : redirect_targets) {
++        if (item.second.size() == 1u) {
++            pybind11::tuple pair(2);
++            pair[0] = pybind11::int_(item.first);
++            pair[1] = pybind11::int_(*item.second.begin());
++            instance_redirects.append(pair);
++        } else {
++            pybind11::dict conflict;
++            conflict["previous_instance_id"] = pybind11::int_(item.first);
++            conflict["current_instance_ids"] = item.second;
++            instance_split_conflicts.append(conflict);
++        }
++    }
++
++    result["schema_version"] = 1;
++    result["segment_superpoint_labels"] = segment_superpoint_labels;
++    result["segment_global_instance_ids"] = segment_global_instance_ids;
++    result["label_instance_assignments"] = label_instance_assignments;
++    result["superpoint_merges"] = superpoint_merges;
++    result["instance_redirects"] = instance_redirects;
++    result["instance_split_conflicts"] = instance_split_conflicts;
++    return result;
++}
++
++
+ void GlobalSegmentMap_py::LogSegmentsLabels()
+ {
+     LOG(INFO) << " LogSegmentsInformation: ";
+@@ -1010,6 +1111,7 @@ PYBIND11_MODULE(consistent_gsm, m)
+         // .def("LogOpensetFeatureDistribution", &GlobalSegmentMap_py::LogOpensetFeatureDistribution)
+         .def("initializeCameraRayCaster", &GlobalSegmentMap_py::initializeCameraRayCaster)
+         .def("raycastInstancePredictions", &GlobalSegmentMap_py::raycastInstancePredictions)
++        .def("frameInstanceAssociations", &GlobalSegmentMap_py::frameInstanceAssociations)
+         .def("raycastPanopticPredictions", &GlobalSegmentMap_py::raycastPanopticPredictions)
+         .def("mapStatistics", &GlobalSegmentMap_py::mapStatistics)
+         .def("saveMapState", &GlobalSegmentMap_py::saveMapState);
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 7c82b5a..5c662fe 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -233,10 +233,28 @@ class BackendRuntime:
+         gmmap_graph_max_scale_ratio=4.0,
+         gmmap_graph_boundary_evidence=2.0,
+         gmmap_common_surface_cache=None,
++        gmmap_association_source="native",
+     ):
+         self.backend_name = backend_name
+         self.gmmap_condition = gmmap_condition
+         self.gsm_node = gsm_node
++        if gmmap_association_source not in ("native", "ovi_shadow"):
++            raise ValueError("unknown GMMap association source: {}".format(
++                gmmap_association_source
++            ))
++        if gmmap_association_source == "ovi_shadow" and backend_name != "gmmap_instance":
++            raise ValueError("OVI shadow association requires the GMMap backend")
++        if gmmap_association_source == "ovi_shadow" and gmmap_condition != "common_surface":
++            raise ValueError("OVI shadow association is a common-surface control only")
++        self.gmmap_association_source = gmmap_association_source
++        self._ovi_to_internal_instance = {}
++        self._ovi_association_frames = 0
++        self._ovi_association_redirects = 0
++        self._ovi_association_split_conflicts = 0
++        self._ovi_association_segments = 0
++        self._ovi_association_background_segments = 0
++        self._ovi_superpoint_merges = 0
++        self._ovi_association_audit = []
+         self.last_surface_path = None
+         self.common_surface_cache = (
+             None
+@@ -252,6 +270,7 @@ class BackendRuntime:
+                 raise FileNotFoundError(self.common_surface_cache)
+         self._last_runtime_timing_us = {
+             "runtime_common_surface_us": 0,
++            "runtime_ovi_association_shadow_us": 0,
+             "runtime_backend_geometry_us": 0,
+             "runtime_backend_evidence_us": 0,
+         }
+@@ -606,6 +625,98 @@ class BackendRuntime:
+         if timings is None:
+             timings = self._last_runtime_timing_us = {}
+         timings["runtime_common_surface_us"] = 0
++        timings["runtime_ovi_association_shadow_us"] = 0
++        if getattr(self, "gmmap_association_source", "native") == "ovi_shadow":
++            # OVI owns only the online identity decision.  GMMap independently
++            # integrates depth and is the sole source of final raycast labels.
++            started = time.perf_counter()
++            self._surface_backend.integrate(frame)
++            timings["runtime_common_surface_us"] = int(
++                (time.perf_counter() - started) * 1.0e6
++            )
++            timings["runtime_ovi_association_shadow_us"] = timings[
++                "runtime_common_surface_us"
++            ]
++            packet = self._surface_backend.frame_instance_associations()
++            split_conflicts = list(packet.get("instance_split_conflicts", ()))
++            self._ovi_association_split_conflicts += len(split_conflicts)
++            if split_conflicts:
++                raise RuntimeError(
++                    "OVI changed one prior instance into multiple instances; "
++                    "exact GMMap evidence migration is undefined: {}".format(
++                        split_conflicts
++                    )
++                )
++            redirects = tuple(
++                (int(source), int(target))
++                for source, target in packet.get("instance_redirects", ())
++            )
++            by_target = {}
++            for source, target in redirects:
++                by_target.setdefault(target, set()).add(source)
++            for target in sorted(by_target):
++                internal = []
++                if target in self._ovi_to_internal_instance:
++                    internal.append(self._ovi_to_internal_instance[target])
++                for source in sorted(by_target[target]):
++                    if source in self._ovi_to_internal_instance:
++                        internal.append(self._ovi_to_internal_instance[source])
++                if internal:
++                    canonical = self.backend.merge_external_instances(internal)
++                    self._ovi_to_internal_instance[target] = canonical
++                    for source in by_target[target]:
++                        self._ovi_to_internal_instance[source] = canonical
++            self._ovi_association_redirects += len(redirects)
++            ovi_ids = tuple(
++                int(value)
++                for value in packet.get("segment_global_instance_ids", ())
++            )
++            self._ovi_association_segments += len(ovi_ids)
++            self._ovi_association_background_segments += sum(
++                value <= 0 for value in ovi_ids
++            )
++            self._ovi_superpoint_merges += len(
++                packet.get("superpoint_merges", ())
++            )
++            internal_ids = []
++            for ovi_id in ovi_ids:
++                if ovi_id <= 0:
++                    internal_ids.append(0)
++                    continue
++                if ovi_id not in self._ovi_to_internal_instance:
++                    self._ovi_to_internal_instance[ovi_id] = (
++                        self.backend.allocate_external_instance()
++                    )
++                internal_ids.append(self._ovi_to_internal_instance[ovi_id])
++            self._ovi_association_audit.append({
++                "event": "ovi-shadow-forced-assignment",
++                "frame_id": int(frame.frame_id),
++                "segment_superpoint_labels": [
++                    int(value)
++                    for value in packet.get("segment_superpoint_labels", ())
++                ],
++                "ovi_global_instance_ids": list(ovi_ids),
++                "gmmap_internal_instance_ids": list(internal_ids),
++                "instance_redirects": [list(item) for item in redirects],
++                "superpoint_merges": [
++                    [int(source), int(target)]
++                    for source, target in packet.get("superpoint_merges", ())
++                ],
++            })
++            started = time.perf_counter()
++            self.backend.integrate_geometry(frame)
++            timings["runtime_backend_geometry_us"] = int(
++                (time.perf_counter() - started) * 1.0e6
++            )
++            started = time.perf_counter()
++            result = self.backend.integrate_instance_evidence_assigned(
++                frame, internal_ids
++            )
++            timings["runtime_backend_evidence_us"] = int(
++                (time.perf_counter() - started) * 1.0e6
++            )
++            self._ovi_association_frames += 1
++            return result
+         if (
+             self.backend_name == "gmmap_instance"
+             and self.gmmap_condition == "common_surface"
+@@ -789,7 +900,12 @@ class BackendRuntime:
+             and getattr(self, "common_surface_cache", None) is None
+         ):
+             surface = self._surface_backend.memory_breakdown()
+-            result["common_surface_tsdf_control"] = surface
++            control_key = (
++                "ovi_association_shadow"
++                if getattr(self, "gmmap_association_source", "native") == "ovi_shadow"
++                else "common_surface_tsdf_control"
++            )
++            result[control_key] = surface
+             result["total_system_with_surface_control"] = (
+                 int(result["total_accounted"]) + int(surface["total_accounted"])
+             )
+@@ -804,18 +920,38 @@ class BackendRuntime:
+             key: int(value)
+             for key, value in getattr(self, "_last_runtime_timing_us", {}).items()
+         })
++        if getattr(self, "gmmap_association_source", "native") == "ovi_shadow":
++            result.update({
++                "ovi_association_frames": self._ovi_association_frames,
++                "ovi_association_redirects": self._ovi_association_redirects,
++                "ovi_association_split_conflicts": self._ovi_association_split_conflicts,
++                "ovi_association_segments": self._ovi_association_segments,
++                "ovi_association_background_segments": (
++                    self._ovi_association_background_segments
++                ),
++                "ovi_association_superpoint_merges": self._ovi_superpoint_merges,
++                "ovi_association_active_ids": len(set(
++                    self._ovi_to_internal_instance.values()
++                )),
++            })
+         if (
+             self.backend_name == "gmmap_instance"
+             and self.gmmap_condition == "common_surface"
+             and getattr(self, "common_surface_cache", None) is None
+         ):
++            prefix = (
++                "ovi_association_shadow_"
++                if getattr(self, "gmmap_association_source", "native") == "ovi_shadow"
++                else "common_surface_tsdf_"
++            )
+             for key, value in self._surface_backend.statistics().items():
+-                result["common_surface_tsdf_{}".format(key)] = value
++                result["{}{}".format(prefix, key)] = value
+         return result
+ 
+     def association_audit_events(self):
+         getter = getattr(self.backend, "association_audit_events", None)
+-        return [] if getter is None else list(getter())
++        native = [] if getter is None else list(getter())
++        return list(getattr(self, "_ovi_association_audit", ())) + native
+ 
+     def partition_audit_events(self):
+         getter = getattr(self.backend, "partition_audit_events", None)
+@@ -829,10 +965,15 @@ class BackendRuntime:
+                 and self.gmmap_condition == "common_surface"
+                 and getattr(self, "common_surface_cache", None) is None
+             ):
++                control_key = (
++                    "ovi_association_shadow"
++                    if getattr(self, "gmmap_association_source", "native") == "ovi_shadow"
++                    else "common_surface_tsdf_control"
++                )
+                 surface_result = self._surface_backend.save_artifacts(
+-                    str(Path(output_folder) / "common_surface_tsdf_control")
++                    str(Path(output_folder) / control_key)
+                 )
+-                result["common_surface_tsdf_control"] = surface_result
++                result[control_key] = surface_result
+                 result["total_system_with_surface_control"] = (
+                     int(result["total_serialized"])
+                     + int(surface_result["total_serialized"])
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 67746ac..749ded1 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -263,6 +263,12 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_condition", choices=("common_surface", "full_gmmap"),
+         default="common_surface")
++    parse.add_argument(
++        "--gmmap_association_source", choices=("native", "ovi_shadow"),
++        default="native",
++        help=("identity owner for GMMap evidence; ovi_shadow retains official "
++              "OVI online association but never its LabelVoxel raycast labels"),
++    )
+     parse.add_argument(
+         "--gmmap_common_surface_cache", default=None,
+         help="read-only fixed PLY geometry; stored labels/colors are discarded")
+@@ -593,7 +599,7 @@ def main(args):
+     uses_tsdf = args.map_backend == "ovi_tsdf" or (
+         args.gmmap_condition == "common_surface"
+         and args.gmmap_common_surface_cache is None
+-    )
++    ) or args.gmmap_association_source == "ovi_shadow"
+     if uses_tsdf:
+         gsm_node = consistent_gsm.GlobalSegmentMap_py(
+             log_file, task,
+@@ -917,6 +923,7 @@ def main(args):
+         gmmap_graph_normal_cosine=args.gmmap_graph_normal_cosine,
+         gmmap_graph_max_scale_ratio=args.gmmap_graph_max_scale_ratio,
+         gmmap_graph_boundary_evidence=args.gmmap_graph_boundary_evidence,
++        gmmap_association_source=args.gmmap_association_source,
+     )
+ 
+     structure_config = GMMapStructureConfig(
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 3fa8b5c..1124f6f 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -130,6 +130,66 @@ def test_split_integration_keeps_common_surface_out_of_structure_phase():
+     ]
+ 
+ 
++class OviAssociationShadow:
++    def __init__(self):
++        self.frames = []
++
++    def integrate(self, frame):
++        self.frames.append(frame)
++
++    def frame_instance_associations(self):
++        return {
++            "segment_global_instance_ids": [12, 13],
++            "instance_redirects": [],
++            "instance_split_conflicts": [],
++        }
++
++
++class AssignedGMMapBackend:
++    def __init__(self):
++        self.next_id = 1
++        self.calls = []
++
++    def allocate_external_instance(self):
++        value = self.next_id
++        self.next_id += 1
++        return value
++
++    def merge_external_instances(self, ids):
++        return min(ids)
++
++    def integrate_geometry(self, frame):
++        self.calls.append(("geometry", frame))
++
++    def integrate_instance_evidence_assigned(self, frame, ids):
++        self.calls.append(("assigned", frame, tuple(ids)))
++        return tuple(ids)
++
++
++def test_ovi_shadow_owns_identity_but_gmmap_owns_evidence_and_decode():
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "common_surface"
++    runtime.gmmap_association_source = "ovi_shadow"
++    runtime.backend = AssignedGMMapBackend()
++    runtime._surface_backend = OviAssociationShadow()
++    runtime._ovi_to_internal_instance = {}
++    runtime._ovi_association_frames = 0
++    runtime._ovi_association_redirects = 0
++    runtime._ovi_association_split_conflicts = 0
++    runtime._ovi_association_segments = 0
++    runtime._ovi_association_background_segments = 0
++    runtime._ovi_superpoint_merges = 0
++    runtime._ovi_association_audit = []
++    frame = object()
++
++    assert runtime.integrate(frame) == (1, 2)
++    assert runtime._surface_backend.frames == [frame]
++    assert [item[0] for item in runtime.backend.calls] == ["geometry", "assigned"]
++    assert runtime.backend.calls[-1][2] == (1, 2)
++    assert runtime._ovi_association_frames == 1
++
++
+ def test_fixed_common_surface_skips_per_frame_control_integration(tmp_path):
+     cache_path = tmp_path / "fixed.ply"
+     cache_path.write_bytes(b"placeholder")
+-- 
+2.25.1
+

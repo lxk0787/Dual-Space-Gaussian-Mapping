@@ -1,0 +1,15 @@
+{
+  "extends": "semantickitti_outdoor_v30_compact_organized_dev.json",
+  "condition": "v32 development: exact occupied ellipsoid support, frozen NARADIO input",
+  "gmmap": {
+    "semantic_candidate_strategy": "support_ellipsoid"
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "development_frames": {"start": 0, "end": 100, "step": 1},
+    "change": "candidate enumeration only; same geometry, sigma, evidence thresholds and inputs as v30",
+    "evaluation_time_policy": "final_map_retrospective_reconstruction",
+    "heldout_sequences_used_for_tuning": false,
+    "status": "development candidate; not promoted"
+  }
+}

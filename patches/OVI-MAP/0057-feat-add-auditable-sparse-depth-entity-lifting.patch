@@ -1,0 +1,155 @@
+From 689ddfc395aec037259e03111733c624651c7a22 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Wed, 12 Aug 2026 04:12:55 +0000
+Subject: [PATCH] feat: add auditable sparse-depth entity lifting
+
+---
+ scripts/panoptic_mapping_.py                | 15 ++++++-
+ scripts/tests/test_sparse_depth_entities.py | 43 ++++++++++++++++++++
+ scripts/utils/common_scannet_nyu.py         | 44 +++++++++++++++++++++
+ 3 files changed, 101 insertions(+), 1 deletion(-)
+ create mode 100644 scripts/tests/test_sparse_depth_entities.py
+
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 2f42579..2330acf 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -412,10 +412,14 @@ def parse_args():
+     parse.add_argument("--gmmap_graph_boundary_evidence", type=float, default=2.0)
+     parse.add_argument(
+         "--entity_geometry_source",
+-        choices=("ovi_depth", "gmmap_structure"),
++        choices=("ovi_depth", "cropformer_sparse_depth", "gmmap_structure"),
+         default="ovi_depth",
+         help="geometric regions fused with frozen CropFormer entities",
+     )
++    parse.add_argument(
++        "--sparse_depth_minimum_points", type=int, default=5,
++        help="minimum observed LiDAR depth pixels for the explicit sparse-depth OVI adapter",
++    )
+     parse.add_argument(
+         "--gmmap_entity_fusion",
+         choices=("cropformer", "intersection", "union", "adaptive", "confidence_gated"),
+@@ -1248,6 +1252,15 @@ def main(args):
+                 pjoin(fused_entities_dir, f'{f_i:06d}.png'),
+                 fused_entity_map.astype(np.uint16),
+             )
++        elif args.entity_geometry_source == "cropformer_sparse_depth":
++            segment_list = segments_generator.frameToSegmentsCropFormerSparseDepth(
++                depth_scaled,
++                K_depth,
++                pose,
++                inst_seg,
++                minimum_mask_pixels=args.gmmap_fusion_min_entity_pixels,
++                minimum_depth_points=args.sparse_depth_minimum_points,
++            )
+         else:
+             # Unmodified OVI depth segmentation and CropFormer fusion.
+             if dep_segmentor is not None:
+diff --git a/scripts/tests/test_sparse_depth_entities.py b/scripts/tests/test_sparse_depth_entities.py
+new file mode 100644
+index 0000000..df13605
+--- /dev/null
++++ b/scripts/tests/test_sparse_depth_entities.py
+@@ -0,0 +1,43 @@
++import numpy as np
++
++from utils.common_scannet_nyu import SegmentsGenerator
++
++
++def test_cropformer_sparse_depth_lifts_only_observed_points():
++    depth = np.zeros((20, 20), np.float32)
++    depth[5, 5] = 4.0
++    depth[6, 6] = 5.0
++    depth[7, 7] = 6.0
++    crop = np.zeros((20, 20), np.int32)
++    crop[2:15, 2:15] = 7
++    crop[0:2, 0:2] = 9
++    generator = SegmentsGenerator(None, None, None)
++
++    segments = generator.frameToSegmentsCropFormerSparseDepth(
++        depth,
++        np.eye(3, dtype=np.float32),
++        np.eye(4, dtype=np.float32),
++        crop,
++        minimum_mask_pixels=10,
++        minimum_depth_points=3,
++    )
++
++    assert len(segments) == 1
++    assert segments[0].instance_label == 7
++    assert segments[0].points.shape == (3, 3)
++
++
++def test_cropformer_sparse_depth_rejects_insufficient_support():
++    depth = np.zeros((12, 12), np.float32)
++    depth[3, 3] = 2.0
++    crop = np.ones((12, 12), np.int32)
++    generator = SegmentsGenerator(None, None, None)
++    segments = generator.frameToSegmentsCropFormerSparseDepth(
++        depth,
++        np.eye(3, dtype=np.float32),
++        np.eye(4, dtype=np.float32),
++        crop,
++        minimum_mask_pixels=10,
++        minimum_depth_points=2,
++    )
++    assert segments == []
+diff --git a/scripts/utils/common_scannet_nyu.py b/scripts/utils/common_scannet_nyu.py
+index ab3eb9a..685482b 100644
+--- a/scripts/utils/common_scannet_nyu.py
++++ b/scripts/utils/common_scannet_nyu.py
+@@ -241,6 +241,50 @@ class SegmentsGenerator:
+ 
+         return segments_list
+ 
++    def frameToSegmentsCropFormerSparseDepth(
++        self, depth_img, camera_K, pose_i, seg_map,
++        minimum_mask_pixels=100, minimum_depth_points=5,
++    ):
++        """Lift CropFormer entities from sparse projected depth.
++
++        The released OVI fusion requires a dense depth segment before an
++        entity can exist.  Projected automotive LiDAR violates that premise.
++        This auditable outdoor adapter changes only entity lifting: every
++        CropFormer region remains category agnostic and contributes only its
++        actually observed, finite depth pixels.  It performs no completion and
++        consumes no semantic or instance ground truth.
++        """
++        points_map = cv2.rgbd.depthTo3d(depth_img, camera_K)
++        valid_depth = np.isfinite(depth_img) & (depth_img > 0.0)
++        segments_list = []
++        for instance_label in np.unique(seg_map):
++            if instance_label == 0:
++                continue
++            crop_mask = seg_map == instance_label
++            if np.count_nonzero(crop_mask) < minimum_mask_pixels:
++                continue
++            support_mask = crop_mask & valid_depth
++            if np.count_nonzero(support_mask) < minimum_depth_points:
++                continue
++            points = points_map[support_mask].astype(np.float32).reshape(-1, 3)
++            finite = np.all(np.isfinite(points), axis=1)
++            points = points[finite]
++            if len(points) < minimum_depth_points:
++                continue
++            segment = Segment(
++                points,
++                True,
++                int(instance_label),
++                1,
++                1.0,
++                1.0,
++                pose_i,
++                len(segments_list),
++                sem_feat=class_id_to_one_hot(1, num_classes=2),
++            )
++            segments_list.append(segment)
++        return segments_list
++
+     def frameToSegmentsGMMapStructure(
+         self,
+         depth_img,
+-- 
+2.25.1
+

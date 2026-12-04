@@ -1,0 +1,11 @@
+{
+  "extends": "outdoor_unified_u3_missing_taxonomy_v1.json",
+  "condition": "U7 identity-support correctness control: complete occupied geometry domain, never semantic-valid subset; not promoted",
+  "gmmap": {"entity_evidence_cache_policy": "complete_geometry"},
+  "provenance": {
+    "candidate": "U7",
+    "motivation": "Deterministic same-depth/same-mask example loses entity 8 only when partial semantic cache is present; all-unknown fallback does not lose it",
+    "unchanged": "U3 frontend, semantic fusion, native Gaussian geometry, tracking thresholds, language features, surface/instance decoder and evaluator",
+    "gate": "First full Downtown: exact semantic frontend and occupied/free geometry parity, no semantic mIoU/fmiou loss, and full-image entity coverage invariance tests. No instance-quality claim on TartanGround without persistent instance GT; must subsequently test full KITTI-360 and SemanticKITTI before promotion"
+  }
+}

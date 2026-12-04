@@ -1,0 +1,146 @@
+From f4bce07d0ebd073786880fe8754f24bd3eb56256 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 4 Aug 2026 06:19:55 +0000
+Subject: [PATCH] feat: expose reversible GMMap evidence partitions
+
+---
+ scripts/backend_runtime.py   | 26 +++++++++++++++++++
+ scripts/panoptic_mapping_.py | 50 +++++++++++++++++++++++++++++++++++-
+ 2 files changed, 75 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 4eac13d..0a8de38 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -110,6 +110,16 @@ class BackendRuntime:
+         gmmap_conflict_detail_min_confirmations=1,
+         gmmap_conflict_detail_min_instance_observations=1,
+         gmmap_contested_parent_cannot_link=False,
++        gmmap_reversible_partitions=False,
++        gmmap_partition_min_points=4,
++        gmmap_partition_activation_observations=3,
++        gmmap_partition_rollback_contradictions=3,
++        gmmap_partition_max_children_per_parent=4,
++        gmmap_partition_max_total_children=4096,
++        gmmap_partition_covariance_floor=1.0e-4,
++        gmmap_partition_max_sigma_m=0.08,
++        gmmap_partition_support_sigma=2.0,
++        gmmap_partition_association_weight=1.0,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+         gmmap_online_track_raw_boundary_constraints=False,
+@@ -249,6 +259,22 @@ class BackendRuntime:
+                     contested_parent_cannot_link=(
+                         gmmap_contested_parent_cannot_link
+                     ),
++                    reversible_partitions_enabled=gmmap_reversible_partitions,
++                    partition_min_points=gmmap_partition_min_points,
++                    partition_activation_observations=(
++                        gmmap_partition_activation_observations
++                    ),
++                    partition_rollback_contradictions=(
++                        gmmap_partition_rollback_contradictions
++                    ),
++                    partition_max_children_per_parent=(
++                        gmmap_partition_max_children_per_parent
++                    ),
++                    partition_max_total_children=gmmap_partition_max_total_children,
++                    partition_covariance_floor=gmmap_partition_covariance_floor,
++                    partition_max_sigma_m=gmmap_partition_max_sigma_m,
++                    partition_support_sigma=gmmap_partition_support_sigma,
++                    partition_association_weight=gmmap_partition_association_weight,
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+                         gmmap_online_track_min_positive_frames
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index ce5379f..8b669ff 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -173,6 +173,16 @@ def parse_args():
+         "--gmmap_conflict_detail_min_instance_observations", type=int, default=1
+     )
+     parse.add_argument("--gmmap_contested_parent_cannot_link", action="store_true")
++    parse.add_argument("--gmmap_reversible_partitions", action="store_true")
++    parse.add_argument("--gmmap_partition_min_points", type=int, default=4)
++    parse.add_argument("--gmmap_partition_activation_observations", type=int, default=3)
++    parse.add_argument("--gmmap_partition_rollback_contradictions", type=int, default=3)
++    parse.add_argument("--gmmap_partition_max_children_per_parent", type=int, default=4)
++    parse.add_argument("--gmmap_partition_max_total_children", type=int, default=4096)
++    parse.add_argument("--gmmap_partition_covariance_floor", type=float, default=1.0e-4)
++    parse.add_argument("--gmmap_partition_max_sigma_m", type=float, default=0.08)
++    parse.add_argument("--gmmap_partition_support_sigma", type=float, default=2.0)
++    parse.add_argument("--gmmap_partition_association_weight", type=float, default=1.0)
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+     parse.add_argument(
+@@ -237,7 +247,7 @@ def parse_args():
+     )
+     parse.add_argument(
+         "--gmmap_entity_fusion",
+-        choices=("cropformer", "intersection", "union", "adaptive"),
++        choices=("cropformer", "intersection", "union", "adaptive", "confidence_gated"),
+         default="adaptive",
+     )
+     parse.add_argument("--gmmap_structure_support_m2", type=float, default=9.0)
+@@ -260,6 +270,13 @@ def parse_args():
+     parse.add_argument("--gmmap_fusion_union_crop_coverage", type=float, default=0.50)
+     parse.add_argument("--gmmap_fusion_union_region_purity", type=float, default=0.60)
+     parse.add_argument("--gmmap_fusion_union_max_expansion", type=float, default=1.35)
++    parse.add_argument("--gmmap_fusion_confidence_min_support", type=float, default=0.25)
++    parse.add_argument("--gmmap_fusion_confidence_min_joint", type=float, default=0.45)
++    parse.add_argument("--gmmap_fusion_confidence_split_joint", type=float, default=0.55)
++    parse.add_argument("--gmmap_fusion_confidence_split_coverage", type=float, default=0.70)
++    parse.add_argument("--gmmap_fusion_confidence_boundary_band_pixels", type=int, default=3)
++    parse.add_argument("--gmmap_fusion_confidence_expansion_support", type=float, default=0.45)
++    parse.add_argument("--gmmap_fusion_confidence_max_expansion", type=float, default=1.20)
+     parse.add_argument("--gmmap_fusion_drop_unsupported_crop", action="store_true")
+     parse.add_argument("--seed", type=int, default=0)
+     parse.add_argument("--deterministic", action="store_true")
+@@ -651,6 +668,22 @@ def main(args):
+         gmmap_contested_parent_cannot_link=(
+             args.gmmap_contested_parent_cannot_link
+         ),
++        gmmap_reversible_partitions=args.gmmap_reversible_partitions,
++        gmmap_partition_min_points=args.gmmap_partition_min_points,
++        gmmap_partition_activation_observations=(
++            args.gmmap_partition_activation_observations
++        ),
++        gmmap_partition_rollback_contradictions=(
++            args.gmmap_partition_rollback_contradictions
++        ),
++        gmmap_partition_max_children_per_parent=(
++            args.gmmap_partition_max_children_per_parent
++        ),
++        gmmap_partition_max_total_children=args.gmmap_partition_max_total_children,
++        gmmap_partition_covariance_floor=args.gmmap_partition_covariance_floor,
++        gmmap_partition_max_sigma_m=args.gmmap_partition_max_sigma_m,
++        gmmap_partition_support_sigma=args.gmmap_partition_support_sigma,
++        gmmap_partition_association_weight=args.gmmap_partition_association_weight,
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(
+             args.gmmap_online_track_min_positive_frames
+@@ -739,6 +772,21 @@ def main(args):
+         union_minimum_crop_coverage=args.gmmap_fusion_union_crop_coverage,
+         union_minimum_region_purity=args.gmmap_fusion_union_region_purity,
+         union_maximum_expansion_ratio=args.gmmap_fusion_union_max_expansion,
++        confidence_minimum_support=args.gmmap_fusion_confidence_min_support,
++        confidence_minimum_joint=args.gmmap_fusion_confidence_min_joint,
++        confidence_split_joint=args.gmmap_fusion_confidence_split_joint,
++        confidence_split_combined_coverage=(
++            args.gmmap_fusion_confidence_split_coverage
++        ),
++        confidence_boundary_band_pixels=(
++            args.gmmap_fusion_confidence_boundary_band_pixels
++        ),
++        confidence_expansion_support=(
++            args.gmmap_fusion_confidence_expansion_support
++        ),
++        confidence_maximum_expansion_ratio=(
++            args.gmmap_fusion_confidence_max_expansion
++        ),
+         retain_unsupported_crop=not args.gmmap_fusion_drop_unsupported_crop,
+     )
+     structural_predictions_dir = pjoin(result_dirs['folder'], 'gmmap_structure')
+-- 
+2.25.1
+

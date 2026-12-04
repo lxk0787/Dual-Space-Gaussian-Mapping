@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v21_multi_prior_reprojection",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v20_fine_reprojection.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "changes": {
+    "minimum_distinct_published_prior_parts": 2
+  },
+  "rationale": "FindAnything optimizes semantic mapping, where oversegmented pieces with the same class are inexpensive. Replica instance AP penalizes those fragments. v21 therefore uses the rendered GMMap history only as evidence that a single current entity has merged at least two already published objects; a single prior plus residual cannot trigger a split.",
+  "scientific_boundary": {
+    "development_evidence": "v20 office0 online logs showed rapid growth in frame-local and global instances before evaluation",
+    "numeric_overlap_threshold_changes": false,
+    "identity_owner": "official OVI online association after proposal refinement",
+    "semantic_owner": "unchanged OVI object-level SigLIP",
+    "new_vlm_queries": 0,
+    "per_gaussian_language_features": false,
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "not_tuned_on": ["room0", "office1", "Replica aggregate", "ScanNet aggregate"]
+  }
+}

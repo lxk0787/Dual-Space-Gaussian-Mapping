@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v20_fine_reprojection",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v19_split_reconnect.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "changes": {
+    "fine_preserving_prior_reprojection": true,
+    "minimum_visible_prior_coverage": 0.8,
+    "maximum_prior_to_current_area_ratio": 1.2,
+    "minimum_part_pixels": 100,
+    "copy_projected_identity": false
+  },
+  "rationale": "A current CropFormer/depth entity may cover several previously stable objects. The previous committed online instance-GMM projection partitions that current entity from small to large before OVI association. Every part receives a fresh frame-local proposal label and is re-associated by the unchanged OVI tracker; the projected persistent ID is never assigned directly.",
+  "scientific_boundary": {
+    "algorithm_source": "FindAnything / OKVIS2-X fine-preserving rendered-mask tracking",
+    "source_repository": "https://github.com/ethz-mrl/OKVIS2-X",
+    "source_commit": "38043e4afe56d9b32a98434cc74e723737dd2bce",
+    "source_file": "okvis_mapping/src/ObjectMapping.cpp",
+    "adaptation": "rendered masks come only from the causal GMMap instance-GMM bank, not OVI LabelVoxel; proposal partition only, not identity assignment",
+    "identity_owner": "official OVI online association after proposal refinement",
+    "semantic_owner": "unchanged OVI object-level SigLIP",
+    "new_vlm_queries": 0,
+    "per_gaussian_language_features": false,
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "radseg_or_dense_semantic_frontend": false,
+    "not_tuned_on": ["room0", "office1", "Replica aggregate", "ScanNet aggregate"]
+  }
+}

@@ -1,0 +1,28 @@
+From 7b03a40d03109c4dfdd9a5a9f036b0fb72da65c1 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 3 Sep 2026 08:29:01 +0000
+Subject: [PATCH] fix: keep causal GMM validity aligned with audited identity
+
+---
+ scripts/backend_runtime.py | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index a2be6f7..29d8472 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -1839,8 +1839,9 @@ class BackendRuntime:
+                     self, "gmmap_online_ovi_surface_causal_commit", False
+                 ):
+                     assignment_to_internal = {
+-                        int(root): int(self._ovi_to_internal_instance[ovi_id])
+-                        for root, ovi_id in assignments.items()
++                        int(root): int(label_to_internal[root])
++                        for root in assignments
++                        if root in label_to_internal
+                     }
+                     official_assignments = getattr(
+                         self, "_ovi_online_surface_official_assignments", {}
+-- 
+2.25.1
+

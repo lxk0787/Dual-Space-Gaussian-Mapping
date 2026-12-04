@@ -1,0 +1,20 @@
+{
+  "schema": "outdoor_field_runtime_v1",
+  "reference_config": "configs/benchmark/outdoor_unified_u18_region_odds_v1.json",
+  "native_build": "/runs/gmmap-build-shape-coherent-v1-cuda",
+  "replay_disk_budget_gib": 512,
+  "field": {
+    "stage": "R",
+    "object_query_policy": "unified_causal",
+    "support_engine": "native",
+    "observation_consistency": true,
+    "consistency_history_frames": 6,
+    "consistency_max_patches": 512,
+    "consistency_min_points": 6,
+    "consistency_min_views": 2,
+    "consistency_overlap_min": 0.8,
+    "consistency_weight_floor": 0.5,
+    "consistency_translation_m": 0.1,
+    "consistency_rotation_degrees": 3.0
+  }
+}

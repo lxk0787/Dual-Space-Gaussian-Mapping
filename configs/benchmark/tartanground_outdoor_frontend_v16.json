@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "condition": "Frozen outdoor RADSeg-SAM x OVO region product-of-experts frontend",
+  "status": "Frozen after Downtown-only development; apply unchanged to held-out scenes",
+  "development_scene": "Downtown",
+  "held_out_scenes": ["AbandonedCable", "ConstructionSite", "FactoryWeather"],
+  "frames": {
+    "start": 0,
+    "end": "full_sequence",
+    "step": 11,
+    "resolution": [480, 640],
+    "max_depth_m": 100.0
+  },
+  "radseg_sam": {
+    "base_config": "configs/benchmark/tartanground_outdoor_region_v3.json",
+    "semantic_evidence_top_k": 2,
+    "prompt_denoising_threshold": 0.0,
+    "prediction_threshold": 0.1,
+    "sam_refinement": true,
+    "sam_checkpoint": "/checkpoints/RayFronts/SAM/sam_vit_h_4b8939.pth",
+    "sam_checkpoint_sha256": "a7bf3b02f3ebf1267aba913ff637d9a2d5c33d3173bb679e46d9f338c26f262e",
+    "sam_coarse_threshold": 0.1,
+    "sam_minimal_area": 225,
+    "sam_mask_coefficient": 0.005,
+    "sam_iou_threshold": 0.9
+  },
+  "sam2_regions": {
+    "checkpoint": "/checkpoints/OVO/sam_ckpts/sam2.1_hiera_large.pt",
+    "points_per_side": 32,
+    "predicted_iou_threshold": 0.8,
+    "stability_threshold": 0.95,
+    "minimum_region_area": 64
+  },
+  "ovo_region_semantics": {
+    "weights": "/checkpoints/OVO/weights_predictor/base",
+    "siglip_model": "timm/ViT-SO400M-14-SigLIP-384",
+    "prompt_template_set": "bare",
+    "dense_1152d_descriptors_persisted": false,
+    "persisted_region_evidence": "32 class scores per class-agnostic mask"
+  },
+  "product_of_experts": {
+    "radseg_secondary_scale": 0.2,
+    "ovo_exponent": 1.0,
+    "minimum_region_rank": 0.02,
+    "maximum_override_confidence": 0.95,
+    "output_confidence_scale": 0.05,
+    "erosion_pixels": 0,
+    "output_evidence_top_k": 1
+  },
+  "gmmap": {
+    "config": "configs/benchmark/tartanground_outdoor_region_v3.json",
+    "semantic_evidence_top_k": 1,
+    "free_gaussian_semantics": false,
+    "language_embeddings_per_gaussian": false
+  },
+  "development_gate": {
+    "official_rayfronts_exact": {
+      "miou": 0.117343969643116,
+      "fmiou": 0.7560370564460754,
+      "accuracy": 0.8254671096801758
+    },
+    "note": "Seed 0 development gate only; significance requires held-out paired scenes"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "extends": "kitti360_outdoor_v22_appearance_ellipsoid_dev.json",
+  "condition": "KITTI-360 outdoor v22 frozen held-out transfer",
+  "status": "frozen after sequence 0000 development; no held-out retuning",
+  "protocol": {
+    "development_sequence": 0,
+    "heldout_sequences": [2, 5],
+    "heldout_frame_ranges": {
+      "2": {"start": 4391, "end": 5491, "step": 11},
+      "5": {"start": 0, "end": 1100, "step": 11}
+    },
+    "range_rule": "first 1100 available frame IDs per sequence; fixed before prediction or GT evaluation",
+    "dynamic_policy": "static official 3D windows are primary; dynamic windows are recorded separately and never silently dropped",
+    "seed_policy": "deterministic cache-to-map execution with artifact hashes",
+    "no_parameter_changes": true
+  },
+  "freeze_record": {
+    "source_report": "reports/latest/outdoor_kitti360_v21_instance_dev",
+    "source_config": "configs/benchmark/kitti360_outdoor_v22_appearance_ellipsoid_dev.json",
+    "selection_sequence": 0,
+    "selection_metrics": {
+      "instance_miou": 0.321259,
+      "instance_ap25": 0.526584,
+      "instance_ap50": 0.086743,
+      "semantic_miou": 0.327196,
+      "semantic_category_miou": 0.505723
+    },
+    "forbidden": [
+      "threshold changes after reading sequence 0002 or 0005",
+      "window removal based on score",
+      "pooling development and held-out windows into one unlabelled aggregate"
+    ]
+  }
+}

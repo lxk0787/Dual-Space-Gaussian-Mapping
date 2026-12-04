@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "condition": "frozen ScanNet dual-protocol evaluation v1",
+  "development_policy": "no ScanNet aggregate tuning; use the frozen Replica indoor-v7 configuration",
+  "seeds": [0, 1, 2],
+  "data": {
+    "raw_root": "/data/ScanNet",
+    "processed_root": "/data/ScanNet/processed",
+    "ovi_cache_root": "/data/ovi_cache",
+    "run_root": "/runs/scannet-dual-protocol-v1"
+  },
+  "ovi_scannet18": {
+    "scenes": [
+      "scene0011_00", "scene0011_01",
+      "scene0050_00", "scene0050_01", "scene0050_02",
+      "scene0084_00", "scene0084_01", "scene0084_02",
+      "scene0168_00", "scene0168_01", "scene0168_02",
+      "scene0231_00", "scene0231_01", "scene0231_02",
+      "scene0378_00", "scene0378_01", "scene0378_02",
+      "scene0518_00"
+    ],
+    "frame_selection": "upstream OVI ScanNet rule: start=first frame, end=last frame+1, step=floor((end-start)/200)",
+    "frontend": "official CropFormer hornet 3x at 0.5 confidence plus official OVI depth segmentation and SigLIP-L/16-384",
+    "methods": {
+      "ovi_tsdf": "unmodified OVI mapping backend",
+      "gmmap_ovi_instance_gmm": "frozen indoor_ovi_instance_gmm_2048_incremental_v7 common-surface condition"
+    },
+    "metrics": [
+      "instance_miou", "instance_ap25", "instance_ap50", "instance_ap75",
+      "semantic_miou", "semantic_macc",
+      "semantic_instance_ap25", "semantic_instance_ap50", "semantic_instance_ap_all",
+      "fragment_error", "merge_error", "foreground_unlabeled_fraction"
+    ]
+  },
+  "rayfronts_scannet12": {
+    "scenes": [
+      "scene0011_00", "scene0011_01",
+      "scene0050_00", "scene0050_01", "scene0050_02",
+      "scene0231_00", "scene0231_01", "scene0231_02",
+      "scene0378_00", "scene0378_01", "scene0378_02",
+      "scene0518_00"
+    ],
+    "official_baseline": {
+      "config": "experiments/semseg_configs/scannet_naradio.yaml",
+      "encoder": "radio_v2.5-l with SigLIP language adapter",
+      "frame_skip": 10,
+      "voxel_m": 0.05,
+      "knn_k": 5,
+      "prediction_threshold": 0.1,
+      "prompt_denoising_threshold": 0.5
+    },
+    "adapted_conditions": {
+      "ovi_tsdf": "the OVI-frontend OVI-TSDF NYU40 prediction is evaluated with RayFronts' exact 5 cm voxelization, k=5 alignment, ignored classes, and semantic metric implementation",
+      "gmmap_ovi_instance_gmm": "the paired OVI-frontend GMMap-v7 NYU40 prediction is evaluated through the same RayFronts evaluator"
+    },
+    "comparability_warning": "OVI/GMMap-adapted retain CropFormer/object-level SigLIP while native RayFronts uses NARADIO dense features; report native-versus-adapted as a cross-frontend protocol comparison. Only paired OVI-adapted versus GMMap-adapted isolates the map backend.",
+    "metrics": ["semantic_miou", "semantic_fmiou", "semantic_accuracy", "per_class_iou"]
+  },
+  "aggregation": {
+    "scene_wise": true,
+    "seed_mean_std": true,
+    "scene_bootstrap_95ci": true,
+    "paired_common_12_scene_deltas": true,
+    "missing_or_failed_runs": "retain explicitly; never convert to zero or silently drop",
+    "cross_protocol_pooling": false
+  }
+}

@@ -1,0 +1,132 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 07:46:26 +0000
+Subject: [PATCH 09/24] feat: eliminate TSDF construction in full GMMap mode
+
+---
+ scripts/backend_runtime.py            | 16 +++++++++++-
+ scripts/panoptic_mapping_.py          | 35 +++++++++++++++------------
+ scripts/tests/test_backend_runtime.py |  4 +++
+ 3 files changed, 39 insertions(+), 16 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 7ad117b..5e5de33 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -1,5 +1,6 @@
+ """Single backend boundary for the controlled OVI/GMMap ablation."""
+ 
++import logging
+ from pathlib import Path
+ import sys
+ 
+@@ -20,6 +21,18 @@ from gmmapro.backends import (  # noqa: E402
+ from gmmapro.contracts import FrameInput, LiftedEntity  # noqa: E402
+ 
+ 
++class FullGmmapRuntimeNode:
++    """Log sink that makes every accidental TSDF operation fail immediately."""
++
++    def outputLog(self, message):
++        logging.info("%s", message)
++
++    def __getattr__(self, name):
++        raise AssertionError(
++            "full-GMMap condition attempted forbidden TSDF operation: {}".format(name)
++        )
++
++
+ def instance_color(instance_id):
+     if instance_id <= 0 or instance_id > np.iinfo(np.uint16).max:
+         raise ValueError("instance ID must fit the official uint16 mesh protocol")
+@@ -153,7 +166,8 @@ class BackendRuntime:
+         return instance_color(int(instance_id))
+ 
+     def clear_temporary_memory(self):
+-        self.gsm_node.clearTemporaryMemory()
++        if self.backend_name == "ovi_tsdf" or self.gmmap_condition == "common_surface":
++            self.gsm_node.clearTemporaryMemory()
+ 
+     def generate_instance_mesh(self, output_folder, frame_num):
+         output_folder = Path(output_folder)
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 0efcf48..7763953 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -18,7 +18,7 @@ from utils.data_loaders import ScannetLoader, ReplicaLoader
+ from visualizations.vis_utils import vis_id_map
+ 
+ from vl_models import VLModel
+-from backend_runtime import BackendRuntime, PROJECT_ROOT
++from backend_runtime import BackendRuntime, FullGmmapRuntimeNode, PROJECT_ROOT
+ 
+ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+ 
+@@ -337,17 +337,21 @@ def main(args):
+ 
+     # ========================== initialized integrator ==========================
+     log_file = os.path.abspath(result_dirs['log'])
+-    gsm_node = consistent_gsm.GlobalSegmentMap_py(
+-        log_file, task, 
+-        use_geo_confidence, 
+-        use_label_confidence, 
+-        inst_association, data_association, 
+-        num_threads, args.debug, 
+-        seg_graph_confidence, 
+-        use_inst_label_connect==1, 
+-        connection_ratio_th, 
+-        0.9 # cos_sim_th, not used
+-    )
++    uses_tsdf = args.map_backend == "ovi_tsdf" or args.gmmap_condition == "common_surface"
++    if uses_tsdf:
++        gsm_node = consistent_gsm.GlobalSegmentMap_py(
++            log_file, task,
++            use_geo_confidence,
++            use_label_confidence,
++            inst_association, data_association,
++            num_threads, args.debug,
++            seg_graph_confidence,
++            use_inst_label_connect==1,
++            connection_ratio_th,
++            0.9 # cos_sim_th, not used
++        )
++    else:
++        gsm_node = FullGmmapRuntimeNode()
+     gsm_node.outputLog(log_info)
+ 
+     # ==========================================================
+@@ -409,9 +413,10 @@ def main(args):
+     logging.info(f"VL model {VLM_name} initialized!")
+ 
+ 
+-    gsm_node.initializeCameraRayCaster(
+-        K_depth, H_depth, W_depth, 0.01, ray_cast_max_depth, num_threads
+-    )
++    if uses_tsdf:
++        gsm_node.initializeCameraRayCaster(
++            K_depth, H_depth, W_depth, 0.01, ray_cast_max_depth, num_threads
++        )
+     backend_runtime = BackendRuntime(
+         args.map_backend, gsm_node, K_depth, H_depth, W_depth,
+         ray_cast_max_depth, num_threads,
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 423685d..633a8ac 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -66,6 +66,9 @@ class NoTsdfNode:
+     def generateMesh(self, *args):
+         raise AssertionError("full-GMMap condition requested a TSDF surface")
+ 
++    def clearTemporaryMemory(self):
++        raise AssertionError("full-GMMap condition touched TSDF temporary memory")
++
+ 
+ class FullBackend:
+     def __init__(self):
+@@ -88,5 +91,6 @@ def test_full_condition_never_touches_tsdf(tmp_path):
+     runtime._surface_backend = NoTsdfNode()
+     runtime.backend = FullBackend()
+     assert runtime.integrate(object()) == ("gmmap",)
++    runtime.clear_temporary_memory()
+     assert runtime.generate_instance_mesh(tmp_path, "7")
+     assert (tmp_path / "instance_points_gmmap_full_7.ply").read_bytes() == b"full-gmmap"

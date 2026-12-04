@@ -1,0 +1,275 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 08:16:25 +0000
+Subject: [PATCH 11/24] M4: derive Replica GT from public semantic meshes
+
+---
+ .../preprocess_official_replica_gt.py         | 225 ++++++++++++++++++
+ scripts/tests/test_official_replica_gt.py     |  26 ++
+ 2 files changed, 251 insertions(+)
+ create mode 100644 scripts/datasets/preprocess_official_replica_gt.py
+ create mode 100644 scripts/tests/test_official_replica_gt.py
+
+diff --git a/scripts/datasets/preprocess_official_replica_gt.py b/scripts/datasets/preprocess_official_replica_gt.py
+new file mode 100644
+index 0000000..3bfb524
+--- /dev/null
++++ b/scripts/datasets/preprocess_official_replica_gt.py
+@@ -0,0 +1,225 @@
++"""Build OVI-MAP Replica GT meshes from the public Replica v1 assets.
++
++The released OVI-MAP preprocessing script expects unpublished per-vertex text
++files.  Replica v1 instead publishes a quad mesh with a per-face ``object_id``
++and ``info_semantic.json``.  The cull meshes used by OVI have the same vertices,
++in the same order, as that public semantic mesh.  This converter deliberately
++requires that exact correspondence; it never guesses an alignment with kNN.
++"""
++
++import argparse
++import hashlib
++import json
++import re
++from pathlib import Path
++
++import numpy as np
++from plyfile import PlyData
++
++from scripts.utils.mesh_postprocess_utils import write_ply_with_labels
++from scripts.utils.semantic_const import (
++    REPLICA_52_PALETTE,
++    Replica_map_to_reduced,
++)
++from scripts.visualizations.vis_utils import get_new_pallete
++
++
++REPLICA_SCENES = (
++    "office0", "office1", "office2", "office3", "office4",
++    "room0", "room1", "room2",
++)
++
++
++def _sha256(path, chunk_size=8 * 1024 * 1024):
++    digest = hashlib.sha256()
++    with Path(path).open("rb") as source:
++        for chunk in iter(lambda: source.read(chunk_size), b""):
++            digest.update(chunk)
++    return digest.hexdigest()
++
++
++def _official_scene_name(scene):
++    match = re.fullmatch(r"(office|room)(\d+)", scene)
++    if match is None:
++        raise ValueError("invalid Replica scene name: {}".format(scene))
++    return "{}_{}".format(*match.groups())
++
++
++def majority_face_label_per_vertex(num_vertices, faces, face_labels):
++    """Return deterministic per-vertex labels from per-face labels.
++
++    The most frequent incident-face label wins; ties use the smaller label.
++    All published Replica semantic faces are quads, but the implementation also
++    accepts mixed polygon sizes for small fixtures and regression tests.
++    """
++    if len(faces) != len(face_labels):
++        raise ValueError("face and face-label counts differ")
++    if len(faces) == 0:
++        return np.zeros(num_vertices, dtype=np.uint16)
++
++    sizes = np.fromiter((len(face) for face in faces), dtype=np.int64, count=len(faces))
++    flat_vertices = np.concatenate(faces).astype(np.int64, copy=False)
++    flat_labels = np.repeat(np.asarray(face_labels, dtype=np.int64), sizes)
++    if flat_vertices.min() < 0 or flat_vertices.max() >= num_vertices:
++        raise ValueError("face references an out-of-range vertex")
++    if flat_labels.min() < 0 or flat_labels.max() > np.iinfo(np.uint16).max:
++        raise ValueError("face label does not fit uint16")
++
++    # Replica object IDs fit uint16.  Packing (vertex, label) into uint64 makes
++    # the majority operation both deterministic and substantially cheaper than
++    # a Python adjacency list for million-vertex scenes.
++    packed = (flat_vertices.astype(np.uint64) << np.uint64(16)) | flat_labels.astype(np.uint64)
++    pairs, counts = np.unique(packed, return_counts=True)
++    vertices = (pairs >> np.uint64(16)).astype(np.int64)
++    labels = (pairs & np.uint64(0xFFFF)).astype(np.uint16)
++    order = np.lexsort((labels, -counts, vertices))
++    sorted_vertices = vertices[order]
++    first = np.r_[True, sorted_vertices[1:] != sorted_vertices[:-1]]
++
++    output = np.zeros(num_vertices, dtype=np.uint16)
++    output[sorted_vertices[first]] = labels[order][first]
++    return output
++
++
++def _load_vertices_and_faces(path):
++    ply = PlyData.read(str(path), mmap=True)
++    vertices = np.column_stack(
++        (ply["vertex"]["x"], ply["vertex"]["y"], ply["vertex"]["z"])
++    ).astype(np.float32, copy=False)
++    faces = ply["face"]["vertex_indices"]
++    return ply, vertices, faces
++
++
++def convert_scene(official_root, cull_root, output_root, scene):
++    official_scene = _official_scene_name(scene)
++    semantic_path = Path(official_root) / official_scene / "habitat" / "mesh_semantic.ply"
++    metadata_path = Path(official_root) / official_scene / "habitat" / "info_semantic.json"
++    cull_path = Path(cull_root) / "{}.ply".format(scene)
++    for path in (semantic_path, metadata_path, cull_path):
++        if not path.is_file():
++            raise FileNotFoundError(str(path))
++
++    semantic_ply, semantic_vertices, semantic_faces = _load_vertices_and_faces(semantic_path)
++    _, cull_vertices, cull_faces = _load_vertices_and_faces(cull_path)
++    if semantic_vertices.shape != cull_vertices.shape:
++        raise ValueError(
++            "{} vertex shape mismatch: official {} vs cull {}".format(
++                scene, semantic_vertices.shape, cull_vertices.shape
++            )
++        )
++    max_vertex_error = float(np.max(np.abs(semantic_vertices - cull_vertices)))
++    if max_vertex_error != 0.0:
++        raise ValueError(
++            "{} does not have exact public-Replica vertex correspondence "
++            "(max absolute error {})".format(scene, max_vertex_error)
++        )
++    face_properties = semantic_ply["face"].data.dtype.names
++    if "object_id" not in face_properties:
++        raise ValueError("{} has no face.object_id property".format(semantic_path))
++
++    face_object_ids = np.asarray(semantic_ply["face"]["object_id"], dtype=np.uint16)
++    instance_labels = majority_face_label_per_vertex(
++        len(semantic_vertices), semantic_faces, face_object_ids
++    )
++    with metadata_path.open() as source:
++        metadata = json.load(source)
++    id_to_label = np.asarray(metadata["id_to_label"], dtype=np.int64)
++    if int(instance_labels.max()) >= len(id_to_label):
++        raise ValueError("object ID exceeds info_semantic.id_to_label")
++
++    raw_semantic = id_to_label[instance_labels]
++    semantic_labels = np.zeros(len(instance_labels), dtype=np.uint16)
++    for raw_id, reduced_id in Replica_map_to_reduced.items():
++        semantic_labels[raw_semantic == raw_id] = reduced_id + 1
++
++    semantic_colors = np.asarray(REPLICA_52_PALETTE, dtype=np.float32)[semantic_labels] / 255.0
++    instance_palette = get_new_pallete(int(instance_labels.max()) + 1, return_type="float")
++    instance_colors = instance_palette[instance_labels]
++    instance_colors[instance_labels == 0] = np.asarray([200.0, 200.0, 200.0]) / 255.0
++
++    output_dir = Path(output_root) / scene
++    output_dir.mkdir(parents=True, exist_ok=True)
++    semantic_output = output_dir / "gt_semantic_mesh.ply"
++    instance_output = output_dir / "gt_instance_mesh.ply"
++    write_ply_with_labels(
++        str(semantic_output), cull_vertices, semantic_colors, semantic_labels, cull_faces
++    )
++    write_ply_with_labels(
++        str(instance_output), cull_vertices, instance_colors, instance_labels, cull_faces
++    )
++
++    raw_ids, raw_counts = np.unique(raw_semantic, return_counts=True)
++    reduced_ids, reduced_counts = np.unique(semantic_labels, return_counts=True)
++    instance_ids, instance_counts = np.unique(instance_labels, return_counts=True)
++    unmapped_mask = np.logical_not(np.isin(raw_semantic, list(Replica_map_to_reduced)))
++    manifest = {
++        "schema_version": 1,
++        "scene": scene,
++        "protocol": "OVI-MAP Replica-51 on public Replica-v1 object IDs",
++        "conversion": {
++            "vertex_correspondence": "exact_index",
++            "max_absolute_vertex_error_m": max_vertex_error,
++            "face_to_vertex_rule": "incident-face majority; ties choose smaller object_id",
++            "semantic_background_id": 0,
++            "instance_background_id": 0,
++        },
++        "counts": {
++            "vertices": int(len(cull_vertices)),
++            "cull_faces": int(len(cull_faces)),
++            "official_semantic_faces": int(len(semantic_faces)),
++            "nonbackground_instances": int(np.count_nonzero(instance_ids)),
++            "unmapped_semantic_vertices": int(np.count_nonzero(unmapped_mask)),
++            "unmapped_semantic_fraction": float(np.mean(unmapped_mask)),
++            "raw_semantic_vertices": {str(int(k)): int(v) for k, v in zip(raw_ids, raw_counts)},
++            "reduced_semantic_vertices": {
++                str(int(k)): int(v) for k, v in zip(reduced_ids, reduced_counts)
++            },
++            "instance_vertices": {
++                str(int(k)): int(v) for k, v in zip(instance_ids, instance_counts)
++            },
++        },
++        "inputs": {
++            "official_semantic_mesh": str(semantic_path.resolve()),
++            "official_semantic_mesh_sha256": _sha256(semantic_path),
++            "official_semantic_metadata": str(metadata_path.resolve()),
++            "official_semantic_metadata_sha256": _sha256(metadata_path),
++            "ovi_cull_mesh": str(cull_path.resolve()),
++            "ovi_cull_mesh_sha256": _sha256(cull_path),
++        },
++        "outputs": {
++            "semantic_mesh": str(semantic_output.resolve()),
++            "semantic_mesh_sha256": _sha256(semantic_output),
++            "instance_mesh": str(instance_output.resolve()),
++            "instance_mesh_sha256": _sha256(instance_output),
++        },
++    }
++    manifest_path = output_dir / "gt_manifest.json"
++    with manifest_path.open("w") as destination:
++        json.dump(manifest, destination, indent=2, sort_keys=True)
++    return manifest
++
++
++def parse_args():
++    parser = argparse.ArgumentParser()
++    parser.add_argument("--official-root", required=True)
++    parser.add_argument("--cull-root", required=True)
++    parser.add_argument("--output-root", required=True)
++    parser.add_argument("--scenes", default=",".join(REPLICA_SCENES))
++    return parser.parse_args()
++
++
++def main():
++    args = parse_args()
++    scenes = [scene for scene in args.scenes.split(",") if scene]
++    unknown = set(scenes) - set(REPLICA_SCENES)
++    if unknown:
++        raise ValueError("unknown Replica scenes: {}".format(sorted(unknown)))
++    manifests = [
++        convert_scene(args.official_root, args.cull_root, args.output_root, scene)
++        for scene in scenes
++    ]
++    print(json.dumps({"scenes": manifests}, indent=2, sort_keys=True))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/scripts/tests/test_official_replica_gt.py b/scripts/tests/test_official_replica_gt.py
+new file mode 100644
+index 0000000..aa6d6dc
+--- /dev/null
++++ b/scripts/tests/test_official_replica_gt.py
+@@ -0,0 +1,26 @@
++import numpy as np
++
++from scripts.datasets.preprocess_official_replica_gt import (
++    _official_scene_name,
++    majority_face_label_per_vertex,
++)
++
++
++def test_official_scene_name_is_strict():
++    assert _official_scene_name("office4") == "office_4"
++    assert _official_scene_name("room0") == "room_0"
++
++
++def test_majority_face_labels_and_ties_are_deterministic():
++    faces = np.asarray(
++        [
++            np.asarray([0, 1, 2, 3], dtype=np.int32),
++            np.asarray([0, 2, 3, 4], dtype=np.int32),
++            np.asarray([0, 1, 3, 4], dtype=np.int32),
++        ],
++        dtype=object,
++    )
++    # Vertex 0 has a 2:1 majority for 7; vertex 2 ties and chooses 4.
++    result = majority_face_label_per_vertex(6, faces, np.asarray([7, 4, 7]))
++    np.testing.assert_array_equal(result, [7, 7, 4, 7, 4, 0])
++    assert result.dtype == np.uint16

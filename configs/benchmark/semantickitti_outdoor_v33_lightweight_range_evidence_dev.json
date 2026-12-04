@@ -1,0 +1,17 @@
+{
+  "extends": "semantickitti_outdoor_v30_lightweight_compact_dev.json",
+  "condition": "v33 front-camera sparse-LiDAR lift range 10m to 80m; frozen lightweight input",
+  "dataset": {"max_depth_m": 80.0, "depth_source": "lidar"},
+  "protocol": {
+    "development_sequence": 8,
+    "change": "only camera-depth evidence limit changes from 10m to 80m; organized native geometry already uses 80m radial range",
+    "geometry_change_only": false,
+    "performance_change": "unchanged 4x64x256 perspective raster; raster rows are not exact LiDAR rings",
+    "evaluation_change": "none; official full-scan remains uncropped, four range diagnostics and reconstructed FindAnything front-camera 10m mask unchanged",
+    "semantic_visibility": "front camera only; not 360-degree semantic observations",
+    "semantic_frontend": "same frozen SegFormer-B0/keyframe proposal OpenCLIP cache as v30 lightweight; no new inference",
+    "cached_class_predictions_depth_independent": true,
+    "heldout_sequences_used_for_tuning": false,
+    "status": "single-variable development ablation, not a promoted baseline"
+  }
+}

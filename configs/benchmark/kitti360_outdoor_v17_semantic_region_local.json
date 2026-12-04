@@ -1,0 +1,9 @@
+{
+  "extends": "kitti360_outdoor_v17_dev.json",
+  "condition": "KITTI-360 sequence-0000 v17 semantic ablation: local committed-region override",
+  "status": "semantic development candidate; instance decoder and all inputs frozen",
+  "gmmap": {
+    "region_surface_local_override": true,
+    "region_surface_override_margin": 0.1
+  }
+}

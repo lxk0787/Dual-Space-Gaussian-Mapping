@@ -1,0 +1,28 @@
+{
+  "extends": "kitti360_outdoor_v19_selected.json",
+  "condition": "KITTI-360 outdoor v21 development: conservative hierarchical occupied-ellipsoid structure bridge",
+  "status": "selected only on sequence 0000 development; held-out evaluation required",
+  "evaluation": {
+    "instance_decoder": "hierarchical_ellipsoid",
+    "hierarchical_ellipsoid": {
+      "core_radius_by_label": {
+        "11": 2.0,
+        "26": 1.0
+      },
+      "minimum_core_points": 5,
+      "structure_labels": [11],
+      "maximum_bridge_aabb_gap_m": 6.0,
+      "maximum_bridge_centroid_distance_m": 24.0,
+      "minimum_normal_cosine": 0.97,
+      "maximum_bidirectional_plane_gap_m": 0.8,
+      "minimum_bridge_score": 0.3,
+      "minimum_best_margin": 0.06
+    }
+  },
+  "development_record": {
+    "no_bridge_equivalence": "score=1.0 exactly reproduces v19 AP/AP25/AP50 .011754/.518561/.074535",
+    "selected_result": "AP/AP25/AP50 .011876/.521777/.078526; building improves and car is unchanged",
+    "raw_root": "/runs/kitti360-v21-instance-dev/hierarchical-v2",
+    "mechanism": "strong query-scale cores plus mutually-best covariance/plane bridges; weak edges never form transitive chains"
+  }
+}

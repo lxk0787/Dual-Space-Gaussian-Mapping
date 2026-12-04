@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 7 Aug 2026 23:48:58 +0000
+Subject: [PATCH] perf: pack surface cell keys
+
+---
+ scripts/backend_runtime.py | 24 +++++++++++++++++++++++-
+ 1 file changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 412d7f4..0b091a3 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -875,7 +875,29 @@ class BackendRuntime:
+                 np.empty((0, 3), np.float32),
+             )
+         coordinates = np.floor(points / float(voxel_m)).astype(np.int64)
+-        unique, inverse = np.unique(coordinates, axis=0, return_inverse=True)
++        # Pack the indoor 3-D grid into one uint64 before sorting. NumPy's
++        # axis-wise unique builds a structured array and is an order of
++        # magnitude slower for a full Replica depth frame. The fallback keeps
++        # the helper valid for maps outside the +/-10.5 km range at 1 cm.
++        coordinate_bias = 1 << 20
++        if (
++            int(np.min(coordinates)) >= -coordinate_bias
++            and int(np.max(coordinates)) < coordinate_bias
++        ):
++            shifted = coordinates + coordinate_bias
++            packed = (
++                shifted[:, 0].astype(np.uint64) << np.uint64(42)
++            ) | (
++                shifted[:, 1].astype(np.uint64) << np.uint64(21)
++            ) | shifted[:, 2].astype(np.uint64)
++            _, first, inverse = np.unique(
++                packed, return_index=True, return_inverse=True
++            )
++            unique = coordinates[first]
++        else:
++            unique, inverse = np.unique(
++                coordinates, axis=0, return_inverse=True
++            )
+         counts = np.bincount(inverse).astype(np.float64)
+         sums = np.column_stack([
+             np.bincount(inverse, weights=points[:, axis])

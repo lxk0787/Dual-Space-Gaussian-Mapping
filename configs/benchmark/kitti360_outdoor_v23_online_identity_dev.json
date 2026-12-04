@@ -1,0 +1,53 @@
+{
+  "extends": "kitti360_outdoor_v22_frozen_transfer.json",
+  "condition": "KITTI-360 outdoor v23 development: frozen v22 geometry and semantics plus lightweight eSAM causal component identity",
+  "status": "sequence 0000 development only; no held-out sequence tuning",
+  "outdoor_instance_tracker": {
+    "support_radius_m": 1.0,
+    "maximum_aabb_gap_m": 2.5,
+    "maximum_centroid_distance_m": 8.0,
+    "minimum_support_fraction": 0.12,
+    "minimum_affinity": 0.28,
+    "maximum_missed_frames": 5,
+    "coreset_voxel_m": 0.25,
+    "maximum_coreset_points": 4096,
+    "proposal_mask_pixel_budget": 4096,
+    "minimum_observation_points": 3,
+    "geometry_affinity_weight": 0.7,
+    "projection_affinity_weight": 0.0,
+    "aabb_affinity_weight": 0.2,
+    "centroid_affinity_weight": 0.1
+  },
+  "evaluation": {
+    "instance_decoder": "online_ellipsoid_graph",
+    "online_instance_graph": {
+      "top_k_instances_per_component": 4,
+      "minimum_component_weight": 0.05,
+      "minimum_committed_views": 2,
+      "minimum_dominant_fraction": 0.6,
+      "minimum_dominant_margin": 0.1,
+      "negative_evidence_scale": 1.0,
+      "minimum_core_support_fraction": 0.1,
+      "minimum_entity_purity": 0.55,
+      "minimum_entity_margin": 0.1,
+      "minimum_cores_per_merge": 2
+    }
+  },
+  "development_record": {
+    "development_sequence": 0,
+    "unchanged_from_v22": [
+      "native GMMap occupied/free geometry",
+      "NARADIO semantic predictions and evidence",
+      "adaptive semantic modes and surface export",
+      "official KITTI-360 static-window evaluation"
+    ],
+    "identity_input": "FindAnything lightweight eSAM category-agnostic masks",
+    "identity_state": "top-K reversible scalar evidence per occupied stable component ID",
+    "forbidden": [
+      "instance or semantic ground truth in tracking",
+      "free-space instance evidence",
+      "language embeddings in Gaussian or track state",
+      "retuning on held-out sequences"
+    ]
+  }
+}

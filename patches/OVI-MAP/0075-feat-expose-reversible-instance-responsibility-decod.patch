@@ -1,0 +1,108 @@
+From 378c0d94c4b9766202c0f96d3d6e3fa321a8f50d Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Mon, 7 Sep 2026 11:24:58 +0000
+Subject: [PATCH] feat: expose reversible instance responsibility decoding
+
+---
+ scripts/backend_runtime.py   | 20 ++++++++++++++++++
+ scripts/panoptic_mapping_.py | 39 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 59 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index fab128f..193702e 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -178,6 +178,11 @@ class BackendRuntime:
+         gmmap_lineage_gmm_budget_maintenance_operations=16,
+         gmmap_lineage_gmm_budget_fill_updates=0,
+         gmmap_lineage_gmm_conflict_consensus_ratio=0.0,
++        gmmap_lineage_gmm_conflict_fractional_responsibility=False,
++        gmmap_lineage_gmm_conflict_responsibility_power=1.0,
++        gmmap_lineage_gmm_conflict_minimum_probability=0.0,
++        gmmap_lineage_gmm_component_weight_mode="object_mixture",
++        gmmap_lineage_gmm_decode_score_mode="mahalanobis_support",
+         gmmap_lineage_gmm_minimum_cell_views=1,
+         gmmap_lineage_gmm_minimum_cell_views_conflicts_only=False,
+         gmmap_lineage_gmm_retain_raw_cells=True,
+@@ -792,6 +797,21 @@ class BackendRuntime:
+                     lineage_gmm_conflict_consensus_ratio=(
+                         gmmap_lineage_gmm_conflict_consensus_ratio
+                     ),
++                    lineage_gmm_conflict_fractional_responsibility=(
++                        gmmap_lineage_gmm_conflict_fractional_responsibility
++                    ),
++                    lineage_gmm_conflict_responsibility_power=(
++                        gmmap_lineage_gmm_conflict_responsibility_power
++                    ),
++                    lineage_gmm_conflict_minimum_probability=(
++                        gmmap_lineage_gmm_conflict_minimum_probability
++                    ),
++                    lineage_gmm_component_weight_mode=(
++                        gmmap_lineage_gmm_component_weight_mode
++                    ),
++                    lineage_gmm_decode_score_mode=(
++                        gmmap_lineage_gmm_decode_score_mode
++                    ),
+                     lineage_gmm_minimum_cell_views=(
+                         gmmap_lineage_gmm_minimum_cell_views
+                     ),
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 7ed2a90..ef9f789 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -274,6 +274,30 @@ def parse_args():
+         "--gmmap_lineage_gmm_conflict_consensus_ratio", type=float,
+         default=0.0,
+     )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_conflict_fractional_responsibility",
++        action="store_true",
++        help="share contested surface-cell mass across sparse object responsibilities",
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_conflict_responsibility_power", type=float,
++        default=1.0,
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_conflict_minimum_probability", type=float,
++        default=0.0,
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_component_weight_mode",
++        choices=("object_mixture", "responsibility_confidence"),
++        default="object_mixture",
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_decode_score_mode",
++        choices=("normalized_likelihood", "occupancy_support",
++                 "mahalanobis_support", "max_mahalanobis_support"),
++        default="mahalanobis_support",
++    )
+     parse.add_argument(
+         "--gmmap_lineage_gmm_minimum_cell_views", type=int, default=1
+     )
+@@ -1127,6 +1151,21 @@ def main(args):
+         gmmap_lineage_gmm_conflict_consensus_ratio=(
+             args.gmmap_lineage_gmm_conflict_consensus_ratio
+         ),
++        gmmap_lineage_gmm_conflict_fractional_responsibility=(
++            args.gmmap_lineage_gmm_conflict_fractional_responsibility
++        ),
++        gmmap_lineage_gmm_conflict_responsibility_power=(
++            args.gmmap_lineage_gmm_conflict_responsibility_power
++        ),
++        gmmap_lineage_gmm_conflict_minimum_probability=(
++            args.gmmap_lineage_gmm_conflict_minimum_probability
++        ),
++        gmmap_lineage_gmm_component_weight_mode=(
++            args.gmmap_lineage_gmm_component_weight_mode
++        ),
++        gmmap_lineage_gmm_decode_score_mode=(
++            args.gmmap_lineage_gmm_decode_score_mode
++        ),
+         gmmap_lineage_gmm_minimum_cell_views=(
+             args.gmmap_lineage_gmm_minimum_cell_views
+         ),
+-- 
+2.25.1
+

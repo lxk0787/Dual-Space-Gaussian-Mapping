@@ -1,0 +1,124 @@
+From 983788a00cbc7445946ec716ba563ad4f0215b24 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Sat, 12 Sep 2026 04:18:10 +0000
+Subject: [PATCH] fix: adapt released fixed-grid eSAM input without resampling
+ mapping geometry
+
+---
+ okvis_apps/src/findanything_gt_rgbd.cpp | 64 ++++++++++++++++++++++---
+ 1 file changed, 57 insertions(+), 7 deletions(-)
+
+diff --git a/okvis_apps/src/findanything_gt_rgbd.cpp b/okvis_apps/src/findanything_gt_rgbd.cpp
+index f38f3bd..77076d6 100644
+--- a/okvis_apps/src/findanything_gt_rgbd.cpp
++++ b/okvis_apps/src/findanything_gt_rgbd.cpp
+@@ -138,16 +138,61 @@ okvis::CameraMeasurement load(const Observation& o, size_t camera, int width, in
+   return m;
+ }
+ 
++// Compatibility adapter for the released eSAM trace's fixed 640x480 prompt
++// grid. Only the NETWORK sees canonical RGB; mapping RGB/depth/K/pose retain
++// their original grid. No SAM weights, NMS, tracking or merge rules are changed.
++void restoreNetworkMasks(okvis::CameraMeasurement& enriched, const cv::Mat& originalRgb) {
++  auto& masks=enriched.measurement.deep_learning_data.at("sam_masks");
++  if (masks.shape.size()!=4 || masks.shape[1]!=480 || masks.shape[2]!=640 || masks.shape[3]!=1)
++    throw std::runtime_error("Unexpected canonical SAM layout");
++  const int64_t count=masks.shape[0];
++  std::shared_ptr<float> data(new float[count*originalRgb.rows*originalRgb.cols],std::default_delete<float[]>());
++  for (int64_t i=0;i<count;++i) {
++    cv::Mat source(480,640,CV_32FC1,masks.data_ptr.get()+i*480*640);
++    cv::Mat destination(originalRgb.rows,originalRgb.cols,CV_32FC1,
++        data.get()+i*originalRgb.rows*originalRgb.cols);
++    cv::resize(source,destination,originalRgb.size(),0,0,cv::INTER_NEAREST);
++  }
++  masks.data_ptr=data;
++  masks.shape={count,originalRgb.rows,originalRgb.cols,1};
++  enriched.measurement.image=originalRgb;
++}
++
++void canonicalNetworkContract() {
++  okvis::CameraMeasurement m;
++  auto& masks=m.measurement.deep_learning_data["sam_masks"];
++  masks.shape={1,480,640,1};
++  masks.data_ptr=std::shared_ptr<float>(new float[480*640],std::default_delete<float[]>());
++  cv::Mat input(480,640,CV_32FC1,masks.data_ptr.get());
++  input.setTo(0);input(cv::Rect(320,240,320,240)).setTo(1);
++  cv::Mat original(370,1226,CV_8UC3,cv::Scalar(11,22,33));
++  cv::Mat expected;cv::resize(input,expected,original.size(),0,0,cv::INTER_NEAREST);
++  m.measurement.depthImage=cv::Mat(370,1226,CV_32FC1,cv::Scalar(7));
++  const auto* depthPointer=m.measurement.depthImage.data;
++  restoreNetworkMasks(m,original);
++  cv::Mat restored(370,1226,CV_32FC1,masks.data_ptr.get());
++  if (restored.at<float>(0,0)!=0 || restored.at<float>(369,1225)!=1 ||
++      cv::countNonZero(restored!=expected)!=0 || m.measurement.image.data!=original.data ||
++      m.measurement.depthImage.data!=depthPointer || m.measurement.depthImage.at<float>(0,0)!=7)
++    throw std::runtime_error("Canonical network mask/RGB/depth contract failed");
++}
++
+ int main(int argc, char** argv) {
+-  if (argc != 5 && argc != 6) {
+-    std::cerr << "Usage: findanything_gt_rgbd camera.yaml mapping.yaml input.json output-directory [--validate-inputs|--geometry-contract-test]\n";
++  if (argc < 5 || argc > 7) {
++    std::cerr << "Usage: findanything_gt_rgbd camera.yaml mapping.yaml input.json output-directory [--validate-inputs|--geometry-contract-test] [--canonical-network-640x480]\n";
+     return 2;
+   }
+   google::InitGoogleLogging(argv[0]);
+   try {
+-    const bool validateOnly = argc == 6 && std::string(argv[5]) == "--validate-inputs";
+-    const bool geometryTest = argc == 6 && std::string(argv[5]) == "--geometry-contract-test";
+-    if (argc == 6 && !validateOnly && !geometryTest) throw std::invalid_argument("Unknown option");
++    bool validateOnly=false, geometryTest=false, canonicalNetwork=false;
++    for (int i=5;i<argc;++i) {
++      const std::string option(argv[i]);
++      if (option=="--validate-inputs") validateOnly=true;
++      else if (option=="--geometry-contract-test") geometryTest=true;
++      else if (option=="--canonical-network-640x480") canonicalNetwork=true;
++      else throw std::invalid_argument("Unknown option");
++    }
++    if (validateOnly && geometryTest) throw std::invalid_argument("Conflicting diagnostic options");
+     cv::FileStorage source(argv[3], cv::FileStorage::READ | cv::FileStorage::FORMAT_JSON);
+     if (!source.isOpened() || std::string(source["schema"]) != "findanything-gt-rgbd-v1" ||
+         std::string(source["depth_format"]) != "float32-le-metric-z-invalid-zero")
+@@ -202,6 +247,7 @@ int main(int argc, char** argv) {
+       return 0;
+     }
+     if (geometryTest) {
++      canonicalNetworkContract();
+       if (observations.size() != 2) throw std::runtime_error("CPU contract test requires exactly 2 frames");
+       okvis::SubmappingInterface mapping(mapConfig, dataConfig, submapConfig, parameters);
+       mapping.setT_BS(okvis::kinematics::Transformation::Identity());
+@@ -279,7 +325,9 @@ int main(int argc, char** argv) {
+       auto ready = request->get_future();
+       if (unexpectedCallback) throw std::runtime_error("Unexpected or duplicate VL callback");
+       { std::lock_guard<std::mutex> lock(pendingMutex); pending = request; expectedTimestamp=m.timeStamp; }
+-      if (!processor.addImages({{cameraId,{m.timeStamp,m.measurement.image}}},
++      cv::Mat networkRgb=m.measurement.image;
++      if (canonicalNetwork) cv::resize(m.measurement.image,networkRgb,cv::Size(640,480),0,0,cv::INTER_LINEAR);
++      if (!processor.addImages({{cameraId,{m.timeStamp,networkRgb}}},
+                                {{cameraId,{m.timeStamp,m.measurement.depthImage}}}))
+         throw std::runtime_error("VL input dropped");
+       // No queue-empty heuristic: only the matching callback completes this future.
+@@ -289,10 +337,11 @@ int main(int argc, char** argv) {
+       }
+       auto frames = ready.get();
+       const auto afterNetwork = Clock::now();
+-      const auto& enriched = frames.at(cameraId).at(0);
++      auto& enriched = frames.at(cameraId).at(0);
+       if (enriched.timeStamp != m.timeStamp || !enriched.measurement.deep_learning_data.count("sam_masks") ||
+           !enriched.measurement.deep_learning_data.count("language_features"))
+         throw std::runtime_error("Missing/mismatched official VL output");
++      if (canonicalNetwork) restoreNetworkMasks(enriched,m.measurement.image);
+       const auto integrated = mapping.integrateKnownPoseRgbd(o.id,
+           okvis::kinematics::Transformation(o.T_WC), enriched);
+       const auto stop=Clock::now();
+@@ -320,6 +369,7 @@ int main(int argc, char** argv) {
+                << ",\"live_objects_before_finalization\":" << beforeFinalizeObjects
+                << ",\"live_objects_after_finalization\":" << liveObjects(mapping)
+                << ",\"elapsed_including_warmup_export_s\":" << std::chrono::duration<double>(Clock::now()-begin).count()
++               << ",\"network_input\":\"" << (canonicalNetwork?"canonical-640x480":"native") << "\""
+                << ",\"pose_source\":\"dataset_gt\",\"slam_estimation\":false,\"async_frame_drops\":0}\n";
+     return 0;
+   } catch (const std::exception& error) {
+-- 
+2.25.1
+

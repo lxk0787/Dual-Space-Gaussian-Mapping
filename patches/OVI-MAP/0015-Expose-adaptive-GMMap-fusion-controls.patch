@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 12:35:50 +0000
+Subject: [PATCH 15/24] Expose adaptive GMMap fusion controls
+
+---
+ scripts/backend_runtime.py   | 8 ++++++++
+ scripts/panoptic_mapping_.py | 8 ++++++++
+ 2 files changed, 16 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 146b6b9..510958d 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -86,12 +86,16 @@ class BackendRuntime:
+         gmmap_condition="common_surface",
+         gmmap_use_cuda=False,
+         gmmap_hellinger_occupied_scale=5.0,
++        gmmap_hellinger_free=0.4,
++        gmmap_hellinger_oversized=0.4,
+         gmmap_min_gaussian_length=0.5,
+         gmmap_frame_max_scale=4.0,
+         gmmap_fusion_max_scale=10.0,
+         gmmap_minimum_pixels=200,
+         gmmap_minimum_lines=8,
+         gmmap_preserve_details_far_objects=False,
++        gmmap_adaptive_threshold_scale=0.70,
++        gmmap_noise_threshold=0.2,
+         gmmap_graph_iterations=0,
+         gmmap_graph_k_neighbors=8,
+         gmmap_graph_radius_scale=2.5,
+@@ -118,12 +122,16 @@ class BackendRuntime:
+                 num_threads=num_threads,
+                 use_cuda=gmmap_use_cuda,
+                 hellinger_occupied_scale=gmmap_hellinger_occupied_scale,
++                hellinger_free=gmmap_hellinger_free,
++                hellinger_oversized=gmmap_hellinger_oversized,
+                 min_gaussian_length=gmmap_min_gaussian_length,
+                 frame_max_scale=gmmap_frame_max_scale,
+                 fusion_max_scale=gmmap_fusion_max_scale,
+                 minimum_pixels=gmmap_minimum_pixels,
+                 minimum_lines=gmmap_minimum_lines,
+                 preserve_details_far_objects=gmmap_preserve_details_far_objects,
++                adaptive_threshold_scale=gmmap_adaptive_threshold_scale,
++                noise_threshold=gmmap_noise_threshold,
+                 config=AssociationConfig(
+                     top_k=top_k,
+                     lock_threshold=lock_threshold,
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index fd3e3cc..e6ab725 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -128,12 +128,16 @@ def parse_args():
+         default="common_surface")
+     parse.add_argument("--gmmap_cuda", action="store_true")
+     parse.add_argument("--gmmap_hellinger_occupied_scale", type=float, default=5.0)
++    parse.add_argument("--gmmap_hellinger_free", type=float, default=0.4)
++    parse.add_argument("--gmmap_hellinger_oversized", type=float, default=0.4)
+     parse.add_argument("--gmmap_min_gaussian_length", type=float, default=0.5)
+     parse.add_argument("--gmmap_frame_max_scale", type=float, default=4.0)
+     parse.add_argument("--gmmap_fusion_max_scale", type=float, default=10.0)
+     parse.add_argument("--gmmap_minimum_pixels", type=int, default=200)
+     parse.add_argument("--gmmap_minimum_lines", type=int, default=8)
+     parse.add_argument("--gmmap_preserve_details_far_objects", action="store_true")
++    parse.add_argument("--gmmap_adaptive_threshold_scale", type=float, default=0.70)
++    parse.add_argument("--gmmap_noise_threshold", type=float, default=0.2)
+     parse.add_argument("--gmmap_graph_iterations", type=int, default=0)
+     parse.add_argument("--gmmap_graph_k_neighbors", type=int, default=8)
+     parse.add_argument("--gmmap_graph_radius_scale", type=float, default=2.5)
+@@ -441,12 +445,16 @@ def main(args):
+         gmmap_condition=args.gmmap_condition,
+         gmmap_use_cuda=args.gmmap_cuda,
+         gmmap_hellinger_occupied_scale=args.gmmap_hellinger_occupied_scale,
++        gmmap_hellinger_free=args.gmmap_hellinger_free,
++        gmmap_hellinger_oversized=args.gmmap_hellinger_oversized,
+         gmmap_min_gaussian_length=args.gmmap_min_gaussian_length,
+         gmmap_frame_max_scale=args.gmmap_frame_max_scale,
+         gmmap_fusion_max_scale=args.gmmap_fusion_max_scale,
+         gmmap_minimum_pixels=args.gmmap_minimum_pixels,
+         gmmap_minimum_lines=args.gmmap_minimum_lines,
+         gmmap_preserve_details_far_objects=args.gmmap_preserve_details_far_objects,
++        gmmap_adaptive_threshold_scale=args.gmmap_adaptive_threshold_scale,
++        gmmap_noise_threshold=args.gmmap_noise_threshold,
+         gmmap_graph_iterations=args.gmmap_graph_iterations,
+         gmmap_graph_k_neighbors=args.gmmap_graph_k_neighbors,
+         gmmap_graph_radius_scale=args.gmmap_graph_radius_scale,

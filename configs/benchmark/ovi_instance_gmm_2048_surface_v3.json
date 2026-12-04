@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "status": "source-faithful-four-scene-development-validation",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_surface_v3",
+  "parent": "configs/benchmark/ovi_instance_gmm_2048_surface_v2.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "single_change": "Make the final OVI point-label query use the exact official MeshLabelIntegrator instance decision: count_threshold_factor=0.1 and no extra LabelVoxel-confidence rejection",
+  "unchanged": [
+    "OVI RGB-D, poses, CropFormer, depth segments and full online association",
+    "OVI view coverage, object-level SigLIP and semantic result",
+    "GMM budget 2048, 1 cm covariance floor, 3-sigma support and fitter",
+    "common surface, postprocess and evaluator",
+    "all launcher parameters from surface v2"
+  ],
+  "interpretation": "controlled final representation replacement; the OVI LabelVoxel remains an online identity shadow and is excluded from compact representation bytes",
+  "validation": {
+    "primary": ["office0", "office1"],
+    "diagnostic_extension": ["office2", "room0"],
+    "seeds": [0],
+    "note": "development validation only; formal reporting still requires 8 scenes and seeds 0/1/2"
+  }
+}

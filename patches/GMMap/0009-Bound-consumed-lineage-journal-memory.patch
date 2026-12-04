@@ -1,0 +1,148 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 12:07:46 +0000
+Subject: [PATCH 09/10] Bound consumed lineage journal memory
+
+---
+ include/gmm_map/component_api.h |  1 +
+ include/gmm_map/map.h           |  1 +
+ src/gmm_map/component_api.cpp   |  6 ++++++
+ src/gmm_map/map.cpp             |  5 +++++
+ src/python/bindings.cpp         | 25 +++++++++++++++++++++++++
+ tests/component_api_test.cpp    |  7 +++++++
+ tests/python_binding_test.py    |  4 ++++
+ 7 files changed, 49 insertions(+)
+
+diff --git a/include/gmm_map/component_api.h b/include/gmm_map/component_api.h
+index 612f263..4c3f199 100644
+--- a/include/gmm_map/component_api.h
++++ b/include/gmm_map/component_api.h
+@@ -91,6 +91,7 @@ public:
+     const LineageEvent& recordRemove(ComponentId id, ComponentKind kind);
+ 
+     const std::vector<LineageEvent>& events() const noexcept;
++    std::vector<LineageEvent> drain() noexcept;
+     void restore(std::vector<LineageEvent> events);
+     void clear() noexcept;
+ 
+diff --git a/include/gmm_map/map.h b/include/gmm_map/map.h
+index dc1f54e..1183ca6 100644
+--- a/include/gmm_map/map.h
++++ b/include/gmm_map/map.h
+@@ -307,6 +307,7 @@ namespace gmm {
+         std::vector<InstanceEvidence> instanceEvidence(
+             ComponentId component_id) const;
+         std::vector<LineageEvent> lineageEvents() const;
++        std::vector<LineageEvent> drainLineageEvents();
+         ComponentStatistics componentStatistics() const;
+         MapByteAccounting byteAccounting() const;
+         std::uint64_t serializedSizeBytes() const;
+diff --git a/src/gmm_map/component_api.cpp b/src/gmm_map/component_api.cpp
+index b62aa79..19267c0 100644
+--- a/src/gmm_map/component_api.cpp
++++ b/src/gmm_map/component_api.cpp
+@@ -177,6 +177,12 @@ const std::vector<LineageEvent>& LineageJournal::events() const noexcept {
+     return events_;
+ }
+ 
++std::vector<LineageEvent> LineageJournal::drain() noexcept {
++    std::vector<LineageEvent> drained;
++    drained.swap(events_);
++    return drained;
++}
++
+ void LineageJournal::restore(std::vector<LineageEvent> events) {
+     std::uint64_t expected_sequence = 1;
+     for (const auto& event : events) {
+diff --git a/src/gmm_map/map.cpp b/src/gmm_map/map.cpp
+index 9fa6f5b..22600b6 100644
+--- a/src/gmm_map/map.cpp
++++ b/src/gmm_map/map.cpp
+@@ -1458,6 +1458,11 @@ namespace gmm {
+         return lineage_journal_.events();
+     }
+ 
++    std::vector<LineageEvent> GMMMap::drainLineageEvents() {
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        return lineage_journal_.drain();
++    }
++
+     ComponentStatistics GMMMap::componentStatistics() const {
+         const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
+         const std::lock_guard<std::mutex> component_guard(component_api_lock_);
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index d3a5d44..705519f 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -344,6 +344,29 @@ public:
+         return result;
+     }
+ 
++    py::list drainLineageEvents() {
++        py::list result;
++        for (const auto& event : map_->drainLineageEvents()) {
++            py::dict record;
++            record["sequence"] = event.sequence;
++            record["operation"] = static_cast<std::uint8_t>(event.operation);
++            record["kind"] = static_cast<std::uint8_t>(event.kind);
++            record["result_id"] = event.result_id;
++            py::list sources;
++            for (const auto& source : event.sources) {
++                sources.append(py::make_tuple(source.component_id,
++                                              source.evidence_weight));
++            }
++            record["sources"] = std::move(sources);
++            result.append(std::move(record));
++        }
++        return result;
++    }
++
++    std::uint64_t discardLineageEvents() {
++        return static_cast<std::uint64_t>(map_->drainLineageEvents().size());
++    }
++
+     void save(const std::string& path) const {
+         std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+         if (!stream) {
+@@ -436,6 +459,8 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+         .def("component_statistics", &InstanceMap::componentStatistics)
+         .def("byte_accounting", &InstanceMap::byteAccounting)
+         .def("lineage_events", &InstanceMap::lineageEvents)
++        .def("drain_lineage_events", &InstanceMap::drainLineageEvents)
++        .def("discard_lineage_events", &InstanceMap::discardLineageEvents)
+         .def("serialized_size_bytes", &InstanceMap::serializedSizeBytes)
+         .def("save", &InstanceMap::save)
+         .def("load", &InstanceMap::load);
+diff --git a/tests/component_api_test.cpp b/tests/component_api_test.cpp
+index 408ce04..660101e 100644
+--- a/tests/component_api_test.cpp
++++ b/tests/component_api_test.cpp
+@@ -85,6 +85,13 @@ int main() {
+     require(remove.sources.size() == 1);
+     require(remove.sources.front().component_id == 100);
+ 
++    const auto drained = journal.drain();
++    require(drained.size() == 9);
++    require(journal.events().empty());
++    const auto& after_drain =
++        journal.recordAdd(111, gmm::ComponentKind::kOccupied);
++    require(after_drain.sequence == 10);
++
+     bool rejected_invalid_fusion = false;
+     try {
+         journal.recordFuse(101, gmm::ComponentKind::kOccupied,
+diff --git a/tests/python_binding_test.py b/tests/python_binding_test.py
+index ac3459f..9a759ad 100644
+--- a/tests/python_binding_test.py
++++ b/tests/python_binding_test.py
+@@ -60,6 +60,10 @@ try:
+     loaded_occupied = all_components(loaded, True)
+     assert loaded_occupied[0]["component_id"] == component_id
+     assert loaded_occupied[0]["instance_evidence"][7] == (0.5, 1)
++    persisted_events = loaded.lineage_events()
++    assert persisted_events
++    assert loaded.discard_lineage_events() == len(persisted_events)
++    assert loaded.lineage_events() == []
+ finally:
+     os.unlink(map_path)
+ 

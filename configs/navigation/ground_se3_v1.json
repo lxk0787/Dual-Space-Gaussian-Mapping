@@ -1,0 +1,29 @@
+{
+  "schema": "single_ellipsoid_ground_so3_v1",
+  "scenes": ["Replica_office0", "Replica_room0", "constructed_courtyard"],
+  "methods": ["fixed_shape_control", "rotating_body", "rotating_body_free"],
+  "seeds": [0, 1, 2],
+  "body_axes_m": [0.12, 0.08, 0.08],
+  "body_height_m": 0.48,
+  "max_tilt_degrees": 15,
+  "yaw": "unrestricted",
+  "pose_format": "xyz + normalized quaternion xyzw",
+  "trajectory": "piecewise linear xyz + shortest-arc SLERP",
+  "occupied_sigma": 2.0,
+  "free_proposal_sigma": 3.0,
+  "free_atlas_max_cells": 1024,
+  "support_radius_m": 0.18,
+  "query_timeout_s": 8,
+  "translation_step_m": 0.25,
+  "rotation_step_rad": 0.35,
+  "tasks_source": "/runs/ground-semantic-final-20261026",
+  "endpoint_orientation": "identity for every method, allowing direct paired comparison",
+  "limitations": [
+    "SO(3) collision API supports arbitrary orientation; ground benchmark restricts body tilt to 15 degrees, no flight",
+    "small reference body is not a full-sized quadruped; .35/.18/.22 ground-control results are reported separately",
+    "ground support is a nominal foot-contact heuristic, not articulated gait or stability validation",
+    "independent RRT-Connect pose adapter, not official FOCI or Splat-Nav SE(3)",
+    "frozen snapshot; free atlas must be rebuilt on native map revision",
+    "tasks were generated with a larger fixed-yaw reference body; retained unchanged, not an unbiased orientation benchmark"
+  ]
+}

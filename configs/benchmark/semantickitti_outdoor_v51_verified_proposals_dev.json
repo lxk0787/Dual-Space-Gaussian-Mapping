@@ -1,0 +1,12 @@
+{
+  "extends": "semantickitti_outdoor_v47_canonical_esam_dev.json",
+  "condition": "v51 correctness: fast eSAM external640x480 -> internal320x240; restore half-grid boxes",
+  "protocol": {
+    "instance_proposal_cache_required": "/runs/deadline-20260912-outdoor-dev/esam-verified-global/seq08",
+    "change": "Proposal-only correctness ablation; frozen v47 semantic cache, same geometry, identity thresholds and evaluator",
+    "eSAM_external_input": [480, 640],
+    "eSAM_internal_grid": [240, 320],
+    "eSAM_box_to_mask_scale": 2.0,
+    "status": "development-only correction; v47 fast external320 contract is incorrect"
+  }
+}

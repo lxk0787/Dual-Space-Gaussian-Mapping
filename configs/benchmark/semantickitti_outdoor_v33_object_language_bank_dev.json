@@ -1,0 +1,12 @@
+{
+  "extends": "semantickitti_outdoor_v33_lightweight_range_evidence_dev.json",
+  "condition": "v33 front-camera 80m evidence plus object-level post-hoc language memory",
+  "segmentation": {"feature_persistence": "object_language_bank"},
+  "object_language_bank": {"minimum_observations": 2, "retraction_window_frames": 8},
+  "protocol": {
+    "language_storage": "one object-level FP32 accumulator and normalized FP16 prototype; explicit bounded frame journal including empty keyframes",
+    "language_bank_does_not_change_geometry_identity_or_class_predictions": true,
+    "automatic_tracker_split_merge_connected": false,
+    "status": "seq08 100-frame functional development validation; not a heldout result"
+  }
+}

@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 08:47:57 +0000
+Subject: [PATCH 13/24] feat: account evaluation surface artifacts
+
+---
+ scripts/backend_runtime.py   | 21 ++++++++++++++++++++-
+ scripts/panoptic_mapping_.py |  5 +++++
+ 2 files changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 652eb2f..2cc88ba 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -92,6 +92,7 @@ class BackendRuntime:
+         self.backend_name = backend_name
+         self.gmmap_condition = gmmap_condition
+         self.gsm_node = gsm_node
++        self.last_surface_path = None
+         self._surface_backend = OviTsdfBackend(gsm_node)
+         if backend_name == "ovi_tsdf":
+             self.backend = self._surface_backend
+@@ -181,15 +182,21 @@ class BackendRuntime:
+         output_folder = Path(output_folder)
+         output_folder.mkdir(parents=True, exist_ok=True)
+         if self.backend_name == "ovi_tsdf":
+-            return self.gsm_node.generateMesh(
++            success = self.gsm_node.generateMesh(
+                 str(output_folder), str(frame_num), False, False, True
+             )
++            if success:
++                self.last_surface_path = output_folder / "instance_mesh_{}.ply".format(
++                    frame_num
++                )
++            return success
+ 
+         if self.gmmap_condition == "full_gmmap":
+             output_path = output_folder / "instance_points_gmmap_full_{}.ply".format(
+                 frame_num
+             )
+             self.backend.export_occupied_surface(str(output_path))
++            self.last_surface_path = output_path
+             return True
+ 
+         # Extract identical TSDF geometry via the label color scheme, then read
+@@ -222,8 +229,20 @@ class BackendRuntime:
+             "instance_mesh_gmmap_common_surface_{}.ply".format(frame_num)
+         )
+         _write_labeled_surface(str(output_path), positions, colors, labels, faces)
++        self.last_surface_path = output_path
+         return True
+ 
++    def surface_artifact(self):
++        if self.last_surface_path is None or not self.last_surface_path.is_file():
++            return {}
++        return {
++            "path": str(self.last_surface_path.resolve()),
++            "bytes": self.last_surface_path.stat().st_size,
++            "condition": (
++                "ovi_tsdf" if self.backend_name == "ovi_tsdf" else self.gmmap_condition
++            ),
++        }
++
+     def log_surface_metadata(self, output_folder):
+         if self.backend_name == "ovi_tsdf" or self.gmmap_condition == "common_surface":
+             self.gsm_node.LogLabelInformation()
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 5623fd5..be1d161 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -667,7 +667,10 @@ def main(args):
+ 
+     logging.info("Start mesh generation!")
+     # flags: label_mesh, sem_mesh, inst_mesh
++    surface_export_start = time.perf_counter()
+     backend_runtime.generate_instance_mesh(exp_results, str(num_frames))
++    surface_export_s = time.perf_counter() - surface_export_start
++    surface_artifact = backend_runtime.surface_artifact()
+     with open(pjoin(exp_results, 'map_memory_breakdown.json'), 'w') as f:
+         json.dump(backend_runtime.memory_breakdown(), f, indent=2, sort_keys=True)
+     serialization = backend_runtime.save_map_artifacts(
+@@ -701,6 +704,8 @@ def main(args):
+             'map_statistics': backend_runtime.statistics(),
+             'map_memory': backend_runtime.memory_breakdown(),
+             'serialization': serialization,
++            'evaluation_surface': surface_artifact,
++            'surface_export_s': surface_export_s,
+         }
+         with open(pjoin(result_dirs['folder'], 'performance.json'), 'w') as f:
+             json.dump(performance, f, indent=2, sort_keys=True)

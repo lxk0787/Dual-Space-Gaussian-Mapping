@@ -1,0 +1,9 @@
+{
+  "extends": "semantickitti_outdoor_v32_support_dev.json",
+  "condition": "v32 residual-only occupied ellipsoid support, frozen NARADIO input",
+  "gmmap": {"semantic_candidate_strategy": "support_ellipsoid_fallback"},
+  "protocol": {
+    "change": "exact support only fills points with no mean-K support; never replaces an existing winner",
+    "status": "development follow-up to failed full-candidate competition; not promoted"
+  }
+}

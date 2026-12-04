@@ -1,0 +1,47 @@
+{
+  "candidate": "U16",
+  "backend": "scene_entity",
+  "geometry_reference": "outdoor_unified_u7_geometry_identity_v1.json",
+  "condition": "Class-agnostic overlapping fragments, context lane, reversible visual/geometric re-identification; post-map vocabulary. Architecture experiment, not a backend-only ablation.",
+  "parallel_entity": {
+    "maximum_proposals": 48,
+    "residual_patch_pixels": 112,
+    "minimum_depth_points": 3,
+    "maximum_mask_pixels": 4096,
+    "language_stride": 2,
+    "support_radius_m": 1.0,
+    "minimum_track_views": 2
+  },
+  "scene_entity": {
+    "reid_radius_m": 8.0,
+    "reid_support_radius_m": 0.5,
+    "reid_minimum_overlap": 0.5,
+    "reid_minimum_cosine": 0.85,
+    "reid_confirmations": 2,
+    "reid_maximum_age": 100,
+    "reid_maximum_candidates": 8,
+    "minimum_view_weight": 0.1
+  },
+  "tracker": {},
+  "encoder": {
+    "checkpoint": "/checkpoints/CLIP/ViT-B-16.pt",
+    "upstream_root": "/data/external/RayFronts",
+    "gaussian_sigma": 5.0,
+    "sliding": true
+  },
+  "reference_source": {
+    "DAAAM": "ebd6e3b89763849eb7bce7f75e8d08550ea7344a",
+    "sam3_inspected_not_used": "96914d2425f90a64f45ca977c2b5165418099543"
+  },
+  "gate": "One frozen configuration on KITTI3600000/SemanticKITTI08/Downtown complete registered development trajectories; no per-scene winner or aggregate threshold selection.",
+  "limitations": [
+    "Proposal masks are object candidates, not a guaranteed thing/stuff classifier",
+    "Context regions carry semantics but instance ID zero",
+    "Temporal interval cannot-link is conservative; simultaneous parts cannot be merged",
+    "Native geometry plus bounded observed coresets, not pure Gaussian-only identity",
+    "Fragment language moments retained for reversible aliases; not one vector per Gaussian",
+    "Cached FastSAM mapping latency is not end-to-end FPS",
+    "SAM3 access is gated; no SAM3 inference or reproduction claimed",
+    "Seed0 development is not evidence of statistical superiority"
+  ]
+}

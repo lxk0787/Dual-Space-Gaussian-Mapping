@@ -1,0 +1,410 @@
+From 2268d3e03c3db9344f114b0ba6d896e756d6f28b Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 11 Sep 2026 12:10:41 +0000
+Subject: [PATCH] feat: add synchronous known-pose RGB-D input using native
+ mapping kernel
+
+---
+ CMakeLists.txt                                |   5 +
+ okvis_apps/src/findanything_gt_rgbd.cpp       | 206 ++++++++++++++++++
+ .../src/VisionLanguageProcessor.cpp           |   6 +-
+ .../include/okvis/SubmappingInterface.hpp     |  13 ++
+ .../src/SubmappingInterface.cpp               |  83 ++++++-
+ 5 files changed, 308 insertions(+), 5 deletions(-)
+ create mode 100644 okvis_apps/src/findanything_gt_rgbd.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 522ba8b..66ae67b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -544,6 +544,11 @@ if(BUILD_APPS)
+       add_executable(okvis2x_app_language_synchronous
+                      okvis_apps/src/okvis2x_app_network_synchronous.cpp)
+       target_compile_definitions(okvis2x_app_language_synchronous PUBLIC OKVIS_LANGUAGE_NETWORK_PROCESSOR)
++      add_executable(findanything_gt_rgbd okvis_apps/src/findanything_gt_rgbd.cpp)
++      target_link_libraries(findanything_gt_rgbd PRIVATE
++        okvis_multisensor_processing okvis_deep_learning okvis_mapping
++        ${TORCH_LIBRARIES} ${Boost_LIBRARIES} ${GeographicLib_LIBRARIES}
++        SRL::Supereight2 SRL::Projection)
+       target_link_libraries(okvis2x_app_language_synchronous
+         okvis_util
+         okvis_kinematics
+diff --git a/okvis_apps/src/findanything_gt_rgbd.cpp b/okvis_apps/src/findanything_gt_rgbd.cpp
+new file mode 100644
+index 0000000..5690f6c
+--- /dev/null
++++ b/okvis_apps/src/findanything_gt_rgbd.cpp
+@@ -0,0 +1,206 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Dataset-GT input adapter, NOT a SLAM/IMU estimator. The vision-language,
++// ObjectMap and Supereight algorithms are those of the upstream application.
++#include <okvis/SubmappingInterface.hpp>
++#include <okvis/ViParametersReader.hpp>
++#include <okvis/VisionLanguageProcessor.hpp>
++#include <opencv2/imgcodecs.hpp>
++#include <opencv2/imgproc.hpp>
++#include <chrono>
++#include <filesystem>
++#include <fstream>
++#include <future>
++#include <iomanip>
++#include <iostream>
++#include <sstream>
++
++namespace fs = std::filesystem;
++using Clock = std::chrono::steady_clock;
++struct Observation {
++  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
++  uint64_t id, ns;
++  int frameId;
++  std::string rgb, depth;
++  Eigen::Matrix4d T_WC;
++};
++using Frames = std::map<size_t, std::vector<okvis::CameraMeasurement>>;
++
++okvis::CameraMeasurement load(const Observation& o, size_t camera, int width, int height) {
++  okvis::CameraMeasurement m;
++  m.sensorId = camera;
++  m.timeStamp = okvis::Time(o.ns / 1000000000ULL, o.ns % 1000000000ULL);
++  m.measurement.image = cv::imread(o.rgb, cv::IMREAD_COLOR);
++  if (m.measurement.image.size() != cv::Size(width, height))
++    throw std::runtime_error("RGB size mismatch: " + o.rgb);
++  cv::cvtColor(m.measurement.image, m.measurement.image, cv::COLOR_BGR2RGB);
++  if (fs::file_size(o.depth) != size_t(width) * height * sizeof(float))
++    throw std::runtime_error("Depth byte count mismatch: " + o.depth);
++  m.measurement.depthImage = cv::Mat(height, width, CV_32FC1);
++  std::ifstream stream(o.depth, std::ios::binary);
++  stream.read(reinterpret_cast<char*>(m.measurement.depthImage.data), size_t(width)*height*sizeof(float));
++  if (!stream || !cv::checkRange(m.measurement.depthImage, true, nullptr, 0, 100000))
++    throw std::runtime_error("Invalid metric depth: " + o.depth);
++  return m;
++}
++
++int main(int argc, char** argv) {
++  if (argc != 5 && argc != 6) {
++    std::cerr << "Usage: findanything_gt_rgbd camera.yaml mapping.yaml input.json output-directory [--validate-inputs|--geometry-contract-test]\n";
++    return 2;
++  }
++  google::InitGoogleLogging(argv[0]);
++  try {
++    const bool validateOnly = argc == 6 && std::string(argv[5]) == "--validate-inputs";
++    const bool geometryTest = argc == 6 && std::string(argv[5]) == "--geometry-contract-test";
++    if (argc == 6 && !validateOnly && !geometryTest) throw std::invalid_argument("Unknown option");
++    cv::FileStorage source(argv[3], cv::FileStorage::READ | cv::FileStorage::FORMAT_JSON);
++    if (!source.isOpened() || std::string(source["schema"]) != "findanything-gt-rgbd-v1" ||
++        std::string(source["depth_format"]) != "float32-le-metric-z-invalid-zero")
++      throw std::runtime_error("Invalid sensor-only input manifest");
++    const uint16_t endianTest = 1;
++    if (*reinterpret_cast<const uint8_t*>(&endianTest) != 1)
++      throw std::runtime_error("Input format requires a little-endian host");
++    okvis::ViParametersReader reader(argv[1]);
++    okvis::ViParameters parameters;
++    reader.getParameters(parameters);
++    size_t cameraId = 0, mappingCameras = 0;
++    for (size_t i=0; i<parameters.nCameraSystem.numCameras(); ++i) {
++      if (parameters.nCameraSystem.cameraType(i).isUsedMapping) { cameraId=i; ++mappingCameras; }
++    }
++    if (mappingCameras != 1) throw std::runtime_error("Need exactly one registered mapping camera");
++    const auto& geometry = parameters.nCameraSystem.cameraGeometry(cameraId);
++    const int width = geometry->imageWidth(), height = geometry->imageHeight();
++    std::vector<Observation, Eigen::aligned_allocator<Observation>> observations;
++    uint64_t previousNs = 0;
++    int previousFrame = -1;
++    for (const auto& node : source["frames"]) {
++      Observation o;
++      o.frameId = int(node["frame_id"]);
++      o.id = uint64_t(o.frameId) + 1; // stable, non-zero; selected-frame order is separate
++      o.ns = std::stoull(std::string(node["timestamp_ns"]));
++      o.rgb = std::string(node["rgb_path"]); o.depth = std::string(node["depth_path"]);
++      if (o.frameId <= previousFrame || (!observations.empty() && o.ns <= previousNs))
++        throw std::runtime_error("Frame IDs/timestamps must be strictly increasing");
++      if (node["world_from_camera"].size() != 16) throw std::runtime_error("Expected row-major SE3");
++      int k=0;
++      for (const auto& value : node["world_from_camera"]) o.T_WC(k/4, k%4)=double(value), ++k;
++      const auto R = o.T_WC.topLeftCorner<3,3>();
++      if (!o.T_WC.allFinite() || !o.T_WC.row(3).isApprox(Eigen::RowVector4d(0,0,0,1),1e-6) ||
++          !(R.transpose()*R).isApprox(Eigen::Matrix3d::Identity(),1e-5) || std::abs(R.determinant()-1)>1e-5)
++        throw std::runtime_error("Invalid rigid camera pose");
++      load(o, cameraId, width, height); // preflight ALL source files before any GPU inference
++      observations.push_back(o); previousNs=o.ns; previousFrame=o.frameId;
++    }
++    if (observations.empty()) throw std::runtime_error("No observations");
++    se::SubMapConfig submapConfig(argv[2]);
++    okvis::SupereightMapType::Config mapConfig; mapConfig.readYaml(argv[2]);
++    okvis::SupereightMapType::DataType::Config dataConfig; dataConfig.readYaml(argv[2]);
++    if (submapConfig.depthScalingFactor != 1 || submapConfig.depthImageResDownsampling != 1 ||
++        submapConfig.sensorMeasurementDownsampling != 1 || submapConfig.useMap2MapFactors ||
++        submapConfig.useMap2LiveFactors || parameters.camera.image_delay != 0 ||
++        !parameters.nCameraSystem.T_SC(cameraId)->T().isApprox(Eigen::Matrix4d::Identity()) ||
++        !parameters.nCameraSystem.cameraType(cameraId).isColour ||
++        !parameters.nCameraSystem.isDepthCamera(cameraId))
++      throw std::runtime_error("Invalid registered GT camera/no-decimation contract");
++    if (validateOnly) {
++      std::cout << "validated " << observations.size() << " sensor-only GT RGB-D frames\n";
++      return 0;
++    }
++    if (geometryTest) {
++      if (observations.size() != 2) throw std::runtime_error("CPU contract test requires exactly 2 frames");
++      okvis::SubmappingInterface mapping(mapConfig, dataConfig, submapConfig, parameters);
++      mapping.setT_BS(okvis::kinematics::Transformation::Identity());
++      uint32_t count = 0;
++      for (const auto& o : observations) {
++        auto m = load(o,cameraId,width,height);
++        if (mapping.integrateKnownPoseRgbd(o.id,okvis::kinematics::Transformation(o.T_WC),m) != ++count)
++          throw std::runtime_error("Integration completion count mismatch");
++        bool rejected = false;
++        try { mapping.integrateKnownPoseRgbd(o.id,okvis::kinematics::Transformation(o.T_WC),m); }
++        catch (const std::invalid_argument&) { rejected=true; }
++        if (!rejected) throw std::runtime_error("Duplicate observation accepted");
++      }
++      const auto& first = observations.front();
++      if (!mapping.seSubmapLookup_.at(first.id).T_WK.matrix().isApprox(first.T_WC.cast<float>(),1e-5))
++        throw std::runtime_error("Submap anchor is not in the common GT world");
++      std::cout << "CPU contract passed: 2 exactly-once integrations, duplicate rejection, common-world anchor; NO baseline metrics\n";
++      return 0;
++    }
++    const char* gpu = std::getenv("CUDA_VISIBLE_DEVICES");
++    if (!gpu || std::string(gpu).empty() || std::string(gpu)=="-1" || std::string(gpu).find(',')!=std::string::npos)
++      throw std::runtime_error("Explicitly select ONE GPU via CUDA_VISIBLE_DEVICES");
++    if (fs::exists(argv[4])) throw std::runtime_error("Refusing to overwrite output directory");
++    fs::create_directories(argv[4]);
++    submapConfig.resultsDirectory = argv[4];
++    parameters.imu.T_BS = okvis::kinematics::Transformation::Identity();
++    okvis::SubmappingInterface mapping(mapConfig, dataConfig, submapConfig, parameters);
++    mapping.setT_BS(parameters.imu.T_BS);
++    // NO mapping.start(): same integration kernel on caller thread, explicit completion.
++    const auto begin = Clock::now();
++    torch::manual_seed(int(source["seed"]));
++    // Declared before processor so callback state outlives its joining destructor,
++    // including a timeout while the GPU is still finishing the current frame.
++    std::mutex pendingMutex;
++    std::shared_ptr<std::promise<Frames>> pending;
++    okvis::Time expectedTimestamp;
++    std::atomic_bool unexpectedCallback{false};
++    okvis::VLProcessor processor(parameters, fs::absolute(argv[0]).parent_path().string());
++    processor.setBlocking(true);
++    processor.setImageCallback([&](Frames& frames) {
++      std::shared_ptr<std::promise<Frames>> request;
++      okvis::Time expected;
++      { std::lock_guard<std::mutex> lock(pendingMutex); request = std::move(pending); expected=expectedTimestamp; }
++      if (!request) { unexpectedCallback=true; return false; }
++      try {
++        if (!frames.count(cameraId) || frames.at(cameraId).empty() || frames.at(cameraId).at(0).timeStamp != expected)
++          throw std::runtime_error("Mismatched VL callback timestamp");
++        request->set_value(frames); // shared_ptr tensor ownership is retained by the copy
++      } catch (...) { request->set_exception(std::current_exception()); return false; }
++      return true;
++    });
++    std::ofstream timing(fs::path(argv[4]) / "timing.csv");
++    timing << "frame_id,network_s,integration_s,latency_s,integrated_observations,objects,submaps\n";
++    for (const auto& o : observations) {
++      const auto start = Clock::now();
++      auto m = load(o, cameraId, width, height);
++      auto request = std::make_shared<std::promise<Frames>>();
++      auto ready = request->get_future();
++      if (unexpectedCallback) throw std::runtime_error("Unexpected or duplicate VL callback");
++      { std::lock_guard<std::mutex> lock(pendingMutex); pending = request; expectedTimestamp=m.timeStamp; }
++      if (!processor.addImages({{cameraId,{m.timeStamp,m.measurement.image}}},
++                               {{cameraId,{m.timeStamp,m.measurement.depthImage}}}))
++        throw std::runtime_error("VL input dropped");
++      // No queue-empty heuristic: only the matching callback completes this future.
++      if (ready.wait_for(std::chrono::seconds(180)) != std::future_status::ready) {
++        { std::lock_guard<std::mutex> lock(pendingMutex); pending.reset(); }
++        throw std::runtime_error("VL callback timeout (no successful frame recorded)");
++      }
++      auto frames = ready.get();
++      const auto afterNetwork = Clock::now();
++      const auto& enriched = frames.at(cameraId).at(0);
++      if (enriched.timeStamp != m.timeStamp || !enriched.measurement.deep_learning_data.count("sam_masks") ||
++          !enriched.measurement.deep_learning_data.count("language_features"))
++        throw std::runtime_error("Missing/mismatched official VL output");
++      const auto integrated = mapping.integrateKnownPoseRgbd(o.id,
++          okvis::kinematics::Transformation(o.T_WC), enriched);
++      const auto stop=Clock::now();
++      auto seconds=[](auto a, auto b){ return std::chrono::duration<double>(b-a).count(); };
++      timing << std::setprecision(10) << o.frameId << ',' << seconds(start,afterNetwork) << ','
++             << seconds(afterNetwork,stop) << ',' << seconds(start,stop) << ',' << integrated << ','
++             << mapping.objectMap_->numberOfObjects() << ',' << mapping.seSubmapLookup_.size() << std::endl;
++      std::cout << "completed frame " << o.frameId << " integrated=" << integrated << std::endl;
++    }
++    if (unexpectedCallback) throw std::runtime_error("Unexpected or duplicate VL callback");
++    mapping.setFinished();
++    mapping.saveAllSubmapMeshes();
++    std::ofstream completion(fs::path(argv[4]) / "completion.json");
++    completion << "{\"status\":\"complete\",\"selected_frames\":" << observations.size()
++               << ",\"objects\":" << mapping.objectMap_->numberOfObjects()
++               << ",\"elapsed_including_warmup_export_s\":" << std::chrono::duration<double>(Clock::now()-begin).count()
++               << ",\"pose_source\":\"dataset_gt\",\"slam_estimation\":false,\"async_frame_drops\":0}\n";
++    return 0;
++  } catch (const std::exception& error) {
++    std::cerr << "FindAnything GT adapter failed: " << error.what() << '\n';
++    return 1;
++  }
++}
+diff --git a/okvis_deep_learning/src/VisionLanguageProcessor.cpp b/okvis_deep_learning/src/VisionLanguageProcessor.cpp
+index 33d7c2e..6265420 100644
+--- a/okvis_deep_learning/src/VisionLanguageProcessor.cpp
++++ b/okvis_deep_learning/src/VisionLanguageProcessor.cpp
+@@ -101,7 +101,7 @@ namespace okvis {
+       }
+       catch (const c10::Error& e) {
+         LOG(ERROR) << "Error loading the SAM model from esam-model.pt " << e.what();
+-        return;
++        throw;
+       }
+ 
+       try {
+@@ -117,7 +117,7 @@ namespace okvis {
+       }
+       catch (const c10::Error& e) {
+         LOG(ERROR) << "Error loading the CLIP model from vl-vision-model.pt " << e.what();
+-        return;
++        throw;
+       }
+ 
+       textEmbedding_ = torch::from_blob(okvis::chair_embedding.data(), {1, 1, 768},
+@@ -541,4 +541,4 @@ namespace okvis {
+         return false;
+       }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/okvis_multisensor_processing/include/okvis/SubmappingInterface.hpp b/okvis_multisensor_processing/include/okvis/SubmappingInterface.hpp
+index 6ae3842..3a8d578 100644
+--- a/okvis_multisensor_processing/include/okvis/SubmappingInterface.hpp
++++ b/okvis_multisensor_processing/include/okvis/SubmappingInterface.hpp
+@@ -369,6 +369,14 @@ namespace okvis {
+          */
+         void processSupereightFrames();
+ 
++        /// Offline GT-input adapter. Does not start worker threads, estimate poses,
++        /// or change object association/integration. One registered RGB-D camera,
++        /// metric depth and identity T_SC are required. Returns only AFTER the
++        /// official integration kernel has integrated this observation exactly once.
++        uint32_t integrateKnownPoseRgbd(uint64_t observationId,
++                                      const Transformation& T_WC,
++                                      const CameraMeasurement& measurement);
++
+         /**
+          * @brief       Checks if required data (LiDAR measurements + OKVIS estimates) is available and prepares for
+          * processing / integration into the map
+@@ -671,6 +679,11 @@ namespace okvis {
+          */ 
+         DepthFrame depthMat2Image(const cv::Mat &inputDepth);
+ 
++        /// Shared kernel: threaded upstream app and synchronous GT adapter.
++        void integrateSupereightFrame(SupereightFrames& frame);
++        uint64_t lastKnownPoseObservationId_ = 0;
++        okvis::Time lastKnownPoseTimestamp_;
++
+         /**
+          * @brief Convert cv::Mat images into se::Image which is the input for Supereight
+          * @param[in] inputRGB cv::Mat rgb image data which is going to be converted to se::Image<se::colour_t> for Supereight
+diff --git a/okvis_multisensor_processing/src/SubmappingInterface.cpp b/okvis_multisensor_processing/src/SubmappingInterface.cpp
+index c1aab9c..e9ce9d3 100644
+--- a/okvis_multisensor_processing/src/SubmappingInterface.cpp
++++ b/okvis_multisensor_processing/src/SubmappingInterface.cpp
+@@ -724,6 +724,12 @@ namespace okvis {
+       SupereightFrames supereightFrame;
+       while(!isFinished()){
+         while (supereightFrames_.PopBlocking(&supereightFrame)){
++          integrateSupereightFrame(supereightFrame);
++        }
++      }
++    }
++
++    void SubmappingInterface::integrateSupereightFrame(SupereightFrames& supereightFrame) {
+           if (visualizeSubmaps_) {
+             drawSubmaps();
+           }
+@@ -1047,11 +1053,84 @@ namespace okvis {
+           }
+           isProcessingSeFrame_ = false;
+           timingProcessSeFrame.stop();
+-        }
+-      }
+       return;
+     }
+ 
++    uint32_t SubmappingInterface::integrateKnownPoseRgbd(
++        uint64_t observationId, const Transformation& T_WC,
++        const CameraMeasurement& measurement) {
++      if (dataIntegration_.joinable() || submapIntegration_.joinable() || isFinished() ||
++          isProcessingSeFrame_ || !supereightFrames_.Empty() || !depthMeasurements_.Empty() ||
++          !stateUpdates_.Empty()) {
++        throw std::invalid_argument("GT adapter must not be mixed with threaded/queued input");
++      }
++      if (!cameraSensors_ || cameraSensors_->size() != 1 || lidarSensors_ ||
++          sensorMeasurementDownsampling_ != 1 || depthImageResDownsamplingRatio_ != 1 ||
++          depthScaleFactor_ != 1.0f || viParameters_.camera.image_delay != 0.0 ||
++          submapConfig_.useMap2MapFactors || submapConfig_.useMap2LiveFactors) {
++        throw std::invalid_argument("GT RGB-D requires one camera, metric depth, no decimation/alignment/delay");
++      }
++      const auto cameraId = cameraSensors_->begin()->first;
++      const auto& geometry = viParameters_.nCameraSystem.cameraGeometry(cameraId);
++      const auto& data = measurement.measurement;
++      const auto pose = T_WC.T();
++      if (observationId == 0 || observationId <= lastKnownPoseObservationId_ ||
++          (lastKnownPoseObservationId_ && measurement.timeStamp <= lastKnownPoseTimestamp_) ||
++          measurement.sensorId != cameraId || !pose.allFinite() ||
++          !(pose.row(3).isApprox(Eigen::RowVector4d(0, 0, 0, 1), 1e-6)) ||
++          !(pose.topLeftCorner<3,3>().transpose() * pose.topLeftCorner<3,3>()).isApprox(Eigen::Matrix3d::Identity(), 1e-5) ||
++          std::abs(pose.topLeftCorner<3,3>().determinant() - 1.0) > 1e-5 ||
++          !viParameters_.nCameraSystem.T_SC(cameraId)->T().isApprox(Eigen::Matrix4d::Identity()) ||
++          viParameters_.nCameraSystem.cameraType(cameraId).depthType.needRectify ||
++          !viParameters_.nCameraSystem.cameraType(cameraId).isColour ||
++          !viParameters_.nCameraSystem.isDepthCamera(cameraId) ||
++          data.image.type() != CV_8UC3 || data.depthImage.type() != CV_32FC1 ||
++          data.image.size() != data.depthImage.size() || !data.image.isContinuous() ||
++          !data.depthImage.isContinuous() || data.image.cols != geometry->imageWidth() ||
++          data.image.rows != geometry->imageHeight() ||
++          !cv::checkRange(data.depthImage, true, nullptr, 0, std::numeric_limits<float>::max())) {
++        throw std::invalid_argument("Invalid GT RGB-D identity/time/SE3/image/depth contract");
++      }
++      siFrameDataMap poses;
++      // Keep all existing anchors in the SAME dataset world; the current frame is
++      // a keyframe candidate. The unchanged decideNewSubmap() makes the decision.
++      for (const auto& entry : seSubmapLookup_) {
++        poses.emplace(entry.first, SiFrameData(entry.first,
++            Transformation(entry.second.T_WK.matrix().cast<double>())));
++      }
++      poses[observationId] = SiFrameData(observationId, T_WC);
++      SupereightFrames frame(observationId, poses, false);
++      okvis::AlignedMap<size_t, std::vector<std::pair<Eigen::Isometry3f, CameraMeasurement>>> posed;
++      posed[cameraId].emplace_back(Eigen::Isometry3f(pose.cast<float>()), measurement);
++      frame.vecDepthFrames.push_back(std::move(posed));
++      currentPose_ = pose.cast<float>();
++      latestState_.T_WS = T_WC;
++      latestState_.id = StateId(observationId);
++      latestState_.timestamp = measurement.timeStamp;
++      latestState_.v_W.setZero(); latestState_.b_a.setZero();
++      latestState_.b_g.setZero(); latestState_.omega_S.setZero();
++      latestState_.isKeyframe = true; latestState_.isOnlineExtrinsics = false;
++      latestState_.stateChanged = true;
++      latestTrackingState_ = TrackingState{};
++      latestTrackingState_.id = StateId(observationId);
++      latestTrackingState_.isKeyframe = true;
++      latestTrackingState_.trackingQuality = TrackingQuality::Good;
++      latestTrackingState_.currentKeyframeId = StateId(observationId);
++      const auto before = integration_counter_;
++      try {
++        integrateSupereightFrame(frame);
++      } catch (...) {
++        isProcessingSeFrame_ = false;
++        throw;
++      }
++      if (integration_counter_ != before + 1) {
++        throw std::runtime_error("Known-pose observation was not integrated exactly once");
++      }
++      lastKnownPoseObservationId_ = observationId;
++      lastKnownPoseTimestamp_ = measurement.timeStamp;
++      return integration_counter_;
++    }
++
+     void SubmappingInterface::generatePointCloud(const Eigen::Matrix4f& T_WS, const DepthFrame& dImage, const se::PinholeCamera& sensor, int counter){
+ 
+         se::Image<Eigen::Vector3f> pc(sensor.model.imageWidth(), sensor.model.imageHeight());
+-- 
+2.25.1
+

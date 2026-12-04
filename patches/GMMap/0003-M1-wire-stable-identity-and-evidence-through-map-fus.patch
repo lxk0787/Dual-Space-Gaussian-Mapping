@@ -1,0 +1,682 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 06:31:14 +0000
+Subject: [PATCH 03/10] M1: wire stable identity and evidence through map
+ fusion
+
+---
+ CMakeLists.txt                   |   4 +
+ include/gmm_map/map.h            |  51 +++++-
+ src/gmm_map/map.cpp              | 287 ++++++++++++++++++++++++++++---
+ tests/map_component_api_test.cpp | 143 +++++++++++++++
+ 4 files changed, 461 insertions(+), 24 deletions(-)
+ create mode 100644 tests/map_component_api_test.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b473df6..0c26477 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -77,6 +77,10 @@ if (GMMAP_BUILD_TESTS)
+     add_executable(gmm_component_api_test tests/component_api_test.cpp)
+     target_link_libraries(gmm_component_api_test PRIVATE gmm_map)
+     add_test(NAME gmm_component_api_test COMMAND gmm_component_api_test)
++
++    add_executable(gmm_map_component_api_test tests/map_component_api_test.cpp)
++    target_link_libraries(gmm_map_component_api_test PRIVATE gmm_map)
++    add_test(NAME gmm_map_component_api_test COMMAND gmm_map_component_api_test)
+ endif()
+ 
+ # Define visualization sources
+diff --git a/include/gmm_map/map.h b/include/gmm_map/map.h
+index 361be91..676386e 100644
+--- a/include/gmm_map/map.h
++++ b/include/gmm_map/map.h
+@@ -5,11 +5,30 @@
+ #include "cluster.h"
+ #include "RTree/RTree.h"
+ #include <mutex>
++#include <unordered_map>
+ 
+ namespace gmm {
+ 
+     using GMMRtree = RTree<GMMcluster_o*, FP, 3, FP>;
+ 
++    struct ComponentSnapshot {
++        ComponentId component_id = kInvalidComponentId;
++        ComponentKind kind = ComponentKind::kOccupied;
++        int measurement_count = 0;
++        FP mixture_weight = 0;
++        V mean = V::Zero();
++        M covariance = M::Zero();
++        Rect bounds;
++        std::vector<InstanceEvidence> instance_evidence;
++    };
++
++    struct ComponentStatistics {
++        std::size_t occupied_components = 0;
++        std::size_t free_components = 0;
++        std::size_t occupied_evidence_entries = 0;
++        std::size_t lineage_events = 0;
++    };
++
+     // Objects used for visualization
+     struct map_visualization {
+         // Number of frames of updates already incorporated
+@@ -96,7 +115,7 @@ namespace gmm {
+         std::string bbox_free_base; // Prefix for bbox associated with free Gaussian
+         int gau_obs_idx; // Index for occupied Gaussian
+         int gau_free_idx; // Index for occupied Gaussian
+-        std::mutex geometry_lock;
++        mutable std::mutex geometry_lock;
+ 
+         // Tracking throughput
+         int total_processed_frames;
+@@ -266,6 +285,21 @@ namespace gmm {
+         V relativeToAbsoluteCoordinate(FP x_scale, FP y_scale, FP z_scale) const;
+         void getEnvBounds(Rect& bound) const;
+ 
++        // Stable component API. Returned snapshots never expose internal raw
++        // pointers and remain valid after map fusion or replacement.
++        std::vector<ComponentSnapshot> queryComponents(
++            const Rect& bounds, ComponentKind kind) const;
++        bool componentSnapshot(ComponentId component_id,
++                               ComponentSnapshot& snapshot) const;
++        void addInstanceEvidence(ComponentId component_id,
++                                 InstanceId instance_id, double weight,
++                                 std::uint64_t observations = 1,
++                                 std::size_t top_k = 4);
++        std::vector<InstanceEvidence> instanceEvidence(
++            ComponentId component_id) const;
++        std::vector<LineageEvent> lineageEvents() const;
++        ComponentStatistics componentStatistics() const;
++
+ 	protected:
+         // Main data structure for storing the map
+         bool enable_visualization;
+@@ -278,6 +312,21 @@ namespace gmm {
+         // All objects will be heap allocated
+         std::list<GMMcluster_o*> free_clusters;
+         std::list<GMMcluster_o*> obstacle_clusters;
++
++        ComponentId ensureComponentIdentity(GMMcluster_o* cluster);
++        ComponentId finalizeFusionIdentity(
++            GMMcluster_o* result,
++            const std::vector<GMMcluster_o*>& sources);
++        void retireComponentIdentity(GMMcluster_o* cluster);
++        ComponentSnapshot makeComponentSnapshot(
++            const GMMcluster_o* cluster) const;
++
++        ComponentIdAllocator component_id_allocator_;
++        LineageJournal lineage_journal_;
++        std::unordered_map<ComponentId, GMMcluster_o*> component_index_;
++        std::unordered_map<ComponentId, SparseInstanceEvidence>
++            occupied_instance_evidence_;
++        mutable std::mutex component_api_lock_;
+ 	};
+ }
+ 
+diff --git a/src/gmm_map/map.cpp b/src/gmm_map/map.cpp
+index e87317c..9fa6f5b 100644
+--- a/src/gmm_map/map.cpp
++++ b/src/gmm_map/map.cpp
+@@ -77,6 +77,12 @@ namespace gmm {
+         swap(first.update_free_gmm, second.update_free_gmm);
+         swap(first.fuse_gmm_across_frames, second.fuse_gmm_across_frames);
+ 
++        swap(first.component_id_allocator_, second.component_id_allocator_);
++        swap(first.lineage_journal_, second.lineage_journal_);
++        swap(first.component_index_, second.component_index_);
++        swap(first.occupied_instance_evidence_,
++             second.occupied_instance_evidence_);
++
+         // All objects will be heap allocated
+         swap(first.free_clusters, second.free_clusters);
+         swap(first.obstacle_clusters, second.obstacle_clusters);
+@@ -111,6 +117,9 @@ namespace gmm {
+         update_obs_gmm = map.update_obs_gmm;
+         update_free_gmm = map.update_free_gmm;
+         fuse_gmm_across_frames = map.fuse_gmm_across_frames;
++        component_id_allocator_ = map.component_id_allocator_;
++        lineage_journal_ = map.lineage_journal_;
++        occupied_instance_evidence_ = map.occupied_instance_evidence_;
+ 
+         // Copy clusters and construct the rtree
+         // TODO: Properly copy the RTree so that the tree is exactly the same
+@@ -119,6 +128,7 @@ namespace gmm {
+             free_clusters.push_back(new_cluster);
+             new_cluster->list_it = std::prev(free_clusters.end(), 1);
+             rtree.Insert(new_cluster->BBox, new_cluster);
++            component_index_.emplace(new_cluster->component_id, new_cluster);
+         }
+ 
+         for (auto& cluster : map.obstacle_clusters){
+@@ -126,6 +136,7 @@ namespace gmm {
+             obstacle_clusters.push_back(new_cluster);
+             new_cluster->list_it = std::prev(obstacle_clusters.end(), 1);
+             rtree.Insert(new_cluster->BBox, new_cluster);
++            component_index_.emplace(new_cluster->component_id, new_cluster);
+         }
+     }
+ 
+@@ -261,29 +272,18 @@ namespace gmm {
+ 
+         // 3) Determine if the existing clusters can be merged with the newly created clusters. Update the global map accordingly
+         auto start = steady_clock::now();
+-        #pragma omp parallel sections num_threads(mapParameters.num_threads)
+-        {
+-            #pragma omp section
+-            {
+-                auto free_start = steady_clock::now();
+-                if (*update_free_gmm) {
+-                    fuseClusters(pose, rtree_free, new_free_clusters, existing_free_clusters,free_clusters_remove, free_clusters_add, true);
+-                }
+-                auto free_end = steady_clock::now();
+-                //std::cout << fmt::format("Fuse free cluster - id = {}, duration: {}us",
+-                //                         omp_get_thread_num(), duration_cast<std::chrono::microseconds>(free_end - free_start).count()) << std::endl;
+-            }
+-
+-            #pragma omp section
+-            {
+-                auto obs_start = steady_clock::now();
+-                if (*update_obs_gmm){
+-                    fuseClusters(pose, rtree_obs, new_obs_clusters, existing_obs_clusters, obs_clusters_remove, obs_clusters_add, false);
+-                }
+-                auto obs_end = steady_clock::now();
+-                //std::cout << fmt::format("Fuse obstacle cluster - id = {}, duration: {}us",
+-                //                         omp_get_thread_num(), duration_cast<std::chrono::microseconds>(obs_end - obs_start).count()) << std::endl;
+-            }
++        // Keep structural mutations in a fixed free-then-occupied order. The
++        // former parallel sections made component IDs and lineage sequence
++        // depend on OpenMP scheduling even for identical input frames.
++        if (*update_free_gmm) {
++            fuseClusters(pose, rtree_free, new_free_clusters,
++                         existing_free_clusters, free_clusters_remove,
++                         free_clusters_add, true);
++        }
++        if (*update_obs_gmm){
++            fuseClusters(pose, rtree_obs, new_obs_clusters,
++                         existing_obs_clusters, obs_clusters_remove,
++                         obs_clusters_add, false);
+         }
+         auto end = steady_clock::now();
+         //std::cout << fmt::format("Fuse obstacle and free cluster - duration: {}us",
+@@ -315,6 +315,14 @@ namespace gmm {
+                                           GMMRtree &rtree_free, GMMRtree &rtree_obs,
+                                           std::list<GMMcluster_o *> &new_free_clusters,
+                                           std::list<GMMcluster_o *> &new_obs_clusters) {
++        // Assign identities before the parallel transform so allocation and
++        // lineage order are deterministic for identical input lists.
++        for (auto* cluster : new_free_clusters) {
++            ensureComponentIdentity(cluster);
++        }
++        for (auto* cluster : new_obs_clusters) {
++            ensureComponentIdentity(cluster);
++        }
+         /*
+         std::cout.precision(10);
+         Eigen::IOFormat CleanFmt(Eigen::StreamPrecision, 0, ", ", "\n", "[","]");
+@@ -370,6 +378,12 @@ namespace gmm {
+                 existing_obs_clusters.push_back(cluster);
+             }
+         }
++        const auto by_component_id = [](const GMMcluster_o* lhs,
++                                        const GMMcluster_o* rhs) {
++            return lhs->component_id < rhs->component_id;
++        };
++        existing_free_clusters.sort(by_component_id);
++        existing_obs_clusters.sort(by_component_id);
+     }
+ 
+     long GMMMap::fuseClusters(const Isometry3& pose, GMMRtree& new_rtree, std::list<GMMcluster_o*>& new_clusters,
+@@ -406,6 +420,12 @@ namespace gmm {
+                 BBox = existing_cluster->BBox;
+             }
+             auto new_cluster_candidates = new_rtree.Search(BBox);
++            std::sort(new_cluster_candidates.begin(),
++                      new_cluster_candidates.end(),
++                      [](const GMMcluster_o* lhs,
++                         const GMMcluster_o* rhs) {
++                          return lhs->component_id < rhs->component_id;
++                      });
+ 
+             GMMcluster_o* fused_cluster = nullptr;
+             std::list<GMMcluster_o*>::iterator orig_new_cluster_it;
+@@ -431,6 +451,13 @@ namespace gmm {
+                 }
+ 
+                 if (mergeCluster){
++                    finalizeFusionIdentity(
++                        fused_cluster_candidate,
++                        fused_cluster == nullptr
++                            ? std::vector<GMMcluster_o*>{new_cluster_candidate,
++                                                         existing_cluster}
++                            : std::vector<GMMcluster_o*>{fused_cluster,
++                                                         new_cluster_candidate});
+                     // Remove from the local rtree
+                     if (mapParameters.gau_fusion_bd != mapParameters.gau_rtree_bd){
+                         new_cluster_candidate->computeBBox(BBox, mapParameters.gau_fusion_bd);
+@@ -440,8 +467,10 @@ namespace gmm {
+                     new_rtree.Remove(BBox, new_cluster_candidate);
+                     if (fused_cluster != nullptr){
+                         new_clusters.erase(new_cluster_candidate->list_it);
++                        retireComponentIdentity(fused_cluster);
+                         delete fused_cluster;
+                     }
++                    retireComponentIdentity(new_cluster_candidate);
+                     delete new_cluster_candidate;
+                     // Accept the candidate
+                     fused_cluster = fused_cluster_candidate;
+@@ -505,15 +534,22 @@ namespace gmm {
+             if (enable_visualization){
+                 cur_visualization_update.delete_free_cluster.push_back(existing_cluster->label);
+             }
++            retireComponentIdentity(existing_cluster);
+             delete existing_cluster;
+             num_free_clusters--;
+         }
+ 
+         // Add free Gaussians
+         for (auto new_cluster : free_clusters_add){
++            ensureComponentIdentity(new_cluster);
+             rtree.Insert(new_cluster->BBox, new_cluster);
+             free_clusters.push_back(new_cluster);
+             new_cluster->list_it = std::prev(free_clusters.end());
++            {
++                const std::lock_guard<std::mutex> component_lock(
++                    component_api_lock_);
++                component_index_[new_cluster->component_id] = new_cluster;
++            }
+             num_free_clusters++;
+ 
+             if (enable_visualization){
+@@ -542,15 +578,22 @@ namespace gmm {
+             if (enable_visualization){
+                 cur_visualization_update.delete_obs_cluster.push_back(existing_cluster->label);
+             }
++            retireComponentIdentity(existing_cluster);
+             delete existing_cluster;
+             num_obstacle_clusters--;
+         }
+ 
+         // Add obstacle clusters
+         for (auto new_cluster : obs_clusters_add){
++            ensureComponentIdentity(new_cluster);
+             rtree.Insert(new_cluster->BBox, new_cluster);
+             obstacle_clusters.push_back(new_cluster);
+             new_cluster->list_it = std::prev(obstacle_clusters.end());
++            {
++                const std::lock_guard<std::mutex> component_lock(
++                    component_api_lock_);
++                component_index_[new_cluster->component_id] = new_cluster;
++            }
+             num_obstacle_clusters++;
+ 
+             if (enable_visualization){
+@@ -806,15 +849,24 @@ namespace gmm {
+ 
+         // Clear heap memory
+         for (auto cluster_ptr : free_clusters) {
++            retireComponentIdentity(cluster_ptr);
+             delete cluster_ptr;
+         }
+         free_clusters.clear();
+ 
+         for (auto cluster_ptr : obstacle_clusters) {
++            retireComponentIdentity(cluster_ptr);
+             delete cluster_ptr;
+         }
+         obstacle_clusters.clear();
+ 
++        {
++            const std::lock_guard<std::mutex> component_lock(
++                component_api_lock_);
++            component_index_.clear();
++            occupied_instance_evidence_.clear();
++        }
++
+         clearCurVisualizationUpdates();
+     }
+ 
+@@ -1231,4 +1283,193 @@ namespace gmm {
+         rtree.GetBounds(bound);
+     }
+ 
++    ComponentId GMMMap::ensureComponentIdentity(GMMcluster_o* cluster) {
++        if (cluster == nullptr) {
++            throw std::invalid_argument("cannot assign identity to null component");
++        }
++        const std::lock_guard<std::mutex> component_lock(component_api_lock_);
++        if (cluster->component_id == kInvalidComponentId) {
++            cluster->component_id = component_id_allocator_.allocate();
++            lineage_journal_.recordAdd(cluster->component_id,
++                                       cluster->componentKind());
++        } else {
++            component_id_allocator_.observe(cluster->component_id);
++        }
++        return cluster->component_id;
++    }
++
++    ComponentId GMMMap::finalizeFusionIdentity(
++        GMMcluster_o* result, const std::vector<GMMcluster_o*>& sources) {
++        if (result == nullptr || sources.size() < 2) {
++            throw std::invalid_argument(
++                "component fusion requires a result and at least two sources");
++        }
++
++        const ComponentKind kind = result->componentKind();
++        std::vector<LineageSource> lineage_sources;
++        lineage_sources.reserve(sources.size());
++        for (const auto* source : sources) {
++            if (source == nullptr ||
++                source->component_id == kInvalidComponentId ||
++                source->componentKind() != kind) {
++                throw std::logic_error("invalid or mixed-kind fusion source");
++            }
++            lineage_sources.push_back(
++                {source->component_id,
++                 static_cast<double>(std::max(source->N, 1))});
++        }
++
++        const std::lock_guard<std::mutex> component_lock(component_api_lock_);
++        result->component_id = component_id_allocator_.allocate();
++        const auto& event = lineage_journal_.recordFuse(
++            result->component_id, kind, std::move(lineage_sources));
++
++        if (kind == ComponentKind::kOccupied) {
++            std::size_t top_k = 0;
++            for (const auto& source : event.sources) {
++                const auto evidence =
++                    occupied_instance_evidence_.find(source.component_id);
++                if (evidence != occupied_instance_evidence_.end()) {
++                    top_k = std::max(top_k, evidence->second.maxEntries());
++                }
++            }
++            if (top_k == 0) {
++                top_k = 4;
++            }
++            SparseInstanceEvidence fused_evidence(kind, top_k);
++            for (const auto& source : event.sources) {
++                const auto evidence =
++                    occupied_instance_evidence_.find(source.component_id);
++                if (evidence != occupied_instance_evidence_.end()) {
++                    fused_evidence.mergeFrom(evidence->second,
++                                             source.evidence_weight);
++                }
++            }
++            if (!fused_evidence.entries().empty()) {
++                occupied_instance_evidence_.emplace(
++                    result->component_id, std::move(fused_evidence));
++            }
++        }
++        return result->component_id;
++    }
++
++    void GMMMap::retireComponentIdentity(GMMcluster_o* cluster) {
++        if (cluster == nullptr ||
++            cluster->component_id == kInvalidComponentId) {
++            return;
++        }
++        const std::lock_guard<std::mutex> component_lock(component_api_lock_);
++        lineage_journal_.recordRemove(cluster->component_id,
++                                      cluster->componentKind());
++        component_index_.erase(cluster->component_id);
++        occupied_instance_evidence_.erase(cluster->component_id);
++    }
++
++    ComponentSnapshot GMMMap::makeComponentSnapshot(
++        const GMMcluster_o* cluster) const {
++        ComponentSnapshot snapshot;
++        snapshot.component_id = cluster->component_id;
++        snapshot.kind = cluster->componentKind();
++        snapshot.measurement_count = cluster->N;
++        snapshot.mixture_weight = cluster->W;
++        snapshot.mean = cluster->Mean();
++        snapshot.covariance = cluster->Cov();
++        snapshot.bounds = cluster->BBox;
++        const auto evidence =
++            occupied_instance_evidence_.find(cluster->component_id);
++        if (evidence != occupied_instance_evidence_.end()) {
++            snapshot.instance_evidence = evidence->second.entries();
++        }
++        return snapshot;
++    }
++
++    std::vector<ComponentSnapshot> GMMMap::queryComponents(
++        const Rect& bounds, ComponentKind kind) const {
++        const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
++        const auto candidates = rtree.Search(bounds);
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        std::vector<ComponentSnapshot> result;
++        result.reserve(candidates.size());
++        for (const auto* candidate : candidates) {
++            if (candidate->componentKind() == kind) {
++                result.push_back(makeComponentSnapshot(candidate));
++            }
++        }
++        std::sort(result.begin(), result.end(),
++                  [](const ComponentSnapshot& lhs,
++                     const ComponentSnapshot& rhs) {
++                      return lhs.component_id < rhs.component_id;
++                  });
++        return result;
++    }
++
++    bool GMMMap::componentSnapshot(ComponentId component_id,
++                                   ComponentSnapshot& snapshot) const {
++        const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        const auto component = component_index_.find(component_id);
++        if (component == component_index_.end()) {
++            return false;
++        }
++        snapshot = makeComponentSnapshot(component->second);
++        return true;
++    }
++
++    void GMMMap::addInstanceEvidence(ComponentId component_id,
++                                     InstanceId instance_id, double weight,
++                                     std::uint64_t observations,
++                                     std::size_t top_k) {
++        const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        const auto component = component_index_.find(component_id);
++        if (component == component_index_.end()) {
++            throw std::out_of_range("unknown component ID");
++        }
++        if (component->second->componentKind() != ComponentKind::kOccupied) {
++            throw std::logic_error(
++                "free components cannot carry instance evidence");
++        }
++        auto evidence = occupied_instance_evidence_.find(component_id);
++        if (evidence == occupied_instance_evidence_.end()) {
++            evidence = occupied_instance_evidence_
++                           .emplace(component_id,
++                                    SparseInstanceEvidence(
++                                        ComponentKind::kOccupied, top_k))
++                           .first;
++        } else if (evidence->second.maxEntries() != top_k) {
++            throw std::invalid_argument(
++                "top-K must remain fixed for a component lifetime");
++        }
++        evidence->second.add(instance_id, weight, observations);
++    }
++
++    std::vector<InstanceEvidence> GMMMap::instanceEvidence(
++        ComponentId component_id) const {
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        const auto evidence = occupied_instance_evidence_.find(component_id);
++        if (evidence == occupied_instance_evidence_.end()) {
++            return {};
++        }
++        return evidence->second.entries();
++    }
++
++    std::vector<LineageEvent> GMMMap::lineageEvents() const {
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        return lineage_journal_.events();
++    }
++
++    ComponentStatistics GMMMap::componentStatistics() const {
++        const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        ComponentStatistics statistics;
++        statistics.occupied_components = obstacle_clusters.size();
++        statistics.free_components = free_clusters.size();
++        for (const auto& evidence : occupied_instance_evidence_) {
++            statistics.occupied_evidence_entries +=
++                evidence.second.entries().size();
++        }
++        statistics.lineage_events = lineage_journal_.events().size();
++        return statistics;
++    }
++
+ }
+diff --git a/tests/map_component_api_test.cpp b/tests/map_component_api_test.cpp
+new file mode 100644
+index 0000000..df9be51
+--- /dev/null
++++ b/tests/map_component_api_test.cpp
+@@ -0,0 +1,143 @@
++#include "gmm_map/map.h"
++
++#include <atomic>
++#include <cmath>
++#include <cstdlib>
++#include <list>
++#include <stdexcept>
++
++namespace {
++
++void require(bool condition) {
++    if (!condition) {
++        std::abort();
++    }
++}
++
++gmm::GMMcluster_o* makeOccupied(float x) {
++    // GMMap's occupied path stores GMMcluster_c even when color tracking is
++    // disabled; the public list type is the common GMMcluster_o base.
++    auto* cluster = new gmm::GMMcluster_c(false);
++    cluster->is_free = false;
++    cluster->N = 20;
++    cluster->W = 20.0f;
++    cluster->mean << x, 0.0f, 1.0f;
++    cluster->cov_llt.compute(gmm::M::Identity() * 0.01f);
++    cluster->updateBBox(2.0f);
++    return cluster;
++}
++
++gmm::GMMcluster_o* makeFree(float x) {
++    auto* cluster = new gmm::GMMcluster_o;
++    cluster->is_free = true;
++    cluster->N = 10;
++    cluster->W = 10.0f;
++    cluster->mean << x, 0.0f, 0.5f;
++    cluster->cov_llt.compute(gmm::M::Identity() * 0.01f);
++    cluster->updateBBox(2.0f);
++    return cluster;
++}
++
++gmm::map_param makeParameters() {
++    gmm::map_param parameters;
++    parameters.num_threads = 2;
++    parameters.track_color = false;
++    parameters.track_intensity = false;
++    parameters.cur_debug_frame = false;
++    parameters.gau_fusion_bd = 2.0f;
++    parameters.gau_rtree_bd = 2.0f;
++    parameters.max_bbox_len = 10.0f;
++    parameters.hell_thresh_squard_oversized_gau = 1.0f;
++    parameters.hell_thresh_squard_free = 1.0f;
++    parameters.hell_thresh_squard_obs = 1.0f;
++    parameters.hell_thresh_squard_min = 1.0f;
++    parameters.gmm_frame_param.gau_bd_scale = 2.0f;
++    return parameters;
++}
++
++}  // namespace
++
++int main() {
++    std::atomic<bool> update_occupied{true};
++    std::atomic<bool> update_free{true};
++    std::atomic<bool> fuse_across_frames{false};
++    gmm::GMMMap map(makeParameters(), &update_occupied, &update_free,
++                    &fuse_across_frames);
++
++    std::list<gmm::GMMcluster_o*> first_free{makeFree(0.0f)};
++    first_free.front()->list_it = first_free.begin();
++    std::list<gmm::GMMcluster_o*> first_observation{makeOccupied(0.0f)};
++    first_observation.front()->list_it = first_observation.begin();
++    map.insertGMMsIntoCurrentMap(gmm::Isometry3::Identity(), first_free,
++                                 first_observation, 0);
++
++    gmm::Rect query_bounds(gmm::V(-1.0f, -1.0f, 0.0f),
++                           gmm::V(1.0f, 1.0f, 2.0f));
++    auto occupied = map.queryComponents(query_bounds,
++                                        gmm::ComponentKind::kOccupied);
++    require(occupied.size() == 1);
++    const gmm::ComponentId original_id = occupied.front().component_id;
++    require(original_id != gmm::kInvalidComponentId);
++
++    map.addInstanceEvidence(original_id, 10, 3.0, 2, 3);
++    map.addInstanceEvidence(original_id, 11, 1.0, 1, 3);
++    require(map.instanceEvidence(original_id).size() == 2);
++
++    const auto free_components = map.queryComponents(
++        query_bounds, gmm::ComponentKind::kFree);
++    require(free_components.size() == 1);
++    bool rejected_free = false;
++    try {
++        map.addInstanceEvidence(free_components.front().component_id,
++                                12, 1.0, 1, 3);
++    } catch (const std::logic_error&) {
++        rejected_free = true;
++    }
++    require(rejected_free);
++
++    fuse_across_frames.store(true);
++    std::list<gmm::GMMcluster_o*> no_free;
++    std::list<gmm::GMMcluster_o*> second_observation{makeOccupied(0.0f)};
++    second_observation.front()->list_it = second_observation.begin();
++    map.insertGMMsIntoCurrentMap(gmm::Isometry3::Identity(), no_free,
++                                 second_observation, 0);
++
++    occupied = map.queryComponents(query_bounds,
++                                   gmm::ComponentKind::kOccupied);
++    require(occupied.size() == 1);
++    require(occupied.front().component_id != original_id);
++    require(occupied.front().instance_evidence.size() == 2);
++    require(occupied.front().instance_evidence.front().instance_id == 10);
++    map.addInstanceEvidence(occupied.front().component_id, 12, 0.1, 1, 3);
++    require(map.instanceEvidence(occupied.front().component_id).size() == 3);
++
++    gmm::ComponentSnapshot retired_snapshot;
++    require(!map.componentSnapshot(original_id, retired_snapshot));
++    require(map.componentSnapshot(occupied.front().component_id,
++                                  retired_snapshot));
++
++    const auto statistics = map.componentStatistics();
++    require(statistics.occupied_components == 1);
++    require(statistics.free_components == 1);
++    require(statistics.occupied_evidence_entries == 3);
++    require(statistics.lineage_events >= 6);
++
++    bool rejected_unknown = false;
++    try {
++        map.addInstanceEvidence(999999, 1, 1.0);
++    } catch (const std::out_of_range&) {
++        rejected_unknown = true;
++    }
++    require(rejected_unknown);
++
++    const auto lineage = map.lineageEvents();
++    bool saw_fusion = false;
++    for (const auto& event : lineage) {
++        if (event.operation == gmm::LineageOperation::kFuse) {
++            saw_fusion = true;
++            require(event.sources.size() == 2);
++        }
++    }
++    require(saw_fusion);
++    return EXIT_SUCCESS;
++}

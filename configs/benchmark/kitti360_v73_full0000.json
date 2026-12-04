@@ -1,0 +1,17 @@
+{
+  "scope": "Frozen v73 full KITTI-360 0000, same 955 selected frames and official evaluator as frozen full v22; control disables only region-local consensus. No threshold tuning.",
+  "native_build": "/runs/gmmap-build-covariance-audit-cuda",
+  "maximum_frames": null,
+  "expected_frames": 955,
+  "evaluation_mode": "kitti360_official",
+  "sensor_snapshot_stride": 50,
+  "minimum_log_ratio": 0.6931471805599453,
+  "minimum_quality": 0.1,
+  "kitti360": {
+    "scene": "0000", "start": 0, "end": 11468, "step": 11,
+    "reference_run": "/runs/kitti360-v22-public9/seq0000/seed-0",
+    "proposals": "/runs/kitti360-v73-full0000-20260914-proposals",
+    "allowed_ids": [24,25,26,27,28,31,32,33]
+  },
+  "limits": "v73 includes corrected native build, causal proposal graph and B16 object bank; legacy v22 lacks these. Compare control versus consensus to isolate consensus effect. Reused NARADIO inference cost excluded. Official protocol projection is evaluation-only, not a voxel map. No new model download."
+}

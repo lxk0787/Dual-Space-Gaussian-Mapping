@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 07:31:32 +0000
+Subject: [PATCH 08/24] feat: freeze deterministic GPU and local text model
+
+---
+ scripts/panoptic_mapping_.py    | 15 +++++++++++++++
+ scripts/utils/text_embedding.py | 19 ++++++++++++++++---
+ 2 files changed, 31 insertions(+), 3 deletions(-)
+
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 833db50..0efcf48 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -127,6 +127,7 @@ def parse_args():
+         "--gmmap_condition", choices=("common_surface", "full_gmmap"),
+         default="common_surface")
+     parse.add_argument("--seed", type=int, default=0)
++    parse.add_argument("--deterministic", action="store_true")
+     parse.add_argument("--vlm_name", type=str, default="siglip-l-16-384")
+     return parse.parse_args()
+ 
+@@ -219,6 +220,14 @@ def main(args):
+ 
+     np.random.seed(args.seed)
+     torch.manual_seed(args.seed)
++    if torch.cuda.is_available():
++        if 'CUDA_VISIBLE_DEVICES' not in os.environ:
++            raise RuntimeError('select an explicit free GPU with CUDA_VISIBLE_DEVICES')
++        torch.cuda.manual_seed_all(args.seed)
++    if args.deterministic:
++        torch.backends.cudnn.benchmark = False
++        torch.backends.cudnn.deterministic = True
++        torch.use_deterministic_algorithms(True, warn_only=True)
+ 
+     import consistent_gsm # type: ignore
+     import depth_segmentation_py # type: ignore
+@@ -306,6 +315,12 @@ def main(args):
+             'depth_height': H_depth,
+             'depth_width': W_depth,
+             'intrinsics': K_depth.tolist(),
++            'cuda_visible_devices': os.environ.get('CUDA_VISIBLE_DEVICES'),
++            'cuda_device_order': os.environ.get('CUDA_DEVICE_ORDER'),
++            'torch_device': str(DEVICE),
++            'torch_device_name': (
++                torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
++            ),
+         },
+     }
+     with open(pjoin(result_dirs['folder'], 'config.resolved.yaml'), 'w') as f:
+diff --git a/scripts/utils/text_embedding.py b/scripts/utils/text_embedding.py
+index b3b066b..6d1cf05 100644
+--- a/scripts/utils/text_embedding.py
++++ b/scripts/utils/text_embedding.py
+@@ -51,8 +51,21 @@ class TextEmbedder:
+             self.clip_model, _ = clip.load(clip_model_list[model_name], device=device)
+         elif model_name in siglip_model_list.keys():
+             self.model_type = 'siglip'
+-            self.siglip_model = AutoModel.from_pretrained(siglip_model_list[model_name]).eval().to(device)
+-            self.tokenizer = AutoTokenizer.from_pretrained(siglip_model_list[model_name])
++            model_id = siglip_model_list[model_name]
++            checkpoint_root = os.environ.get(
++                'OVI_CHECKPOINT_ROOT', '/checkpoints/huggingface')
++            local_checkpoint = os.path.join(checkpoint_root, model_id)
++            model_source = local_checkpoint if os.path.isfile(
++                os.path.join(local_checkpoint, 'config.json')) else model_id
++            self.resolved_checkpoint = model_source
++            self.siglip_model = AutoModel.from_pretrained(
++                model_source,
++                local_files_only=(model_source == local_checkpoint),
++            ).eval().to(device)
++            self.tokenizer = AutoTokenizer.from_pretrained(
++                model_source,
++                local_files_only=(model_source == local_checkpoint),
++            )
+         else:
+             raise NotImplementedError(f'Unknown model name: {model_name}')
+    
+@@ -112,4 +125,4 @@ def main():
+     # print(f'Max VMem {torch.cuda.max_memory_allocated() / 1024**3:.6f} GB')
+ 
+ if __name__ == '__main__':
+-    main()
+\ No newline at end of file
++    main()

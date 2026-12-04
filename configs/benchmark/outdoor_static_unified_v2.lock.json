@@ -1,0 +1,20 @@
+{
+  "schema": "evaluation-protocol-lock-v1",
+  "protocol": "outdoor-static-final-map-v2",
+  "reference_commit": "5decae4be7952e086399aaf22a19db91eeee5a63",
+  "scope": "32 fixed query observations per sequence; no full-sequence claim",
+  "policy": "Do not edit the locked config or silently replace scores. Protocol changes require a separately named version and reevaluation of every compared method.",
+  "files": {
+    "configs/benchmark/outdoor_static_unified_v2.json": "46fb0badfda906c11f32f9c2ea93faec10cdb7fe1602d8f59a1685eb32344972",
+    "scripts/evaluate-outdoor-static-unified.py": "6f3c59b9ff94ddadc2e0363b078bbe73138850b781719239775afaf1ccaddcdb",
+    "src/gmmapro/evaluation/outdoor_static.py": "2b6ea9b23af19f8c91b578341088ced80ca8ec6d7904be85fbc112367b323cb4",
+    "src/gmmapro/evaluation/outdoor_queries.py": "97c4e7e9cde2b3dfcf76a2d29d20942bc7ed964143e878d70cab42c61c7bf105",
+    "src/gmmapro/evaluation/outdoor_common.py": "2074d4946fbf45a2f8aee79e2866b3d73cea17960d97cf4b846b3f308bc6d766",
+    "src/gmmapro/evaluation/semantic_kitti.py": "af61361502a1d014fc6bf576acdbcd20d641666dfdb5bb638f07fec4cbf8c214",
+    "src/gmmapro/evaluation/kitti360.py": "4ec7b9f491230280203390ba5cfb265f7ff8ed01eba27c9a541dc3fc37a9a291",
+    "src/gmmapro/evaluation/instance_partition.py": "86147c03a1966ed3211ce615b7a1b57db91d65ef05447874a52e1acf3e39908e",
+    "src/gmmapro/evaluation/gmm_compression.py": "d177c6bb3942bf2c92a75458ae672b68500b0d930079309ba7661baeda9987ad",
+    "src/gmmapro/outdoor/semantic_kitti.py": "109cb8eda1b543e225ee735760e3cb4c4824ab675b80e3c65cc1634ea1cf68cb",
+    "src/gmmapro/outdoor/kitti360.py": "844dbced9a8412f1936f5b5344825cbaef746ecf75c8dbf3be3450226f2c5f60"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "outdoor-static-final-map-v2-matched-export-v3",
+  "scoring_contract": "configs/benchmark/outdoor_static_unified_v2.json",
+  "scoring_contract_sha256": "46fb0badfda906c11f32f9c2ea93faec10cdb7fe1602d8f59a1685eb32344972",
+  "query_manifest": "reports/latest/outdoor_static_unified_v2/manifests.json",
+  "datasets": ["kitti360", "semantickitti"],
+  "query_count_per_sequence": 32,
+  "export": {
+    "grid_m": 0.5,
+    "origin": [0, 0, 0],
+    "quantization": "round to nearest even, like upstream RayFronts",
+    "vote": "joint semantic-instance count majority; ties smaller semantic then instance; unknown participates",
+    "interpolation": false,
+    "completion": false,
+    "method_specific_native_geometry": "retained; GMM sampling cap/sigma and OVI mesh remain method properties, not claimed equal native support"
+  },
+  "rayfronts_family_adapter": {
+    "voxel_m": 0.5,
+    "vox_accum_period": 1,
+    "max_depth_m": 80,
+    "max_pts_per_frame": -1,
+    "prediction_thresh": 0.1,
+    "prompt_denoising_thresh": 0.5,
+    "query_chunk_size": 100000,
+    "query": "pinned official compute_semseg_preds, including its per-chunk prompt denoising",
+    "note": "road-dataset adaptation, not published TartanGround 1m/period4 setting"
+  },
+  "seed": 0,
+  "scope": "two development sequences; deterministic cached export; no multi-seed or scene CI claim",
+  "required_methods": ["U18", "OVI-adapted", "RayFronts", "NACLIP-3D", "Trident-3D", "ConceptFusion", "ConceptGraphs", "HOV-SG", "OVO-SLAM", "Mask3D+OpenMask3D", "Segment3D+OpenMask3D", "OpenScene", "OpenNeRF", "Semantic-Gaussians", "OpenFusion"],
+  "missing_policy": "explicit pending/failed/unavailable cells, never historical cross-protocol scores; no fabricated instances for semantic-only methods"
+}

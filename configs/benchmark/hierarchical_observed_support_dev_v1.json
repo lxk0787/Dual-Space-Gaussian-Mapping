@@ -1,0 +1,15 @@
+{
+  "schema": "hierarchical_observed_support_dev_v1",
+  "default_enabled": false,
+  "development_only": true,
+  "scenes": ["office0", "kitti360-0000"],
+  "seed": 0,
+  "reference_commit": "9041eb4",
+  "condition": "frozen causal observations, new finite-support readout; not end-to-end mapping rerun",
+  "indoor": {"cell_m": 0.03, "radius_m": 0.08, "normal_floor_m": 0.01, "planar_ratio": 0.02, "minimum_views": 2, "neighbors": 8, "minimum_score": 0.5, "odds": 2.0, "maximum_cells": 500000},
+  "outdoor": {"cell_m": 0.5, "radius_m": 0.75, "normal_floor_m": 0.05, "planar_ratio": 0.02, "minimum_views": 2, "neighbors": 8, "minimum_score": 0.5, "odds": 2.0, "maximum_cells": 2500000},
+  "capacity_revision": "first outdoor attempt hit 500000 receipt budget before scoring; increased capacity only, all eligibility and decoder thresholds unchanged; failed attempt retained",
+  "consistency": {"stage": "R", "observation_consistency": true, "consistency_metric": "common_depth"},
+  "semantic": {"maximum_base_confidence": 0.75, "minimum_cosine_margin": 0.03},
+  "constraints": ["no GT used by method", "no new visual or language model inference", "no free-space identity or language", "language remains per object/region", "no tracker ID changes", "same frozen evaluator and surface coordinates", "no tuning on aggregate"]
+}

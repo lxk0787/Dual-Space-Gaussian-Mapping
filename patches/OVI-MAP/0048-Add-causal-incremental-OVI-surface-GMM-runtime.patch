@@ -1,0 +1,508 @@
+From f2a884178fa801dc22b96682ca5ffccefa5cf4f7 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 7 Aug 2026 11:21:25 +0000
+Subject: [PATCH] Add causal incremental OVI surface GMM runtime
+
+---
+ .../global_segment_map_py.h                   |   2 +-
+ .../src/global_segment_map_py.cpp             |  38 ++++-
+ scripts/backend_runtime.py                    | 157 +++++++++++++++++-
+ scripts/panoptic_mapping_.py                  |  22 +++
+ scripts/tests/test_backend_runtime.py         |  96 +++++++++++
+ 5 files changed, 302 insertions(+), 13 deletions(-)
+
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
+index 7fd5756..36c9a57 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
+@@ -210,7 +210,7 @@ pybind11::array_t<uint16_t> querySuperpointLabels(
+ // while the instance label is the value used by raycastInstancePredictions.
+ // This method must be called after integrateFrame and before
+ // clearTemporaryMemory.
+-pybind11::dict frameInstanceAssociations();
++pybind11::dict frameInstanceAssociations(float count_threshold_factor = 0.1f);
+ 
+ void raycastPanopticPredictions(
+     pybind11::array &T_G_C, 
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+index 3af7a75..b9c6db5 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+@@ -464,12 +464,18 @@ bool GlobalSegmentMap_py::integrateFrame()
+ }
+ 
+ 
+-pybind11::dict GlobalSegmentMap_py::frameInstanceAssociations()
++pybind11::dict GlobalSegmentMap_py::frameInstanceAssociations(
++    float count_threshold_factor)
+ {
++    if (count_threshold_factor < 0.0f) {
++        throw std::invalid_argument(
++            "instance validity count threshold factor must be non-negative");
++    }
+     pybind11::dict result;
+     pybind11::list segment_superpoint_labels;
+     pybind11::list segment_global_instance_ids;
+     pybind11::list label_instance_assignments;
++    pybind11::list valid_label_instance_assignments;
+     pybind11::list superpoint_merges;
+     pybind11::list instance_redirects;
+     pybind11::list instance_split_conflicts;
+@@ -512,6 +518,27 @@ pybind11::dict GlobalSegmentMap_py::frameInstanceAssociations()
+         label_instance_assignments.append(pair);
+     }
+ 
++    // This is the same causal frame-count validity rule used by OVI's mesh
++    // export paths.  Export it independently from the complete association
++    // table so a non-voxel representation can withdraw and later reactivate
++    // spatial support without deleting the underlying lineage observations.
++    std::map<Label, InstanceLabel> valid_current;
++    for (const auto& item : fusion->label_frames_count_) {
++        const Label label = resolve_label(item.first);
++        const InstanceLabel instance = fusion->getInstanceLabel(
++            label, count_threshold_factor);
++        if (instance == BackgroundLabel) {
++            continue;
++        }
++        valid_current[label] = instance;
++    }
++    for (const auto& item : valid_current) {
++        pybind11::tuple pair(2);
++        pair[0] = pybind11::int_(item.first);
++        pair[1] = pybind11::int_(item.second);
++        valid_label_instance_assignments.append(pair);
++    }
++
+     for (const Segment* segment : segments_to_integrate_) {
+         const Label label = resolve_label(segment->label_);
+         segment_superpoint_labels.append(pybind11::int_(label));
+@@ -547,10 +574,12 @@ pybind11::dict GlobalSegmentMap_py::frameInstanceAssociations()
+         }
+     }
+ 
+-    result["schema_version"] = 1;
++    result["schema_version"] = 2;
+     result["segment_superpoint_labels"] = segment_superpoint_labels;
+     result["segment_global_instance_ids"] = segment_global_instance_ids;
+     result["label_instance_assignments"] = label_instance_assignments;
++    result["valid_label_instance_assignments"] =
++        valid_label_instance_assignments;
+     result["superpoint_merges"] = superpoint_merges;
+     result["instance_redirects"] = instance_redirects;
+     result["instance_split_conflicts"] = instance_split_conflicts;
+@@ -1167,7 +1196,10 @@ PYBIND11_MODULE(consistent_gsm, m)
+         .def("raycastInstancePredictions", &GlobalSegmentMap_py::raycastInstancePredictions)
+         .def("queryInstanceLabels", &GlobalSegmentMap_py::queryInstanceLabels)
+         .def("querySuperpointLabels", &GlobalSegmentMap_py::querySuperpointLabels)
+-        .def("frameInstanceAssociations", &GlobalSegmentMap_py::frameInstanceAssociations)
++        .def(
++            "frameInstanceAssociations",
++            &GlobalSegmentMap_py::frameInstanceAssociations,
++            pybind11::arg("count_threshold_factor") = 0.1f)
+         .def("raycastPanopticPredictions", &GlobalSegmentMap_py::raycastPanopticPredictions)
+         .def("mapStatistics", &GlobalSegmentMap_py::mapStatistics)
+         .def("saveMapState", &GlobalSegmentMap_py::saveMapState);
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index beb66eb..a95a611 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -160,11 +160,15 @@ class BackendRuntime:
+         gmmap_lineage_gmm_candidate_components=2048,
+         gmmap_lineage_gmm_chunk_size=2048,
+         gmmap_lineage_gmm_workers=-1,
++        gmmap_lineage_gmm_effective_view_cap=8,
++        gmmap_lineage_gmm_budget_rebalance_interval=10,
+         gmmap_preserve_ovi_semantic_raycast=False,
+         gmmap_final_ovi_surface_compaction=False,
+         gmmap_online_ovi_surface_gmm=False,
+         gmmap_online_ovi_surface_min_stable_frames=3,
+         gmmap_online_ovi_surface_fit_interval=50,
++        gmmap_online_ovi_surface_incremental=False,
++        gmmap_online_ovi_surface_validity_threshold=0.1,
+         gmmap_track_first=False,
+         gmmap_track_first_assignment_threshold=None,
+         gmmap_track_first_window=5,
+@@ -302,6 +306,10 @@ class BackendRuntime:
+             raise ValueError("online OVI surface stability must be positive")
+         if gmmap_online_ovi_surface_fit_interval <= 0:
+             raise ValueError("online OVI surface fit interval must be positive")
++        if gmmap_online_ovi_surface_incremental and not gmmap_online_ovi_surface_gmm:
++            raise ValueError("incremental OVI surface GMM requires online surface mode")
++        if gmmap_online_ovi_surface_validity_threshold < 0.0:
++            raise ValueError("OVI surface validity threshold must be non-negative")
+         self.gmmap_online_ovi_surface_gmm = bool(gmmap_online_ovi_surface_gmm)
+         self.gmmap_online_ovi_surface_min_stable_frames = int(
+             gmmap_online_ovi_surface_min_stable_frames
+@@ -309,7 +317,18 @@ class BackendRuntime:
+         self.gmmap_online_ovi_surface_fit_interval = int(
+             gmmap_online_ovi_surface_fit_interval
+         )
++        self.gmmap_online_ovi_surface_incremental = bool(
++            gmmap_online_ovi_surface_incremental
++        )
++        self.gmmap_online_ovi_surface_validity_threshold = float(
++            gmmap_online_ovi_surface_validity_threshold
++        )
+         self._ovi_lineage_stability = {}
++        self._ovi_online_surface_valid_labels = set()
++        self._ovi_online_surface_ever_valid_labels = set()
++        self._ovi_online_surface_validity_commits = 0
++        self._ovi_online_surface_validity_withdrawals = 0
++        self._ovi_online_surface_validity_reactivations = 0
+         self._ovi_online_surface_frames = 0
+         self._ovi_online_surface_points = 0
+         self._ovi_online_surface_accepted_points = 0
+@@ -317,6 +336,8 @@ class BackendRuntime:
+         self._ovi_online_surface_fits = 0
+         self._ovi_online_surface_query_us = 0
+         self._ovi_online_surface_fit_us = 0
++        self._ovi_online_surface_incremental_updates = 0
++        self._ovi_online_surface_incremental_update_us = 0
+         self._ovi_to_internal_instance = {}
+         self._ovi_superpoint_parent = {}
+         self._ovi_label_to_global_instance = {}
+@@ -346,7 +367,12 @@ class BackendRuntime:
+             "runtime_backend_geometry_us": 0,
+             "runtime_backend_evidence_us": 0,
+         }
+-        self._surface_backend = OviTsdfBackend(gsm_node)
++        self._surface_backend = OviTsdfBackend(
++            gsm_node,
++            instance_validity_threshold=(
++                gmmap_online_ovi_surface_validity_threshold
++            ),
++        )
+         if backend_name == "ovi_tsdf":
+             self.backend = self._surface_backend
+         elif backend_name == "gmmap_instance":
+@@ -544,6 +570,21 @@ class BackendRuntime:
+                     lineage_gmm_external_surface_observations=(
+                         gmmap_online_ovi_surface_gmm
+                     ),
++                    lineage_gmm_weighted_cells=(
++                        gmmap_online_ovi_surface_incremental
++                    ),
++                    lineage_gmm_effective_view_cap=(
++                        gmmap_lineage_gmm_effective_view_cap
++                    ),
++                    lineage_gmm_incremental=(
++                        gmmap_online_ovi_surface_incremental
++                    ),
++                    lineage_gmm_budget_rebalance_interval=(
++                        gmmap_lineage_gmm_budget_rebalance_interval
++                    ),
++                    lineage_gmm_external_validity_resolver=(
++                        gmmap_online_ovi_surface_incremental
++                    ),
+                     track_first_enabled=gmmap_track_first,
+                     track_first_assignment_threshold=(
+                         gmmap_track_first_assignment_threshold
+@@ -899,6 +940,56 @@ class BackendRuntime:
+                             self._ovi_to_internal_instance[ovi_id]
+                         )
+                 self.backend.set_external_evidence_label_map(label_to_internal)
++                if getattr(
++                    self, "gmmap_online_ovi_surface_incremental", False
++                ):
++                    if "valid_label_instance_assignments" not in packet:
++                        raise RuntimeError(
++                            "consistent_gsm lacks causal OVI validity assignments"
++                        )
++                    valid_assignments = {}
++                    for label, ovi_id in packet[
++                        "valid_label_instance_assignments"
++                    ]:
++                        label = resolve_superpoint(label)
++                        ovi_id = int(ovi_id)
++                        if label <= 0 or ovi_id <= 0:
++                            continue
++                        expected = assignments.get(label, 0)
++                        if expected != ovi_id:
++                            raise RuntimeError(
++                                "OVI valid resolver disagrees with full resolver"
++                            )
++                        internal = self._ovi_to_internal_instance.get(ovi_id)
++                        if internal is None:
++                            internal = self.backend.allocate_external_instance()
++                            self._ovi_to_internal_instance[ovi_id] = internal
++                        valid_assignments[int(label)] = int(internal)
++                    current_valid = set(valid_assignments)
++                    previous_valid = set(getattr(
++                        self, "_ovi_online_surface_valid_labels", set()
++                    ))
++                    ever_valid = set(getattr(
++                        self, "_ovi_online_surface_ever_valid_labels", set()
++                    ))
++                    self._ovi_online_surface_validity_commits += len(
++                        current_valid.difference(ever_valid)
++                    )
++                    self._ovi_online_surface_validity_withdrawals += len(
++                        previous_valid.difference(current_valid)
++                    )
++                    self._ovi_online_surface_validity_reactivations += len(
++                        current_valid.intersection(ever_valid).difference(
++                            previous_valid
++                        )
++                    )
++                    self._ovi_online_surface_valid_labels = current_valid
++                    self._ovi_online_surface_ever_valid_labels = (
++                        ever_valid.union(current_valid)
++                    )
++                    self.backend.set_identity_gmm_valid_label_map(
++                        valid_assignments
++                    )
+                 next_stability = {}
+                 for label, ovi_id in sorted(assignments.items()):
+                     previous = getattr(
+@@ -971,20 +1062,39 @@ class BackendRuntime:
+                     if raw_label <= 0:
+                         continue
+                     root = int(resolve_superpoint(raw_label))
+-                    stable = self._ovi_lineage_stability.get(root)
+-                    if (
+-                        stable is not None
+-                        and int(stable[1])
+-                        >= self.gmmap_online_ovi_surface_min_stable_frames
+-                        and root in label_to_internal
++                    if getattr(
++                        self, "gmmap_online_ovi_surface_incremental", False
+                     ):
++                        # Ingest all currently identified raw lineages.  OVI's
++                        # causal validity resolver controls publication, not
++                        # destructive admission into the history coreset.
++                        accepted_root = root in assignments
++                    else:
++                        stable = self._ovi_lineage_stability.get(root)
++                        accepted_root = bool(
++                            stable is not None
++                            and int(stable[1])
++                            >= self.gmmap_online_ovi_surface_min_stable_frames
++                            and root in label_to_internal
++                        )
++                    if accepted_root:
+                         resolved_labels[raw_labels == raw_label] = root
+                 accepted = resolved_labels > 0
+                 cells = 0
+                 if np.any(accepted):
+-                    cells = self.backend.observe_identity_gmm_surface(
++                    observation_args = (
+                         points_world[accepted], resolved_labels[accepted]
+                     )
++                    if getattr(
++                        self, "gmmap_online_ovi_surface_incremental", False
++                    ):
++                        cells = self.backend.observe_identity_gmm_surface(
++                            *observation_args, view_key=int(frame.frame_id)
++                        )
++                    else:
++                        cells = self.backend.observe_identity_gmm_surface(
++                            *observation_args
++                        )
+                 self._ovi_online_surface_frames += 1
+                 self._ovi_online_surface_points += int(len(points_world))
+                 self._ovi_online_surface_accepted_points += int(
+@@ -994,7 +1104,18 @@ class BackendRuntime:
+                 self._ovi_online_surface_query_us += int(
+                     (time.perf_counter() - query_started) * 1.0e6
+                 )
+-                if (
++                if getattr(
++                    self, "gmmap_online_ovi_surface_incremental", False
++                ):
++                    fit_started = time.perf_counter()
++                    self.backend.update_identity_gmm_incremental(
++                        frame_index=self._ovi_online_surface_frames
++                    )
++                    self._ovi_online_surface_incremental_updates += 1
++                    self._ovi_online_surface_incremental_update_us += int(
++                        (time.perf_counter() - fit_started) * 1.0e6
++                    )
++                elif (
+                     np.any(accepted)
+                     and
+                     self._ovi_online_surface_frames
+@@ -1303,6 +1424,24 @@ class BackendRuntime:
+                 "ovi_online_surface_fit_us": getattr(
+                     self, "_ovi_online_surface_fit_us", 0
+                 ),
++                "ovi_online_surface_incremental_updates": getattr(
++                    self, "_ovi_online_surface_incremental_updates", 0
++                ),
++                "ovi_online_surface_incremental_update_us": getattr(
++                    self, "_ovi_online_surface_incremental_update_us", 0
++                ),
++                "ovi_online_surface_valid_labels": len(getattr(
++                    self, "_ovi_online_surface_valid_labels", set()
++                )),
++                "ovi_online_surface_validity_commits": getattr(
++                    self, "_ovi_online_surface_validity_commits", 0
++                ),
++                "ovi_online_surface_validity_withdrawals": getattr(
++                    self, "_ovi_online_surface_validity_withdrawals", 0
++                ),
++                "ovi_online_surface_validity_reactivations": getattr(
++                    self, "_ovi_online_surface_validity_reactivations", 0
++                ),
+             })
+         if (
+             self.backend_name == "gmmap_instance"
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index f1b7c51..2906180 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -223,9 +223,19 @@ def parse_args():
+     parse.add_argument("--gmmap_lineage_gmm_candidate_components", type=int, default=2048)
+     parse.add_argument("--gmmap_lineage_gmm_chunk_size", type=int, default=2048)
+     parse.add_argument("--gmmap_lineage_gmm_workers", type=int, default=-1)
++    parse.add_argument("--gmmap_lineage_gmm_effective_view_cap", type=int, default=8)
++    parse.add_argument(
++        "--gmmap_lineage_gmm_budget_rebalance_interval", type=int, default=10
++    )
+     parse.add_argument("--gmmap_preserve_ovi_semantic_raycast", action="store_true")
+     parse.add_argument("--gmmap_final_ovi_surface_compaction", action="store_true")
+     parse.add_argument("--gmmap_online_ovi_surface_gmm", action="store_true")
++    parse.add_argument(
++        "--gmmap_online_ovi_surface_incremental", action="store_true"
++    )
++    parse.add_argument(
++        "--gmmap_online_ovi_surface_validity_threshold", type=float, default=0.1
++    )
+     parse.add_argument(
+         "--gmmap_online_ovi_surface_min_stable_frames", type=int, default=3
+     )
+@@ -842,6 +852,12 @@ def main(args):
+         ),
+         gmmap_lineage_gmm_chunk_size=args.gmmap_lineage_gmm_chunk_size,
+         gmmap_lineage_gmm_workers=args.gmmap_lineage_gmm_workers,
++        gmmap_lineage_gmm_effective_view_cap=(
++            args.gmmap_lineage_gmm_effective_view_cap
++        ),
++        gmmap_lineage_gmm_budget_rebalance_interval=(
++            args.gmmap_lineage_gmm_budget_rebalance_interval
++        ),
+         gmmap_preserve_ovi_semantic_raycast=(
+             args.gmmap_preserve_ovi_semantic_raycast
+         ),
+@@ -849,6 +865,12 @@ def main(args):
+             args.gmmap_final_ovi_surface_compaction
+         ),
+         gmmap_online_ovi_surface_gmm=args.gmmap_online_ovi_surface_gmm,
++        gmmap_online_ovi_surface_incremental=(
++            args.gmmap_online_ovi_surface_incremental
++        ),
++        gmmap_online_ovi_surface_validity_threshold=(
++            args.gmmap_online_ovi_surface_validity_threshold
++        ),
+         gmmap_online_ovi_surface_min_stable_frames=(
+             args.gmmap_online_ovi_surface_min_stable_frames
+         ),
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index f2ebda1..2926d78 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -368,6 +368,102 @@ def test_online_surface_gmm_waits_for_stable_lineage_and_fits_snapshot():
+     assert runtime._ovi_online_surface_fits == 1
+ 
+ 
++def test_incremental_online_surface_uses_reversible_ovi_validity_each_frame():
++    class IncrementalShadow:
++        def __init__(self):
++            self.index = 0
++
++        def integrate(self, frame):
++            pass
++
++        def frame_instance_associations(self):
++            valid = ([(101, 12)], [], [(101, 12)])[self.index]
++            self.index += 1
++            return {
++                "schema_version": 2,
++                "segment_superpoint_labels": [101],
++                "segment_global_instance_ids": [12],
++                "label_instance_assignments": [(101, 12)],
++                "valid_label_instance_assignments": valid,
++                "superpoint_merges": [],
++                "instance_redirects": [],
++                "instance_split_conflicts": [],
++            }
++
++        def querySuperpointLabels(self, points):
++            return np.full(len(points), 101, np.uint16)
++
++    class IncrementalBackend(AssignedGMMapBackend):
++        def set_identity_gmm_valid_label_map(self, mapping):
++            self.calls.append(("validity", dict(mapping)))
++
++        def observe_identity_gmm_surface(self, points, labels, view_key=None):
++            self.calls.append(("surface", labels.copy(), int(view_key)))
++            return len(np.unique(labels))
++
++        def update_identity_gmm_incremental(self, frame_index):
++            self.calls.append(("update", int(frame_index)))
++            return 4
++
++    shadow = IncrementalShadow()
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "common_surface"
++    runtime.gmmap_association_source = "ovi_label_lineage"
++    runtime.backend = IncrementalBackend()
++    runtime._surface_backend = shadow
++    runtime.gsm_node = shadow
++    runtime._ovi_to_internal_instance = {}
++    runtime._ovi_superpoint_parent = {}
++    runtime._ovi_label_to_global_instance = {}
++    runtime._ovi_lineage_stability = {}
++    runtime._ovi_association_frames = 0
++    runtime._ovi_association_redirects = 0
++    runtime._ovi_association_split_conflicts = 0
++    runtime._ovi_association_segments = 0
++    runtime._ovi_association_background_segments = 0
++    runtime._ovi_superpoint_merges = 0
++    runtime._ovi_association_audit = []
++    runtime._last_runtime_timing_us = {}
++    runtime.gmmap_online_ovi_surface_gmm = True
++    runtime.gmmap_online_ovi_surface_incremental = True
++    runtime.gmmap_online_ovi_surface_min_stable_frames = 3
++    runtime.gmmap_online_ovi_surface_fit_interval = 50
++    runtime._ovi_online_surface_valid_labels = set()
++    runtime._ovi_online_surface_ever_valid_labels = set()
++    runtime._ovi_online_surface_validity_commits = 0
++    runtime._ovi_online_surface_validity_withdrawals = 0
++    runtime._ovi_online_surface_validity_reactivations = 0
++    runtime._ovi_online_surface_frames = 0
++    runtime._ovi_online_surface_points = 0
++    runtime._ovi_online_surface_accepted_points = 0
++    runtime._ovi_online_surface_cells = 0
++    runtime._ovi_online_surface_fits = 0
++    runtime._ovi_online_surface_query_us = 0
++    runtime._ovi_online_surface_fit_us = 0
++    runtime._ovi_online_surface_incremental_updates = 0
++    runtime._ovi_online_surface_incremental_update_us = 0
++    frame = SimpleNamespace(
++        frame_id=0,
++        depth_m=np.ones((2, 2), np.float32),
++        intrinsics=np.eye(3, dtype=np.float32),
++        world_from_camera=np.eye(4, dtype=np.float32),
++    )
++
++    for frame_id in range(3):
++        frame.frame_id = frame_id
++        runtime.integrate(frame)
++
++    validity = [call[1] for call in runtime.backend.calls if call[0] == "validity"]
++    assert validity == [{101: 1}, {}, {101: 1}]
++    # Invalid publication does not erase ingestion of the current raw lineage.
++    assert len([call for call in runtime.backend.calls if call[0] == "surface"]) == 3
++    assert [call[1] for call in runtime.backend.calls if call[0] == "update"] == [1, 2, 3]
++    assert runtime._ovi_online_surface_validity_commits == 1
++    assert runtime._ovi_online_surface_validity_withdrawals == 1
++    assert runtime._ovi_online_surface_validity_reactivations == 1
++
++
+ def test_identity_gmm_semantic_control_remaps_ovi_raycast_without_backend_decode():
+     class SemanticShadow:
+         def raycast_instances(self, frame):
+-- 
+2.25.1
+

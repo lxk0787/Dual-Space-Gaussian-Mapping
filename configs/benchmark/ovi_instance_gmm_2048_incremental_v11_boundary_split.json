@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v11_boundary_split",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v10_budgeted_boundary.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "changes": {
+    "boundary_oriented_splits": true,
+    "split_rule": "persistent finite cut plane first, PCA fallback",
+    "maximum_plane_candidates_per_split": 64
+  },
+  "scientific_boundary": {
+    "identity_owner": "official OVI online superpoint and global-instance fusion",
+    "semantic_owner": "OVI object-level SigLIP unchanged",
+    "native_geometry": "complete calibrated RGB-D occupied/free GMMap",
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "high_dimensional_language_per_gaussian": false,
+    "not_tuned_on": ["room0", "office1", "Replica aggregate", "ScanNet aggregate"]
+  }
+}

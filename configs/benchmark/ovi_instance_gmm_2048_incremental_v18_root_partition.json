@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v18_root_partition",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v17_split_state_transfer.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "changes": {
+    "audit_current_authoritative_roots": true,
+    "reversible_historical_lineage_aliases": true,
+    "one_child_per_compatible_lineage_partition": true,
+    "numeric_threshold_changes": false
+  },
+  "rationale": "v17 could publish a high-purity but incomplete historical lineage after OVI had merged it into a larger current superpoint. The resulting child duplicated nearby parent support and reduced AP. v18 retains raw lineage sufficient statistics, maps cannot-links through the current reversible OVI root graph at decode time, and gives all compatible lineages in one graph colour a shared child identity.",
+  "scientific_boundary": {
+    "identity_proposal": "official OVI online superpoint and global-instance fusion",
+    "identity_revision": "causal reversible occupied-Gaussian conflict audit over current OVI roots",
+    "semantic_owner": "OVI object-level SigLIP unchanged",
+    "new_vlm_queries": 0,
+    "per_gaussian_language_features": false,
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "radseg_or_dense_semantic_frontend": false,
+    "not_tuned_on": ["room0", "office1", "Replica aggregate", "ScanNet aggregate"]
+  }
+}

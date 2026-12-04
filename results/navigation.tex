@@ -1,0 +1,15 @@
+\begin{table*}[t]\centering
+\caption{Navigation performance on 30 scenes, with 900 requests per method.}
+\label{tab:nav}
+\footnotesize\setlength{\tabcolsep}{3.4pt}\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrrr@{}}\toprule
+Method & Success (\%) $\uparrow$ & Length (m) $\downarrow$ & Gap (m) $\downarrow$ & \multicolumn{3}{c}{Planning time (s) $\downarrow$} & Clearance (m) $\uparrow$ & RSS (GB) $\downarrow$\\
+\cmidrule(lr){5-7}
+ & & & & Mean & P50 & P95 & & \\\midrule
+Splat-Plan (ground) & \underline{98.67} & \textbf{36.42} & \underline{0.200} & 0.902 & 0.684 & 2.594 & 0.047 & 1.968\\
+Ours: free-QP & \textbf{100.00} & 37.50 & \textbf{0.000} & \underline{0.610} & \underline{0.513} & \underline{1.373} & \textbf{0.069} & 1.318\\
+Ours: free-SOCP & \textbf{100.00} & \underline{37.36} & \textbf{0.000} & \textbf{0.605} & \textbf{0.511} & \textbf{1.341} & \underline{0.068} & 1.345\\
+RRT-Connect (CPU) & 97.44 & 38.48 & 0.308 & 13.828 & 9.172 & 44.191 & 0.047 & \textbf{0.242}\\
+RRT-Connect (CUDA contact) & 97.44 & 38.48 & 0.308 & 11.992 & 8.585 & 35.040 & 0.047 & \underline{0.525}\\
+\bottomrule\end{tabular*}
+\end{table*}

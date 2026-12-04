@@ -1,0 +1,112 @@
+From 3abd6de3839cd0acce77566029dd1347ebfb224c Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Sat, 8 Aug 2026 00:11:18 +0000
+Subject: [PATCH] perf: preserve exact cell query representatives
+
+---
+ scripts/backend_runtime.py            | 18 ++++++++++++++++--
+ scripts/panoptic_mapping_.py          | 13 +++++++++++++
+ scripts/tests/test_backend_runtime.py |  5 +++--
+ 3 files changed, 32 insertions(+), 4 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 0b091a3..77251bd 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -168,6 +168,8 @@ class BackendRuntime:
+         gmmap_lineage_gmm_budget_maintenance_operations=16,
+         gmmap_lineage_gmm_conflict_consensus_ratio=0.0,
+         gmmap_lineage_gmm_minimum_cell_views=1,
++        gmmap_lineage_gmm_minimum_cell_views_conflicts_only=False,
++        gmmap_lineage_gmm_retain_raw_cells=True,
+         gmmap_preserve_ovi_semantic_raycast=False,
+         gmmap_final_ovi_surface_compaction=False,
+         gmmap_online_ovi_surface_gmm=False,
+@@ -647,6 +649,12 @@ class BackendRuntime:
+                     lineage_gmm_minimum_cell_views=(
+                         gmmap_lineage_gmm_minimum_cell_views
+                     ),
++                    lineage_gmm_minimum_cell_views_conflicts_only=(
++                        gmmap_lineage_gmm_minimum_cell_views_conflicts_only
++                    ),
++                    lineage_gmm_retain_raw_cells=(
++                        gmmap_lineage_gmm_retain_raw_cells
++                    ),
+                     lineage_gmm_external_validity_resolver=(
+                         gmmap_online_ovi_surface_incremental
+                     ),
+@@ -912,8 +920,14 @@ class BackendRuntime:
+             np.bincount(inverse, weights=outer_values[:, axis])
+             for axis in range(6)
+         ])
+-        centroids = np.ascontiguousarray(sums / counts[:, None], np.float32)
+-        return unique, sums, outer_sums, counts, centroids
++        # Query the LabelVoxel with an actual input sample rather than the
++        # cell centroid.  The latter is mathematically equivalent for the
++        # sufficient statistics, but converting an averaged coordinate back
++        # to float32 can move a handful of samples across a voxel boundary.
++        # Using the first deterministic member preserves the exact legacy
++        # point-query address while still issuing only one lookup per cell.
++        representatives = np.ascontiguousarray(points[first], np.float32)
++        return unique, sums, outer_sums, counts, representatives
+ 
+     def _causal_lineage_committer(self):
+         committer = getattr(self, "_ovi_online_surface_committer", None)
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 0c2cd07..dc65e6d 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -242,6 +242,13 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_lineage_gmm_minimum_cell_views", type=int, default=1
+     )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_minimum_cell_views_conflicts_only",
++        action="store_true",
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_drop_raw_cells", action="store_true"
++    )
+     parse.add_argument("--gmmap_preserve_ovi_semantic_raycast", action="store_true")
+     parse.add_argument("--gmmap_final_ovi_surface_compaction", action="store_true")
+     parse.add_argument("--gmmap_online_ovi_surface_gmm", action="store_true")
+@@ -900,6 +907,12 @@ def main(args):
+         gmmap_lineage_gmm_minimum_cell_views=(
+             args.gmmap_lineage_gmm_minimum_cell_views
+         ),
++        gmmap_lineage_gmm_minimum_cell_views_conflicts_only=(
++            args.gmmap_lineage_gmm_minimum_cell_views_conflicts_only
++        ),
++        gmmap_lineage_gmm_retain_raw_cells=(
++            not args.gmmap_lineage_gmm_drop_raw_cells
++        ),
+         gmmap_preserve_ovi_semantic_raycast=(
+             args.gmmap_preserve_ovi_semantic_raycast
+         ),
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index f97d007..3eb7d8d 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -489,7 +489,7 @@ def test_surface_cell_statistics_preserve_exact_point_moments():
+         [0.001, 0.002, 0.003], [0.004, 0.002, 0.003],
+         [0.012, 0.002, 0.003], [-0.011, 0.002, 0.003],
+     ], np.float32)
+-    coordinates, sums, outer_sums, counts, centroids = (
++    coordinates, sums, outer_sums, counts, representatives = (
+         BackendRuntime._surface_cell_statistics(points, 0.01)
+     )
+     assert int(np.sum(counts)) == len(points)
+@@ -503,8 +503,9 @@ def test_surface_cell_statistics_preserve_exact_point_moments():
+         np.sum(outer_sums, axis=0), expected_outer, rtol=1.0e-6, atol=1.0e-12
+     )
+     np.testing.assert_array_equal(
+-        np.floor(centroids / 0.01).astype(np.int64), coordinates
++        np.floor(representatives / 0.01).astype(np.int64), coordinates
+     )
++    assert all(np.any(np.all(points == point, axis=1)) for point in representatives)
+ 
+ 
+ def test_causal_lineage_commit_resets_on_identity_change_and_withdrawal():
+-- 
+2.25.1
+

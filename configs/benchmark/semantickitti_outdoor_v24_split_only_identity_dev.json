@@ -1,0 +1,20 @@
+{
+  "extends": "semantickitti_outdoor_v23_online_identity_dev.json",
+  "condition": "SemanticKITTI outdoor v24 development: v23 online identity with split-only track-core surface partition",
+  "status": "sequence 08 development only; do not report as a test result",
+  "development_record": {
+    "tuning_sequence": "08 only",
+    "delta_from_v23": [
+      "track-core partition IDs are local to each geometric fallback component",
+      "a single supported track is a no-op and cannot merge fallback components",
+      "lineage view migration avoids global view-table scans"
+    ],
+    "unchanged": [
+      "native GMMap configuration",
+      "NARADIO semantic evidence",
+      "eSAM proposal cache",
+      "tracker and identity thresholds",
+      "semantic and instance evaluation"
+    ]
+  }
+}

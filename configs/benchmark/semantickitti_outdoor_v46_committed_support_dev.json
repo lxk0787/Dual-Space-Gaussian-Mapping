@@ -1,0 +1,16 @@
+{
+  "extends": "semantickitti_outdoor_v34_cached_graph_control_dev.json",
+  "condition": "v46 development: committed local supports compete inside their occupied parent",
+  "status": "not promoted; SemanticKITTI08 frames0-99 development only",
+  "gmmap": {
+    "region_surface_local_override": true,
+    "region_surface_override_sources": "committed_support"
+  },
+  "protocol": {
+    "mechanism": "same-parent committed local mode likelihood versus finalized parent confidence, unchanged support and margin",
+    "geometry_or_frontend_changed": false,
+    "existing_numeric_thresholds_changed": false,
+    "main_evaluation_changed": false,
+    "gt_used_for_inference": false
+  }
+}

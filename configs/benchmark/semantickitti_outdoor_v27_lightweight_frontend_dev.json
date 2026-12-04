@@ -1,0 +1,29 @@
+{
+  "extends": "semantickitti_outdoor_v26_organized_lidar_dev.json",
+  "condition": "SemanticKITTI organized GMMap plus lightweight eSAM/OpenCLIP frontend",
+  "input": {
+    "semantic_source": "proposal_clip",
+    "semantic_evidence_top_k": 1
+  },
+  "segmentation": {
+    "class_agnostic_regions": "FindAnything official eSAM-fast TorchScript",
+    "lightweight": {
+      "model": "ViT-B-32",
+      "pretrained": "laion2b_s34b_b79k",
+      "cache_dir": "/checkpoints/open_clip",
+      "maximum_regions": 48,
+      "minimum_confidence": 0.1,
+      "keyframe_stride": 2,
+      "structure_model": "nvidia/segformer-b0-finetuned-cityscapes-1024-1024",
+      "structure_cache_dir": "/checkpoints/huggingface",
+      "proposal_override_label_ids": [10, 11, 15, 18, 20, 30, 31, 32],
+      "proposal_override_margin": 0.1
+    },
+    "dense_naradio": false,
+    "feature_persistence": "none; only class ID and scalar confidence cross the frontend boundary"
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "frontend_change": "separate full-system ablation; never mixed with same-input representation claims"
+  }
+}

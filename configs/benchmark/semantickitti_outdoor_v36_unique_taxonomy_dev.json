@@ -1,0 +1,17 @@
+{
+  "extends": "semantickitti_outdoor_v35_taxonomy_support_dev.json",
+  "condition": "v36 reject region winners ambiguous against any alternative in the same CLIP space",
+  "segmentation": {
+    "lightweight": {
+      "require_unique_region_winner": true
+    }
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "development_frames": "0:100:1",
+    "changes_from_v35": "Only require the existing ln(2) gap also against the strongest alternative region logit",
+    "new_numeric_thresholds": false,
+    "no_gt_class_specific_override": true,
+    "reason": "v35 lets a weakly separated top-1 class replace an unrelated dense class even when another region explanation is almost tied"
+  }
+}

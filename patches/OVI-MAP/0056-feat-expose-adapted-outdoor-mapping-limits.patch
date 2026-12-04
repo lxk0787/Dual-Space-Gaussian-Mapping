@@ -1,0 +1,189 @@
+From 5bee77960b06f0f18c8cf738d2caed98bd402878 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 11 Aug 2026 14:27:11 +0000
+Subject: [PATCH] feat: expose adapted outdoor mapping limits
+
+---
+ .../global_segment_map_py.h                   |  4 +-
+ .../src/global_segment_map_py.cpp             | 12 +++-
+ scripts/panoptic_mapping_.py                  | 55 ++++++++++++++++---
+ 3 files changed, 60 insertions(+), 11 deletions(-)
+
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
+index 9b23fa0..a98b8e7 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
+@@ -71,7 +71,9 @@ GlobalSegmentMap_py(
+     int seg_graph_confidence=0, 
+     bool use_inst_label_connect = true,
+     float connection_ratio_th = 0.2, 
+-    float cos_sim_threshold = 0.8
++    float cos_sim_threshold = 0.8,
++    float voxel_size_m = 0.01,
++    float max_ray_length_m = 10.0
+ );
+ 
+ ~GlobalSegmentMap_py()
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+index 1f24d0f..9d4ed7e 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+@@ -30,7 +30,9 @@ GlobalSegmentMap_py::GlobalSegmentMap_py(
+     int seg_graph_confidence, 
+     bool use_inst_label_connect,
+     float connection_ratio_th, 
+-    float cos_sim_threshold
++    float cos_sim_threshold,
++    float voxel_size_m,
++    float max_ray_length_m
+ ) : integrated_frames_count_(0u),
+     task_(task),
+     use_geo_confidence_(use_geo_confidence),
+@@ -61,7 +63,10 @@ GlobalSegmentMap_py::GlobalSegmentMap_py(
+ 
+     size_t integrator_threads = tsdf_integrator_config_.integrator_threads;
+     LOG(INFO) << "integrator_threads: " << integrator_threads;
+-    map_config_.voxel_size = 0.01; // TODO yaml
++    if (!(voxel_size_m > 0.0f) || !(max_ray_length_m > 0.0f)) {
++        throw std::invalid_argument("voxel size and max ray length must be positive");
++    }
++    map_config_.voxel_size = voxel_size_m;
+     map_config_.inst_association = inst_association_;
+     map_config_.voxels_per_side = 8u; // TODO yaml
+     map_config_.use_inst_label_connect = use_inst_label_connect_;
+@@ -73,7 +78,7 @@ GlobalSegmentMap_py::GlobalSegmentMap_py(
+     tsdf_integrator_config_.voxel_carving_enabled = false;
+     tsdf_integrator_config_.allow_clear = true;
+     FloatingPoint truncation_distance_factor = 5.0f; // TODO yaml
+-    tsdf_integrator_config_.max_ray_length_m = 10.0f; // TODO yaml
++    tsdf_integrator_config_.max_ray_length_m = max_ray_length_m;
+     tsdf_integrator_config_.min_ray_length_m = 0.1f; // TODO yaml
+     tsdf_integrator_config_.default_truncation_distance = map_config_.voxel_size * truncation_distance_factor;
+     std::string method("merged");
+@@ -1187,6 +1192,7 @@ PYBIND11_MODULE(consistent_gsm, m)
+ 
+     pybind11::class_<GlobalSegmentMap_py>(m, "GlobalSegmentMap_py")
+         .def(pybind11::init<std::string, std::string, bool, bool, int, int, int, bool, int, bool, float, float>())
++        .def(pybind11::init<std::string, std::string, bool, bool, int, int, int, bool, int, bool, float, float, float, float>())
+         .def("insertSegments", &GlobalSegmentMap_py::insertSegments)
+         .def("insertSegmentsOpen", &GlobalSegmentMap_py::insertSegmentsOpen)
+         .def("insertSegmentsPoseConfidence", &GlobalSegmentMap_py::insertSegmentsPoseConfidence)
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index dc65e6d..2f42579 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -56,6 +56,30 @@ def parse_args():
+         help="use one frame for integration every n_step frames ")
+     parse.add_argument("--num_threads", type=int, default=-1, 
+         help="threads to use")
++    parse.add_argument(
++        "--depth_scale", type=float, default=1000.0,
++        help="encoded depth units per metre; historical ScanNet default is 1000",
++    )
++    parse.add_argument(
++        "--raycast_max_depth_m", type=float, default=50.0,
++        help="camera raycast and input-validity limit in metres",
++    )
++    parse.add_argument(
++        "--tsdf_max_ray_length_m", type=float, default=10.0,
++        help="TSDF integration ray limit; historical OVI default is 10 m",
++    )
++    parse.add_argument(
++        "--tsdf_voxel_size_m", type=float, default=0.01,
++        help="label-TSDF voxel size; historical OVI default is 0.01 m",
++    )
++    parse.add_argument(
++        "--visible_area_threshold_pixels", type=int, default=1000,
++        help="minimum object visibility area in pixels",
++    )
++    parse.add_argument(
++        "--view_bbox_voxel_m", type=float, default=0.01,
++        help="voxel size used only for OVI object-view bounding boxes",
++    )
+     parse.add_argument("--debug", action="store_true", 
+         help="whether to use visualization ")
+     parse.add_argument("--preload", action="store_true", 
+@@ -466,7 +490,7 @@ def make_res_dirs(args):
+ def init_view_cov(
+     depth_scaled, inst_d_mask, inst_points, 
+     glo_inst_id, cur_inst_info, 
+-    vis_area_thres, sph_grid_size
++    vis_area_thres, sph_grid_size, bbox_voxel_m
+ ):
+     depth_arr = depth_scaled[inst_d_mask]
+     if len(depth_arr) < 0.5 * vis_area_thres:
+@@ -474,7 +498,7 @@ def init_view_cov(
+         return False, None
+ 
+     PCLprocessor = PointCloudProcessor(inst_points)
+-    bbox_res = PCLprocessor.process(voxel_size=0.01)
++    bbox_res = PCLprocessor.process(voxel_size=bbox_voxel_m)
+     bbox_pos, bbox_extent, bbox_rot_matrix = bbox_res
+ 
+     view_map = np.zeros(sph_grid_size, dtype=np.uint8)
+@@ -615,6 +639,20 @@ def main(args):
+         data_loader = ReplicaLoader(
+             scene_folder, args.preload, args.preload)
+ 
++    if min(
++        args.depth_scale,
++        args.raycast_max_depth_m,
++        args.tsdf_max_ray_length_m,
++        args.tsdf_voxel_size_m,
++        args.view_bbox_voxel_m,
++    ) <= 0.0:
++        raise ValueError("depth/raycast/TSDF/view-bbox parameters must be positive")
++    if args.visible_area_threshold_pixels <= 0:
++        raise ValueError("visible area threshold must be positive")
++    # The loader retains its historical default, while adapted outdoor caches
++    # can explicitly record a centimetre encoding without overflowing uint16.
++    data_loader.depth_scale = float(args.depth_scale)
++
+     H_depth = data_loader.depth_h
+     W_depth = data_loader.depth_w
+     K_depth = data_loader.getDepthCameraMatrix()
+@@ -683,7 +721,9 @@ def main(args):
+             seg_graph_confidence,
+             use_inst_label_connect==1,
+             connection_ratio_th,
+-            0.9 # cos_sim_th, not used
++            0.9, # cos_sim_th, not used
++            args.tsdf_voxel_size_m,
++            args.tsdf_max_ray_length_m,
+         )
+     else:
+         gsm_node = FullGmmapRuntimeNode()
+@@ -706,9 +746,9 @@ def main(args):
+     inst_sem_f = pjoin(exp_results, inst_sem_name)
+ 
+     # 
+-    ray_cast_max_depth = 50.0
++    ray_cast_max_depth = float(args.raycast_max_depth_m)
+     # NOTE minimum visible area in the pano seg for an instance to be considered
+-    vis_area_thres = 1000
++    vis_area_thres = int(args.visible_area_threshold_pixels)
+     # NOTE buffer size for each instance to store the features from different views
+     max_top_vis = 10
+     
+@@ -753,7 +793,8 @@ def main(args):
+ 
+     if uses_tsdf:
+         gsm_node.initializeCameraRayCaster(
+-            K_depth, H_depth, W_depth, 0.01, ray_cast_max_depth, num_threads
++            K_depth, H_depth, W_depth, args.tsdf_voxel_size_m,
++            ray_cast_max_depth, num_threads
+         )
+     backend_runtime = BackendRuntime(
+         args.map_backend, gsm_node, K_depth, H_depth, W_depth,
+@@ -1318,7 +1359,7 @@ def main(args):
+                     success, cur_inst_info = init_view_cov(
+                         depth_scaled, inst_d_mask, inst_points, 
+                         glo_inst_id, cur_inst_info, 
+-                        vis_area_thres, sph_grid_size
++                        vis_area_thres, sph_grid_size, args.view_bbox_voxel_m
+                     )
+                     if not success:
+                         continue
+-- 
+2.25.1
+

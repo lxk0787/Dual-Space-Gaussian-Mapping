@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Thu, 30 Jul 2026 08:59:00 +0000
+Subject: [PATCH 19/24] Keep delayed GMMap merging opt-in
+
+---
+ scripts/backend_runtime.py   | 2 +-
+ scripts/panoptic_mapping_.py | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 9bc0ca0..b1b7879 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -90,7 +90,7 @@ class BackendRuntime:
+         gmmap_strong_many_to_one_threshold=0.75,
+         gmmap_merge_min_score=0.20,
+         gmmap_merge_min_combined_score=0.60,
+-        gmmap_merge_observations=3,
++        gmmap_merge_observations=0,
+         gmmap_projection_sigma=0.0,
+         gmmap_projection_sigma_margin=0.05,
+         gmmap_raycast_frustum_margin_m=0.05,
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 9f838e8..9720559 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -130,7 +130,7 @@ def parse_args():
+     parse.add_argument("--gmmap_strong_many_to_one_threshold", type=float, default=0.75)
+     parse.add_argument("--gmmap_merge_min_score", type=float, default=0.20)
+     parse.add_argument("--gmmap_merge_min_combined_score", type=float, default=0.60)
+-    parse.add_argument("--gmmap_merge_observations", type=int, default=3)
++    parse.add_argument("--gmmap_merge_observations", type=int, default=0)
+     parse.add_argument("--gmmap_projection_sigma", type=float, default=0.0)
+     parse.add_argument("--gmmap_projection_sigma_margin", type=float, default=0.05)
+     parse.add_argument("--gmmap_raycast_frustum_margin_m", type=float, default=0.05)

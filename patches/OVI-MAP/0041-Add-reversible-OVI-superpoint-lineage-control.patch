@@ -1,0 +1,374 @@
+From b1f661e2733b558803bfc3dac7b3c7575e3b44e7 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 6 Aug 2026 12:23:31 +0000
+Subject: [PATCH] Add reversible OVI superpoint lineage control
+
+---
+ scripts/backend_runtime.py            | 143 ++++++++++++++++++++++----
+ scripts/panoptic_mapping_.py          |  11 +-
+ scripts/tests/test_backend_runtime.py |  72 +++++++++++++
+ 3 files changed, 204 insertions(+), 22 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index b5a5248..707cd6d 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -238,16 +238,19 @@ class BackendRuntime:
+         self.backend_name = backend_name
+         self.gmmap_condition = gmmap_condition
+         self.gsm_node = gsm_node
+-        if gmmap_association_source not in ("native", "ovi_shadow"):
++        ovi_association_sources = ("ovi_shadow", "ovi_label_lineage")
++        if gmmap_association_source not in ("native",) + ovi_association_sources:
+             raise ValueError("unknown GMMap association source: {}".format(
+                 gmmap_association_source
+             ))
+-        if gmmap_association_source == "ovi_shadow" and backend_name != "gmmap_instance":
++        if gmmap_association_source in ovi_association_sources and backend_name != "gmmap_instance":
+             raise ValueError("OVI shadow association requires the GMMap backend")
+-        if gmmap_association_source == "ovi_shadow" and gmmap_condition != "common_surface":
++        if gmmap_association_source in ovi_association_sources and gmmap_condition != "common_surface":
+             raise ValueError("OVI shadow association is a common-surface control only")
+         self.gmmap_association_source = gmmap_association_source
+         self._ovi_to_internal_instance = {}
++        self._ovi_superpoint_parent = {}
++        self._ovi_label_to_global_instance = {}
+         self._ovi_association_frames = 0
+         self._ovi_association_redirects = 0
+         self._ovi_association_split_conflicts = 0
+@@ -626,7 +629,10 @@ class BackendRuntime:
+             timings = self._last_runtime_timing_us = {}
+         timings["runtime_common_surface_us"] = 0
+         timings["runtime_ovi_association_shadow_us"] = 0
+-        if getattr(self, "gmmap_association_source", "native") == "ovi_shadow":
++        association_source = getattr(
++            self, "gmmap_association_source", "native"
++        )
++        if association_source in ("ovi_shadow", "ovi_label_lineage"):
+             # OVI owns only the online identity decision.  GMMap independently
+             # integrates depth and is the sole source of final raycast labels.
+             started = time.perf_counter()
+@@ -638,7 +644,46 @@ class BackendRuntime:
+                 "runtime_common_surface_us"
+             ]
+             packet = self._surface_backend.frame_instance_associations()
++            if not hasattr(self, "_ovi_superpoint_parent"):
++                self._ovi_superpoint_parent = {}
++            if not hasattr(self, "_ovi_label_to_global_instance"):
++                self._ovi_label_to_global_instance = {}
++            superpoint_merges = tuple(
++                (int(source), int(target))
++                for source, target in packet.get("superpoint_merges", ())
++            )
++
++            def resolve_superpoint(label):
++                label = int(label)
++                parent = self._ovi_superpoint_parent.setdefault(label, label)
++                while parent != self._ovi_superpoint_parent.setdefault(
++                    parent, parent
++                ):
++                    parent = self._ovi_superpoint_parent[parent]
++                current = label
++                while self._ovi_superpoint_parent[current] != parent:
++                    following = self._ovi_superpoint_parent[current]
++                    self._ovi_superpoint_parent[current] = parent
++                    current = following
++                return parent
++
++            for source, target in superpoint_merges:
++                source_root = resolve_superpoint(source)
++                target_root = resolve_superpoint(target)
++                if source_root != target_root:
++                    self._ovi_superpoint_parent[source_root] = target_root
+             split_conflicts = list(packet.get("instance_split_conflicts", ()))
++            normalized_split_conflicts = [
++                {
++                    "previous_instance_id": int(
++                        item["previous_instance_id"]
++                    ),
++                    "current_instance_ids": sorted(
++                        int(value) for value in item["current_instance_ids"]
++                    ),
++                }
++                for item in split_conflicts
++            ]
+             self._ovi_association_split_conflicts += len(split_conflicts)
+             # A partial superpoint reassignment is not a whole-object alias.
+             # Current entities still receive the exact new OVI ID below; old
+@@ -674,7 +719,7 @@ class BackendRuntime:
+                 value <= 0 for value in ovi_ids
+             )
+             self._ovi_superpoint_merges += len(
+-                packet.get("superpoint_merges", ())
++                superpoint_merges
+             )
+             internal_ids = []
+             for ovi_id in ovi_ids:
+@@ -686,20 +731,69 @@ class BackendRuntime:
+                         self.backend.allocate_external_instance()
+                     )
+                 internal_ids.append(self._ovi_to_internal_instance[ovi_id])
++            segment_labels = tuple(
++                resolve_superpoint(value)
++                for value in packet.get("segment_superpoint_labels", ())
++            )
++            if association_source == "ovi_label_lineage":
++                assignments = {}
++                for label, ovi_id in packet.get(
++                    "label_instance_assignments", ()
++                ):
++                    label = resolve_superpoint(label)
++                    ovi_id = int(ovi_id)
++                    if label <= 0 or ovi_id <= 0:
++                        continue
++                    previous = assignments.get(label)
++                    if previous is not None and previous != ovi_id:
++                        raise RuntimeError(
++                            "OVI emitted conflicting instance IDs for superpoint {}"
++                            .format(label)
++                        )
++                    assignments[label] = ovi_id
++                    if ovi_id not in self._ovi_to_internal_instance:
++                        self._ovi_to_internal_instance[ovi_id] = (
++                            self.backend.allocate_external_instance()
++                        )
++                self._ovi_label_to_global_instance = assignments
++                known_labels = set(self._ovi_superpoint_parent)
++                known_labels.update(self._ovi_superpoint_parent.values())
++                known_labels.update(segment_labels)
++                label_to_internal = {}
++                for label in sorted(known_labels):
++                    root = resolve_superpoint(label)
++                    ovi_id = assignments.get(root, 0)
++                    if ovi_id > 0:
++                        label_to_internal[int(label)] = (
++                            self._ovi_to_internal_instance[ovi_id]
++                        )
++                self.backend.set_external_evidence_label_map(label_to_internal)
++                for label, ovi_id in zip(segment_labels, ovi_ids):
++                    expected = assignments.get(resolve_superpoint(label), 0)
++                    if ovi_id > 0 and expected != ovi_id:
++                        raise RuntimeError(
++                            "segment/global OVI association disagrees with label resolver"
++                        )
+             self._ovi_association_audit.append({
+-                "event": "ovi-shadow-forced-assignment",
++                "event": (
++                    "ovi-shadow-label-lineage-assignment"
++                    if association_source == "ovi_label_lineage"
++                    else "ovi-shadow-forced-assignment"
++                ),
+                 "frame_id": int(frame.frame_id),
+-                "segment_superpoint_labels": [
+-                    int(value)
+-                    for value in packet.get("segment_superpoint_labels", ())
+-                ],
++                "association_source": association_source,
++                "segment_superpoint_labels": list(segment_labels),
+                 "ovi_global_instance_ids": list(ovi_ids),
+                 "gmmap_internal_instance_ids": list(internal_ids),
+                 "instance_redirects": [list(item) for item in redirects],
+                 "superpoint_merges": [
+                     [int(source), int(target)]
+-                    for source, target in packet.get("superpoint_merges", ())
++                    for source, target in superpoint_merges
+                 ],
++                "partial_split_conflicts": normalized_split_conflicts,
++                "active_label_assignments": len(
++                    self._ovi_label_to_global_instance
++                ),
+             })
+             started = time.perf_counter()
+             self.backend.integrate_geometry(frame)
+@@ -707,9 +801,14 @@ class BackendRuntime:
+                 (time.perf_counter() - started) * 1.0e6
+             )
+             started = time.perf_counter()
+-            result = self.backend.integrate_instance_evidence_assigned(
+-                frame, internal_ids
+-            )
++            if association_source == "ovi_label_lineage":
++                result = self.backend.integrate_instance_evidence_labeled(
++                    frame, internal_ids, segment_labels
++                )
++            else:
++                result = self.backend.integrate_instance_evidence_assigned(
++                    frame, internal_ids
++                )
+             timings["runtime_backend_evidence_us"] = int(
+                 (time.perf_counter() - started) * 1.0e6
+             )
+@@ -900,7 +999,8 @@ class BackendRuntime:
+             surface = self._surface_backend.memory_breakdown()
+             control_key = (
+                 "ovi_association_shadow"
+-                if getattr(self, "gmmap_association_source", "native") == "ovi_shadow"
++                if getattr(self, "gmmap_association_source", "native")
++                in ("ovi_shadow", "ovi_label_lineage")
+                 else "common_surface_tsdf_control"
+             )
+             result[control_key] = surface
+@@ -918,7 +1018,9 @@ class BackendRuntime:
+             key: int(value)
+             for key, value in getattr(self, "_last_runtime_timing_us", {}).items()
+         })
+-        if getattr(self, "gmmap_association_source", "native") == "ovi_shadow":
++        if getattr(self, "gmmap_association_source", "native") in (
++            "ovi_shadow", "ovi_label_lineage"
++        ):
+             result.update({
+                 "ovi_association_frames": self._ovi_association_frames,
+                 "ovi_association_redirects": self._ovi_association_redirects,
+@@ -931,6 +1033,9 @@ class BackendRuntime:
+                 "ovi_association_active_ids": len(set(
+                     self._ovi_to_internal_instance.values()
+                 )),
++                "ovi_association_superpoint_lineage_labels": len(
++                    getattr(self, "_ovi_superpoint_parent", {})
++                ),
+             })
+         if (
+             self.backend_name == "gmmap_instance"
+@@ -939,7 +1044,8 @@ class BackendRuntime:
+         ):
+             prefix = (
+                 "ovi_association_shadow_"
+-                if getattr(self, "gmmap_association_source", "native") == "ovi_shadow"
++                if getattr(self, "gmmap_association_source", "native")
++                in ("ovi_shadow", "ovi_label_lineage")
+                 else "common_surface_tsdf_"
+             )
+             for key, value in self._surface_backend.statistics().items():
+@@ -965,7 +1071,8 @@ class BackendRuntime:
+             ):
+                 control_key = (
+                     "ovi_association_shadow"
+-                    if getattr(self, "gmmap_association_source", "native") == "ovi_shadow"
++                    if getattr(self, "gmmap_association_source", "native")
++                    in ("ovi_shadow", "ovi_label_lineage")
+                     else "common_surface_tsdf_control"
+                 )
+                 surface_result = self._surface_backend.save_artifacts(
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 749ded1..0f01b83 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -264,10 +264,13 @@ def parse_args():
+         "--gmmap_condition", choices=("common_surface", "full_gmmap"),
+         default="common_surface")
+     parse.add_argument(
+-        "--gmmap_association_source", choices=("native", "ovi_shadow"),
++        "--gmmap_association_source",
++        choices=("native", "ovi_shadow", "ovi_label_lineage"),
+         default="native",
+-        help=("identity owner for GMMap evidence; ovi_shadow retains official "
+-              "OVI online association but never its LabelVoxel raycast labels"),
++        help=("identity owner for GMMap evidence; ovi_shadow writes causal global "
++              "IDs, while ovi_label_lineage stores stable superpoint evidence and "
++              "resolves it through the current OVI mapping; neither reuses "
++              "LabelVoxel raycast labels"),
+     )
+     parse.add_argument(
+         "--gmmap_common_surface_cache", default=None,
+@@ -599,7 +602,7 @@ def main(args):
+     uses_tsdf = args.map_backend == "ovi_tsdf" or (
+         args.gmmap_condition == "common_surface"
+         and args.gmmap_common_surface_cache is None
+-    ) or args.gmmap_association_source == "ovi_shadow"
++    ) or args.gmmap_association_source in ("ovi_shadow", "ovi_label_lineage")
+     if uses_tsdf:
+         gsm_node = consistent_gsm.GlobalSegmentMap_py(
+             log_file, task,
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index cd324da..0e44990 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -167,6 +167,13 @@ class AssignedGMMapBackend:
+         self.calls.append(("assigned", frame, tuple(ids)))
+         return tuple(ids)
+ 
++    def set_external_evidence_label_map(self, mapping):
++        self.calls.append(("resolver", dict(mapping)))
++
++    def integrate_instance_evidence_labeled(self, frame, ids, labels):
++        self.calls.append(("labeled", frame, tuple(ids), tuple(labels)))
++        return tuple(ids)
++
+ 
+ def test_ovi_shadow_owns_identity_but_gmmap_owns_evidence_and_decode():
+     runtime = BackendRuntime.__new__(BackendRuntime)
+@@ -192,6 +199,71 @@ def test_ovi_shadow_owns_identity_but_gmmap_owns_evidence_and_decode():
+     assert runtime._ovi_association_frames == 1
+ 
+ 
++def test_ovi_label_lineage_reassigns_one_superpoint_without_object_merge():
++    class LineageShadow:
++        def __init__(self):
++            self.index = 0
++
++        def integrate(self, frame):
++            pass
++
++        def frame_instance_associations(self):
++            packets = (
++                {
++                    "segment_superpoint_labels": [101, 102],
++                    "segment_global_instance_ids": [12, 12],
++                    "label_instance_assignments": [(101, 12), (102, 12)],
++                    "superpoint_merges": [],
++                    "instance_redirects": [],
++                    "instance_split_conflicts": [],
++                },
++                {
++                    "segment_superpoint_labels": [101, 102],
++                    "segment_global_instance_ids": [12, 13],
++                    "label_instance_assignments": [(101, 12), (102, 13)],
++                    "superpoint_merges": [],
++                    "instance_redirects": [],
++                    "instance_split_conflicts": [{
++                        "previous_instance_id": 12,
++                        "current_instance_ids": {12, 13},
++                    }],
++                },
++            )
++            packet = packets[self.index]
++            self.index += 1
++            return packet
++
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "common_surface"
++    runtime.gmmap_association_source = "ovi_label_lineage"
++    runtime.backend = AssignedGMMapBackend()
++    runtime._surface_backend = LineageShadow()
++    runtime._ovi_to_internal_instance = {}
++    runtime._ovi_superpoint_parent = {}
++    runtime._ovi_label_to_global_instance = {}
++    runtime._ovi_association_frames = 0
++    runtime._ovi_association_redirects = 0
++    runtime._ovi_association_split_conflicts = 0
++    runtime._ovi_association_segments = 0
++    runtime._ovi_association_background_segments = 0
++    runtime._ovi_superpoint_merges = 0
++    runtime._ovi_association_audit = []
++
++    runtime.integrate(SimpleNamespace(frame_id=0))
++    runtime.integrate(SimpleNamespace(frame_id=1))
++
++    labeled = [call for call in runtime.backend.calls if call[0] == "labeled"]
++    assert labeled[0][2] == (1, 1)
++    assert labeled[0][3] == (101, 102)
++    assert labeled[1][2] == (1, 2)
++    assert labeled[1][3] == (101, 102)
++    resolvers = [call[1] for call in runtime.backend.calls if call[0] == "resolver"]
++    assert resolvers == [{101: 1, 102: 1}, {101: 1, 102: 2}]
++    assert not any(call[0] == "merge" for call in runtime.backend.calls)
++    assert runtime._ovi_association_split_conflicts == 1
++
++
+ def test_fixed_common_surface_skips_per_frame_control_integration(tmp_path):
+     cache_path = tmp_path / "fixed.ply"
+     cache_path.write_bytes(b"placeholder")
+-- 
+2.25.1
+

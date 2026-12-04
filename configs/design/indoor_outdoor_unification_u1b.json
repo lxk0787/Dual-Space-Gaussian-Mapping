@@ -1,0 +1,13 @@
+{
+  "schema": "unified-gaussian-query-u1b-development-v1",
+  "parent": "indoor_outdoor_unification_u1.json",
+  "algorithm": "sum core posterior C @ A @ R before argmax",
+  "reason": "U1 winner-count merger promotes ambiguous point posteriors to certain positive evidence",
+  "threshold_changes": {},
+  "selection": "four declared development trajectories, seed 0",
+  "unmodified": ["geometry", "tracking", "semantic labels", "semantic confidences", "surface coordinates", "evaluation code", "merge thresholds"],
+  "unknown_policy": "counts in full core support denominator; not an object vote",
+  "online_claim": false,
+  "default_promotion": false,
+  "pass_condition": "all U1 non-regression metrics; no scene-wise fallback"
+}

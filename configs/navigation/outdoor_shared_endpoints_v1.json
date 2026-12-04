@@ -1,0 +1,22 @@
+{
+  "schema": "outdoor_shared_valid_endpoints_development_v1",
+  "scenes": ["kitti360-0000", "semantickitti-0008"],
+  "region_arc_length_quantiles": [0.3333333333333333, 0.6666666666666666],
+  "workspace_horizontal_half_extent_m": 18.0,
+  "workspace_vertical_half_extent_m": 2.0,
+  "endpoint_pool_seed": 20261013,
+  "endpoint_pool_target": 256,
+  "endpoint_max_proposals": 12000,
+  "distance_bins_m": [[2.0, 8.0], [8.0, 16.0], [16.0, 32.0]],
+  "queries_per_distance_bin_seed": 10,
+  "planning_seeds": [0, 1, 2],
+  "methods": ["uniform_prm", "free_center_prm", "dual_certificate_graph"],
+  "roadmap_nodes": 500,
+  "roadmap_neighbors": 16,
+  "robot_semiaxes_m": [0.12, 0.10, 0.08],
+  "occupied_sigma": 2.0,
+  "free_sigma": 2.0,
+  "collision_outer_bound": "portfolio",
+  "task_policy": "Uniform volume rejection by common point-body and known-free checker; no connectivity/shortest-path filtering. Different tasks from old camera-pose diagnostic, which remains unchanged.",
+  "scope": "Two preregistered regions along each complete frozen-map trajectory, not full-sequence global navigation. Fixed-orientation 3D translation, not road-vehicle planning or an official paper reproduction."
+}

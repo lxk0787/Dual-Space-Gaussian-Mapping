@@ -1,0 +1,60 @@
+From 0d037fd88e217247d8af2538e84544b8402c488f Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 7 Aug 2026 14:44:46 +0000
+Subject: [PATCH] Expose local lineage conflict consensus
+
+---
+ scripts/backend_runtime.py   | 4 ++++
+ scripts/panoptic_mapping_.py | 7 +++++++
+ 2 files changed, 11 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 01c1274..d341945 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -165,6 +165,7 @@ class BackendRuntime:
+         gmmap_lineage_gmm_effective_view_cap=8,
+         gmmap_lineage_gmm_budget_rebalance_interval=10,
+         gmmap_lineage_gmm_budget_maintenance_operations=16,
++        gmmap_lineage_gmm_conflict_consensus_ratio=0.0,
+         gmmap_preserve_ovi_semantic_raycast=False,
+         gmmap_final_ovi_surface_compaction=False,
+         gmmap_online_ovi_surface_gmm=False,
+@@ -610,6 +611,9 @@ class BackendRuntime:
+                     lineage_gmm_budget_maintenance_operations=(
+                         gmmap_lineage_gmm_budget_maintenance_operations
+                     ),
++                    lineage_gmm_conflict_consensus_ratio=(
++                        gmmap_lineage_gmm_conflict_consensus_ratio
++                    ),
+                     lineage_gmm_external_validity_resolver=(
+                         gmmap_online_ovi_surface_incremental
+                     ),
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 0e5a420..dc33447 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -235,6 +235,10 @@ def parse_args():
+         "--gmmap_lineage_gmm_budget_maintenance_operations", type=int,
+         default=16,
+     )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_conflict_consensus_ratio", type=float,
++        default=0.0,
++    )
+     parse.add_argument("--gmmap_preserve_ovi_semantic_raycast", action="store_true")
+     parse.add_argument("--gmmap_final_ovi_surface_compaction", action="store_true")
+     parse.add_argument("--gmmap_online_ovi_surface_gmm", action="store_true")
+@@ -878,6 +882,9 @@ def main(args):
+         gmmap_lineage_gmm_budget_maintenance_operations=(
+             args.gmmap_lineage_gmm_budget_maintenance_operations
+         ),
++        gmmap_lineage_gmm_conflict_consensus_ratio=(
++            args.gmmap_lineage_gmm_conflict_consensus_ratio
++        ),
+         gmmap_preserve_ovi_semantic_raycast=(
+             args.gmmap_preserve_ovi_semantic_raycast
+         ),
+-- 
+2.25.1
+

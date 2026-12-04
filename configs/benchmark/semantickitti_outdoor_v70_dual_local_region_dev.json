@@ -1,0 +1,14 @@
+{
+  "extends": "semantickitti_outdoor_v69_causal_abstention_dev.json",
+  "condition": "v70 v63 dense-mask object descriptors plus v69 independent fine semantic branch",
+  "segmentation": {"lightweight": {
+    "region_descriptor_provider": "dense_mask_naclip_reduced_kk_gaussian_v1"
+  }},
+  "protocol": {
+    "scope": "SemanticKITTI08 dev first100 seed0 only; one descriptor change relative v69",
+    "descriptor_change": "Same existing B32 object checkpoint, dense reduced-KK fractional-mask pooling replaces crop CLS. B16 scalar fine evidence uses its own text, never enters object bank or Gaussian features.",
+    "bank_policy": "New bank only, incompatible with masked-crop descriptor banks; do not resume old bank",
+    "reason": "Earlier v63 improved dev instance support; test combination without changing tracking, geometry or confidence thresholds",
+    "report": "Retain all negative outcomes and stage timings; not a heldout result or official NACLIP system"
+  }
+}

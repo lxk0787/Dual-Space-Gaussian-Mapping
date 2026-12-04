@@ -1,0 +1,53 @@
+{
+  "schema": "unified-object-field-design-v1",
+  "status": "engineering_and_frozen_surface_parity_only",
+  "reference_commit": "b0b5fad",
+  "reference_conditions": {
+    "indoor": "indoor_ovi_instance_gmm_2048_incremental_v25_responsibility_decoder",
+    "outdoor": "R on frozen U18/B18 hybrid semantics"
+  },
+  "target": "shared causal geometry / identity / object-language architecture, not an indoor/outdoor dispatch wrapper",
+  "shared_operators": {
+    "geometry_to_identity": "P(point,object) = A(point,occupied_support) @ R(occupied_support,object)",
+    "unknown": "1 - sum(P); discarded mass is never reassigned",
+    "language": "object prototypes and text must share encoder/checkpoint/preprocessing space",
+    "geometry": "native occupied/free remains separate from responsibility",
+    "free_identity_or_language": false,
+    "per_gaussian_language_vectors": false
+  },
+  "compatibility_phase": {
+    "change_tracking": false,
+    "change_geometry": false,
+    "change_frontend_or_vlm": false,
+    "change_export_or_evaluator": false,
+    "indoor_policy": "existing logsumexp / CPU and Torch arithmetic preserved",
+    "outdoor_policy": "existing normalized lift and hard-parent R decoding preserved",
+    "claim_full_algorithm_unification": false
+  },
+  "development": {
+    "replica": ["office0", "room0"],
+    "kitti360": ["0000"],
+    "semantickitti": ["08"],
+    "frames": "entire existing registered selected-frame list; not 50-frame selection",
+    "accuracy_seeds": [0, 1, 2],
+    "initial_parity_seed": 0,
+    "maximum_gpus": 2,
+    "test_aggregate_tuning": false
+  },
+  "gates": {
+    "compatibility": "exact changed-kernel output equality on full frozen surfaces, plus lifecycle tests",
+    "candidate": "every development scene and seed nonregressing for all required accuracy/error metrics",
+    "numerical_tolerance": 1e-12,
+    "macro_compensation": false,
+    "missing_or_nonfinite_required_metric": "block",
+    "input_protocol_hash_mismatch": "block",
+    "publication": "new online/replay parity required for any changed causal update or readout"
+  },
+  "not_yet_unified": [
+    "OVI identity formation vs native Gaussian evidence graph",
+    "identity-conditioned component ownership vs shared-parent top-K evidence",
+    "OVI object SigLIP aggregation vs outdoor hybrid region/structure semantics",
+    "indoor TSDF identity and common surface vs outdoor native export",
+    "sensor scales and region adapters (these may remain explicit sensor configuration)"
+  ]
+}

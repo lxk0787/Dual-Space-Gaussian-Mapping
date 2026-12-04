@@ -1,0 +1,144 @@
+From f6c1d483bfe4413fdba1a72af88687a07ce11912 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Wed, 5 Aug 2026 09:46:48 +0000
+Subject: [PATCH] perf: expose backend stage timings
+
+---
+ scripts/backend_runtime.py   | 50 +++++++++++++++++++++++++++++++++---
+ scripts/panoptic_mapping_.py |  7 +++++
+ 2 files changed, 54 insertions(+), 3 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index c32862b..1a5fd80 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -3,6 +3,7 @@
+ import logging
+ from pathlib import Path
+ import sys
++import time
+ 
+ import numpy as np
+ from plyfile import PlyData, PlyElement
+@@ -205,6 +206,11 @@ class BackendRuntime:
+         self.gmmap_condition = gmmap_condition
+         self.gsm_node = gsm_node
+         self.last_surface_path = None
++        self._last_runtime_timing_us = {
++            "runtime_common_surface_us": 0,
++            "runtime_backend_geometry_us": 0,
++            "runtime_backend_evidence_us": 0,
++        }
+         self._surface_backend = OviTsdfBackend(gsm_node)
+         if backend_name == "ovi_tsdf":
+             self.backend = self._surface_backend
+@@ -473,6 +479,10 @@ class BackendRuntime:
+         return self.backend.prepare_association_prediction(frame)
+ 
+     def integrate(self, frame):
++        timings = getattr(self, "_last_runtime_timing_us", None)
++        if timings is None:
++            timings = self._last_runtime_timing_us = {}
++        timings["runtime_common_surface_us"] = 0
+         if (
+             self.backend_name == "gmmap_instance"
+             and self.gmmap_condition == "common_surface"
+@@ -480,14 +490,31 @@ class BackendRuntime:
+             # Geometry-only common-surface control. The TSDF node receives the
+             # same segments, but no TSDF raycast/LabelVoxel value is ever read by
+             # GMMap association or reprojection.
++            started = time.perf_counter()
+             self._surface_backend.integrate(frame)
+-        return self.backend.integrate(frame)
++            timings["runtime_common_surface_us"] = int(
++                (time.perf_counter() - started) * 1.0e6
++            )
++        started = time.perf_counter()
++        result = self.backend.integrate(frame)
++        timings["runtime_backend_evidence_us"] = int(
++            (time.perf_counter() - started) * 1.0e6
++        )
++        return result
+ 
+     def integrate_geometry(self, frame):
+         """Integrate GMMap depth before current-frame entity fusion."""
+         if self.backend_name != "gmmap_instance":
+             raise AssertionError("GMMap structural geometry requested by OVI backend")
+-        return self.backend.integrate_geometry(frame)
++        started = time.perf_counter()
++        result = self.backend.integrate_geometry(frame)
++        timings = getattr(self, "_last_runtime_timing_us", None)
++        if timings is None:
++            timings = self._last_runtime_timing_us = {}
++        timings["runtime_backend_geometry_us"] = int(
++            (time.perf_counter() - started) * 1.0e6
++        )
++        return result
+ 
+     def structural_regions(self, frame, config=None):
+         if self.backend_name != "gmmap_instance":
+@@ -498,11 +525,24 @@ class BackendRuntime:
+         """Write fused entity evidence and, if needed, common-surface geometry."""
+         if self.backend_name != "gmmap_instance":
+             raise AssertionError("split GMMap evidence requested by OVI backend")
++        timings = getattr(self, "_last_runtime_timing_us", None)
++        if timings is None:
++            timings = self._last_runtime_timing_us = {}
++        timings["runtime_common_surface_us"] = 0
+         if self.gmmap_condition == "common_surface":
+             # The common TSDF sees fused segment geometry, but its LabelVoxel is
+             # never read by GMMap association or structural segmentation.
++            started = time.perf_counter()
+             self._surface_backend.integrate(frame)
+-        return self.backend.integrate_instance_evidence(frame)
++            timings["runtime_common_surface_us"] = int(
++                (time.perf_counter() - started) * 1.0e6
++            )
++        started = time.perf_counter()
++        result = self.backend.integrate_instance_evidence(frame)
++        timings["runtime_backend_evidence_us"] = int(
++            (time.perf_counter() - started) * 1.0e6
++        )
++        return result
+ 
+     def raycast_instances(self, frame):
+         return self.backend.raycast_instances(frame)
+@@ -616,6 +656,10 @@ class BackendRuntime:
+             result = dict(self.backend.statistics())
+         else:
+             result = {}
++        result.update({
++            key: int(value)
++            for key, value in getattr(self, "_last_runtime_timing_us", {}).items()
++        })
+         if (
+             self.backend_name == "gmmap_instance"
+             and self.gmmap_condition == "common_surface"
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 4997dae..647f7a0 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -1191,6 +1191,10 @@ def main(args):
+                 'frame_id', 'latency_s', 'integration_s', 'structure_s',
+                 'entity_fusion_s', 'raycast_s', 'vlm_s', 'vlm_queries'
+             ]
++            fields.extend(sorted(
++                key for key in set().union(*(record.keys() for record in frame_metrics))
++                if key.startswith(('timing_', 'runtime_', 'structure_timing_'))
++            ))
+             writer = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
+             writer.writeheader()
+             writer.writerows(frame_metrics)
+@@ -1198,6 +1202,9 @@ def main(args):
+             fields = sorted(set().union(*(record.keys() for record in frame_metrics)) - {
+                 'latency_s', 'integration_s', 'structure_s', 'entity_fusion_s',
+                 'raycast_s', 'vlm_s', 'vlm_queries'
++            } - {
++                key for key in set().union(*(record.keys() for record in frame_metrics))
++                if key.startswith(('timing_', 'runtime_', 'structure_timing_'))
+             })
+             writer = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
+             writer.writeheader()
+-- 
+2.25.1
+

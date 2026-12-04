@@ -1,0 +1,18 @@
+{
+  "extends": "outdoor_unified_u3_missing_taxonomy_v1.json",
+  "condition": "U6 Downtown-only crossed control: frozen U3 lightweight observations with historical v17 native geometry scales; not the historical heavy frontend",
+  "gmmap": {
+    "frame_max_scale": 10,
+    "fusion_max_scale": 20,
+    "minimum_pixels": 200,
+    "minimum_lines": 8,
+    "noise_threshold_m": 0.5
+  },
+  "provenance": {
+    "candidate": "U6",
+    "source": "/runs/tartanground-outdoor-view-consistency-v17-dev/Downtown/seed-0/resolved_config.json",
+    "selection": "Previously motivated crossed frontend/geometry control, not new per-class threshold fitting; compare only full Downtown first",
+    "unchanged": "U3 frontend cadence, models, frame manifest, decoder, local modes and evaluation; no U4/U5 changes",
+    "development_gate": "semantic mIoU loss<=0.005 and fmiou loss<=0.01 against U3, and either total serialized bytes reduce>=20% or integration time reduces>=30%; otherwise do not expand"
+  }
+}

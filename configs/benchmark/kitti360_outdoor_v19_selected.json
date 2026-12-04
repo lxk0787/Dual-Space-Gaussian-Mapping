@@ -1,0 +1,17 @@
+{
+  "extends": "kitti360_outdoor_v19_parent_surface_dev.json",
+  "condition": "KITTI-360 outdoor v19 selected: v17 semantic graph with native occupied-parent dominant support",
+  "status": "selected on sequence 0000 development only; freeze before held-out sequence 0002/0005",
+  "development_record": {
+    "selection": "single export-consistency change passed all pre-registered sequence-0000 gates",
+    "selected_semantic_miou": 0.32719602748540916,
+    "selected_semantic_category_miou": 0.5057229746193636,
+    "selected_instance_ap25": 0.518560606060606,
+    "selected_instance_ap50": 0.07453484015984016,
+    "raw_root": "/runs/kitti360-v19-dev/parent-surface/seq0000/seed-0",
+    "rejected_controls": {
+      "support_aabb": "recovers point associations but regresses AP25 and costs 73.8M candidate tests",
+      "plane_aware_connected_components": "building AP50 remains zero; persistent structure identity is required"
+    }
+  }
+}

@@ -1,0 +1,1704 @@
+{
+  "summary": [
+    {
+      "method": "splat_ground",
+      "requests": 900,
+      "original_acceptances": 888,
+      "original_rejections": 12,
+      "additionally_certified_by_subdivision": 0,
+      "certified_after_refinement": 888,
+      "positive_contact_rejections": 12,
+      "unresolved_rejections": 0
+    },
+    {
+      "method": "splat_clearance_corridor",
+      "requests": 900,
+      "original_acceptances": 900,
+      "original_rejections": 0,
+      "additionally_certified_by_subdivision": 0,
+      "certified_after_refinement": 900,
+      "positive_contact_rejections": 0,
+      "unresolved_rejections": 0
+    },
+    {
+      "method": "splat_clearance_conic",
+      "requests": 900,
+      "original_acceptances": 900,
+      "original_rejections": 0,
+      "additionally_certified_by_subdivision": 0,
+      "certified_after_refinement": 900,
+      "positive_contact_rejections": 0,
+      "unresolved_rejections": 0
+    },
+    {
+      "method": "rrt_cpu",
+      "requests": 900,
+      "original_acceptances": 877,
+      "original_rejections": 23,
+      "additionally_certified_by_subdivision": 1,
+      "certified_after_refinement": 878,
+      "positive_contact_rejections": 22,
+      "unresolved_rejections": 0
+    },
+    {
+      "method": "rrt_cuda",
+      "requests": 900,
+      "original_acceptances": 877,
+      "original_rejections": 23,
+      "additionally_certified_by_subdivision": 1,
+      "certified_after_refinement": 878,
+      "positive_contact_rejections": 22,
+      "unresolved_rejections": 0
+    }
+  ],
+  "rejections": [
+    {
+      "scene": "hard_01_offset_doors",
+      "method": "rrt_cpu",
+      "seed": 0,
+      "task": 7,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 63.87106021839958,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 15.602442219817654,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.359468925805754,
+          4.3728742987038425,
+          0.55
+        ],
+        "t": 0.08199322909060992,
+        "distance_m": 0.2268658605973236,
+        "surface_clearance_m": -0.0031341394026764002,
+        "segment": 6
+      }
+    },
+    {
+      "scene": "hard_01_offset_doors",
+      "method": "rrt_cpu",
+      "seed": 2,
+      "task": 3,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 63.02644958826606,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 15.376532996744126,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.279263440575722,
+          4.270063241420843,
+          0.55
+        ],
+        "t": 0.6539699158875177,
+        "distance_m": 0.22974988428513068,
+        "surface_clearance_m": -0.0002501157148693256,
+        "segment": 5
+      }
+    },
+    {
+      "scene": "hard_01_offset_doors",
+      "method": "rrt_cuda",
+      "seed": 0,
+      "task": 7,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 63.87106021839958,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 15.602442219817654,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.359468925805754,
+          4.3728742987038425,
+          0.55
+        ],
+        "t": 0.08199322909060992,
+        "distance_m": 0.2268658605973236,
+        "surface_clearance_m": -0.0031341394026764002,
+        "segment": 6
+      }
+    },
+    {
+      "scene": "hard_01_offset_doors",
+      "method": "rrt_cuda",
+      "seed": 2,
+      "task": 3,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 63.02644958826606,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 15.376532996744126,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.279263440575722,
+          4.270063241420843,
+          0.55
+        ],
+        "t": 0.6539699158875177,
+        "distance_m": 0.22974988428513068,
+        "surface_clearance_m": -0.0002501157148693256,
+        "segment": 5
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 0,
+      "task": 0,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 72,
+        "subdivisions": 42,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 14.826148461277095,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 0,
+      "task": 3,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 74,
+        "subdivisions": 39,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 14.981654474906655,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 0,
+      "task": 4,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 75,
+        "subdivisions": 37,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 15.036250756062296,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 0,
+      "task": 5,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 75,
+        "subdivisions": 42,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 15.051778533926859,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 0,
+      "task": 8,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 72,
+        "subdivisions": 37,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 14.924657514241078,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 1,
+      "task": 0,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 71,
+        "subdivisions": 42,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 14.82614424378488,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 1,
+      "task": 4,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 75,
+        "subdivisions": 37,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 15.036218090272174,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 1,
+      "task": 5,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 75,
+        "subdivisions": 42,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 15.05124270392911,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 2,
+      "task": 0,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 72,
+        "subdivisions": 42,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 14.825981967747078,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 2,
+      "task": 4,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 75,
+        "subdivisions": 37,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 15.036364909724169,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 2,
+      "task": 5,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 76,
+        "subdivisions": 39,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 15.051515029183527,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "splat_ground",
+      "seed": 2,
+      "task": 8,
+      "physical_validation": {
+        "valid": false,
+        "reason": "reference_surface_intersection",
+        "span": 71,
+        "subdivisions": 35,
+        "free_hits": 0
+      },
+      "safe_prefix_reason": "reference_surface_intersection",
+      "safe_prefix_goal_distance_m": 14.924388605026733,
+      "classification": "positive_actual_curve_midpoint_contact_within_frozen_tolerance"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 0,
+      "task": 1,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.84349118248923,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 14.591498892393885,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.563394388564326,
+          11.16406968642427,
+          0.55
+        ],
+        "t": 0.2770397023962991,
+        "distance_m": 0.21664383963780953,
+        "surface_clearance_m": -0.013356160362190478,
+        "segment": 6
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 0,
+      "task": 4,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 70.64359132247459,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 15.03850695912929,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.55930816359163,
+          11.17217456932421,
+          0.55
+        ],
+        "t": 0.45994142417093015,
+        "distance_m": 0.2210273892428886,
+        "surface_clearance_m": -0.008972610757111421,
+        "segment": 6
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 0,
+      "task": 7,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 72.7518121898627,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "all_certified",
+      "safe_prefix_goal_distance_m": 0.0,
+      "classification": "refinement_certified_entire_path_original_depth_rejection"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 0,
+      "task": 8,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 74.99770509530818,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 14.924327350546914,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.56241490108455,
+          11.169757548500977,
+          0.55
+        ],
+        "t": 0.45150928805346013,
+        "distance_m": 0.21780377641995424,
+        "surface_clearance_m": -0.012196223580045767,
+        "segment": 7
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 1,
+      "task": 3,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 76.35195173679463,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 14.983817330560445,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.553553124716853,
+          11.16471861182392,
+          0.55
+        ],
+        "t": 0.29232847132095113,
+        "distance_m": 0.22649603224569953,
+        "surface_clearance_m": -0.00350396775430048,
+        "segment": 9
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 2,
+      "task": 1,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 75.68150574645823,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 14.591896033241861,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.556650862627027,
+          11.165336576799595,
+          0.55
+        ],
+        "t": 0.2837852311164045,
+        "distance_m": 0.22341288283621438,
+        "surface_clearance_m": -0.006587117163785627,
+        "segment": 6
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 2,
+      "task": 4,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 75.61189424219653,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 15.03935371408601,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.56133392128937,
+          11.15029902637973,
+          0.5499999999999999
+        ],
+        "t": 0.30959970592687114,
+        "distance_m": 0.21888116151890039,
+        "surface_clearance_m": -0.011118838481099624,
+        "segment": 8
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 2,
+      "task": 5,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.60224850912002,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 15.05305544084329,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.553590509834965,
+          11.168587484987203,
+          0.5499999999999999
+        ],
+        "t": 0.39883357499740446,
+        "distance_m": 0.22657228898343978,
+        "surface_clearance_m": -0.0034277110165602254,
+        "segment": 7
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 2,
+      "task": 9,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.49946141991693,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 14.828063318345695,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.55636964113659,
+          11.16505798325522,
+          0.5500000000000002
+        ],
+        "t": 0.3028625679805973,
+        "distance_m": 0.2236875512852382,
+        "surface_clearance_m": -0.006312448714761804,
+        "segment": 6
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 0,
+      "task": 1,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.84349118248923,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 14.591498892393885,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.563394388564326,
+          11.16406968642427,
+          0.55
+        ],
+        "t": 0.2770397023962991,
+        "distance_m": 0.21664383963780953,
+        "surface_clearance_m": -0.013356160362190478,
+        "segment": 6
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 0,
+      "task": 4,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 70.64359132247459,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 15.03850695912929,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.55930816359163,
+          11.17217456932421,
+          0.55
+        ],
+        "t": 0.45994142417093015,
+        "distance_m": 0.2210273892428886,
+        "surface_clearance_m": -0.008972610757111421,
+        "segment": 6
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 0,
+      "task": 7,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 72.7518121898627,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "all_certified",
+      "safe_prefix_goal_distance_m": 0.0,
+      "classification": "refinement_certified_entire_path_original_depth_rejection"
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 0,
+      "task": 8,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 74.99770509530818,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 14.924327350546914,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.56241490108455,
+          11.169757548500977,
+          0.55
+        ],
+        "t": 0.45150928805346013,
+        "distance_m": 0.21780377641995424,
+        "surface_clearance_m": -0.012196223580045767,
+        "segment": 7
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 1,
+      "task": 3,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 76.35195173679463,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 14.983817330560445,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.553553124716853,
+          11.16471861182392,
+          0.55
+        ],
+        "t": 0.29232847132095113,
+        "distance_m": 0.22649603224569953,
+        "surface_clearance_m": -0.00350396775430048,
+        "segment": 9
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 2,
+      "task": 1,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 75.68150574645823,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 14.591896033241861,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.556650862627027,
+          11.165336576799595,
+          0.55
+        ],
+        "t": 0.2837852311164045,
+        "distance_m": 0.22341288283621438,
+        "surface_clearance_m": -0.006587117163785627,
+        "segment": 6
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 2,
+      "task": 4,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 75.61189424219653,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 15.03935371408601,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.56133392128937,
+          11.15029902637973,
+          0.5499999999999999
+        ],
+        "t": 0.30959970592687114,
+        "distance_m": 0.21888116151890039,
+        "surface_clearance_m": -0.011118838481099624,
+        "segment": 8
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 2,
+      "task": 5,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.60224850912002,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 15.05305544084329,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.553590509834965,
+          11.168587484987203,
+          0.5499999999999999
+        ],
+        "t": 0.39883357499740446,
+        "distance_m": 0.22657228898343978,
+        "surface_clearance_m": -0.0034277110165602254,
+        "segment": 7
+      }
+    },
+    {
+      "scene": "hard_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 2,
+      "task": 9,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.49946141991693,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 14.828063318345695,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          16.55636964113659,
+          11.16505798325522,
+          0.5500000000000002
+        ],
+        "t": 0.3028625679805973,
+        "distance_m": 0.2236875512852382,
+        "surface_clearance_m": -0.006312448714761804,
+        "segment": 6
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cpu",
+      "seed": 0,
+      "task": 2,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.80265550455583,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.576134753369134,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.547986554165984,
+          7.900172965318893,
+          0.5499999999999999
+        ],
+        "t": 0.6883394336073234,
+        "distance_m": 0.22952231719831565,
+        "surface_clearance_m": -0.00047768280168436483,
+        "segment": 12
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cpu",
+      "seed": 0,
+      "task": 4,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 78.35035979247165,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.653336140322452,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.52163682262767,
+          7.965608462653209,
+          0.55
+        ],
+        "t": 0.05653293183707427,
+        "distance_m": 0.22124491974622248,
+        "surface_clearance_m": -0.008755080253777525,
+        "segment": 12
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cpu",
+      "seed": 1,
+      "task": 0,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.26897655901786,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.537572643244475,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.57948666450307,
+          7.873599809778608,
+          0.55
+        ],
+        "t": 0.1431815354153647,
+        "distance_m": 0.22437309880671436,
+        "surface_clearance_m": -0.005626901193285655,
+        "segment": 15
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cpu",
+      "seed": 1,
+      "task": 2,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 74.24040026859947,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.519462216084854,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.581218758048113,
+          7.873074683566414,
+          0.55
+        ],
+        "t": 0.38803095679229377,
+        "distance_m": 0.2236066171274884,
+        "surface_clearance_m": -0.0063933828725116215,
+        "segment": 17
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cpu",
+      "seed": 1,
+      "task": 3,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.67030887350123,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.40583659896,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.65238811068852,
+          7.824034532194273,
+          0.55
+        ],
+        "t": 1.0,
+        "distance_m": 0.2294878834427746,
+        "surface_clearance_m": -0.0005121165572254116,
+        "segment": 14
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cpu",
+      "seed": 1,
+      "task": 6,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 74.48273114908146,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.799249549280784,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.577937324992348,
+          7.880796484494487,
+          0.55
+        ],
+        "t": 0.14485269457019112,
+        "distance_m": 0.22015634553606944,
+        "surface_clearance_m": -0.009843654463930568,
+        "segment": 13
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cpu",
+      "seed": 2,
+      "task": 2,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 76.03450300306707,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.162155671837644,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          22.114414227419488,
+          7.098365256326998,
+          0.55
+        ],
+        "t": 0.512917606660144,
+        "distance_m": 0.22831538812962685,
+        "surface_clearance_m": -0.001684611870373165,
+        "segment": 12
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cpu",
+      "seed": 2,
+      "task": 3,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 75.40092283218345,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.103285928357778,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          22.06365405046014,
+          7.19079911468856,
+          0.55
+        ],
+        "t": 0.45192632249762094,
+        "distance_m": 0.22716169559840768,
+        "surface_clearance_m": -0.0028383044015923287,
+        "segment": 11
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cuda",
+      "seed": 0,
+      "task": 2,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.80265550455583,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.576134753369134,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.547986554165984,
+          7.900172965318893,
+          0.5499999999999999
+        ],
+        "t": 0.6883394336073234,
+        "distance_m": 0.22952231719831565,
+        "surface_clearance_m": -0.00047768280168436483,
+        "segment": 12
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cuda",
+      "seed": 0,
+      "task": 4,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 78.35035979247165,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.653336140322452,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.52163682262767,
+          7.965608462653209,
+          0.55
+        ],
+        "t": 0.05653293183707427,
+        "distance_m": 0.22124491974622248,
+        "surface_clearance_m": -0.008755080253777525,
+        "segment": 12
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cuda",
+      "seed": 1,
+      "task": 0,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.26897655901786,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.537572643244475,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.57948666450307,
+          7.873599809778608,
+          0.55
+        ],
+        "t": 0.1431815354153647,
+        "distance_m": 0.22437309880671436,
+        "surface_clearance_m": -0.005626901193285655,
+        "segment": 15
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cuda",
+      "seed": 1,
+      "task": 2,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 74.24040026859947,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.519462216084854,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.581218758048113,
+          7.873074683566414,
+          0.55
+        ],
+        "t": 0.38803095679229377,
+        "distance_m": 0.2236066171274884,
+        "surface_clearance_m": -0.0063933828725116215,
+        "segment": 17
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cuda",
+      "seed": 1,
+      "task": 3,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 73.67030887350123,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.40583659896,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.65238811068852,
+          7.824034532194273,
+          0.55
+        ],
+        "t": 1.0,
+        "distance_m": 0.2294878834427746,
+        "surface_clearance_m": -0.0005121165572254116,
+        "segment": 14
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cuda",
+      "seed": 1,
+      "task": 6,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 74.48273114908146,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.799249549280784,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          21.577937324992348,
+          7.880796484494487,
+          0.55
+        ],
+        "t": 0.14485269457019112,
+        "distance_m": 0.22015634553606944,
+        "surface_clearance_m": -0.009843654463930568,
+        "segment": 13
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cuda",
+      "seed": 2,
+      "task": 2,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 76.03450300306707,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.162155671837644,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          22.114414227419488,
+          7.098365256326998,
+          0.55
+        ],
+        "t": 0.512917606660144,
+        "distance_m": 0.22831538812962685,
+        "surface_clearance_m": -0.001684611870373165,
+        "segment": 12
+      }
+    },
+    {
+      "scene": "hard_05_warehouse",
+      "method": "rrt_cuda",
+      "seed": 2,
+      "task": 3,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 75.40092283218345,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 9.103285928357778,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          22.06365405046014,
+          7.19079911468856,
+          0.55
+        ],
+        "t": 0.45192632249762094,
+        "distance_m": 0.22716169559840768,
+        "surface_clearance_m": -0.0028383044015923287,
+        "segment": 11
+      }
+    },
+    {
+      "scene": "medium_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 0,
+      "task": 7,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 48.810129830354434,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 12.683864156275646,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          10.403489940989303,
+          5.330415397276919,
+          0.55
+        ],
+        "t": 0.35418015304960915,
+        "distance_m": 0.2167604349350943,
+        "surface_clearance_m": -0.0132395650649057,
+        "segment": 4
+      }
+    },
+    {
+      "scene": "medium_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 0,
+      "task": 9,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 48.713809254242705,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 13.007943146427875,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          10.395182738682033,
+          5.32499442769475,
+          0.55
+        ],
+        "t": 0.2460511867823917,
+        "distance_m": 0.22487273132709706,
+        "surface_clearance_m": -0.005127268672902946,
+        "segment": 4
+      }
+    },
+    {
+      "scene": "medium_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 2,
+      "task": 2,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 47.86191278374455,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 12.87938714788343,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          10.392128657435732,
+          5.315655861352388,
+          0.5500000000000002
+        ],
+        "t": 0.4602294098267453,
+        "distance_m": 0.22791274712624401,
+        "surface_clearance_m": -0.002087252873755996,
+        "segment": 4
+      }
+    },
+    {
+      "scene": "medium_02_serpentine_baffles",
+      "method": "rrt_cpu",
+      "seed": 2,
+      "task": 7,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 50.05569560636623,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 12.68312424734598,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          10.403763903135376,
+          5.335364480537237,
+          0.55
+        ],
+        "t": 0.29646403387044573,
+        "distance_m": 0.21678126498714292,
+        "surface_clearance_m": -0.013218735012857086,
+        "segment": 4
+      }
+    },
+    {
+      "scene": "medium_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 0,
+      "task": 7,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 48.810129830354434,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 12.683864156275646,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          10.403489940989303,
+          5.330415397276919,
+          0.55
+        ],
+        "t": 0.35418015304960915,
+        "distance_m": 0.2167604349350943,
+        "surface_clearance_m": -0.0132395650649057,
+        "segment": 4
+      }
+    },
+    {
+      "scene": "medium_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 0,
+      "task": 9,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 48.713809254242705,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 13.007943146427875,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          10.395182738682033,
+          5.32499442769475,
+          0.55
+        ],
+        "t": 0.2460511867823917,
+        "distance_m": 0.22487273132709706,
+        "surface_clearance_m": -0.005127268672902946,
+        "segment": 4
+      }
+    },
+    {
+      "scene": "medium_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 2,
+      "task": 2,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 47.86191278374455,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 12.87938714788343,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          10.392128657435732,
+          5.315655861352388,
+          0.5500000000000002
+        ],
+        "t": 0.4602294098267453,
+        "distance_m": 0.22791274712624401,
+        "surface_clearance_m": -0.002087252873755996,
+        "segment": 4
+      }
+    },
+    {
+      "scene": "medium_02_serpentine_baffles",
+      "method": "rrt_cuda",
+      "seed": 2,
+      "task": 7,
+      "physical_validation": {
+        "valid": false,
+        "reason": "surface_workspace_or_endpoint_rejected",
+        "endpoint_errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "path_length": 50.05569560636623,
+        "rotation_length_rad": 0.0
+      },
+      "safe_prefix_reason": "surface_or_domain_unresolved",
+      "safe_prefix_goal_distance_m": 12.68312424734598,
+      "classification": "positive_segment_point_contact_within_frozen_tolerance",
+      "witness": {
+        "center": [
+          10.403763903135376,
+          5.335364480537237,
+          0.55
+        ],
+        "t": 0.29646403387044573,
+        "distance_m": 0.21678126498714292,
+        "surface_clearance_m": -0.013218735012857086,
+        "segment": 4
+      }
+    }
+  ],
+  "source_sha256": "1d7b141f6161097a360024e58756da598b6e99d4c2d1e80b2df80f2edd1fa7ed",
+  "semantics": "Frozen primary flags unchanged. Positive witnesses use actual segment points and original triangles. No witness is not proof of clearance; only a completed continuous prefix certificate is credited as refinement.",
+  "sphere_radius_m": 0.23,
+  "contact_tolerance_m": 2.3e-08,
+  "common_prefix_leaf_extent_m": 0.001,
+  "note": "CPU/CUDA duplicates have identical paths; a duplicated witness is not independent evidence. No algorithm/threshold tuning or replanning."
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "status": "office0-gated-confirmation-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v4",
+  "development_scene": "office0",
+  "confirmation_scenes": ["room0", "office2"],
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v3.json",
+  "local_conflict_consensus": {
+    "incremental_model_cell_m": 0.04,
+    "independent_view_ratio": 0.75,
+    "unique_winner_required": true,
+    "ambiguous_policy": "retain all instance supports",
+    "evidence": "capped independent OVI lineage observations; no semantic feature",
+    "selection_source": "office0 only; ratio reused from frozen v10 merge consensus"
+  },
+  "office0_offline_gate": {
+    "instance_miou": 0.2928607955905155,
+    "instance_ap25": 0.5652173913043478,
+    "instance_ap50": 0.3695652173913043,
+    "fragmentation_error": 0.12149439752288782,
+    "interpretation": "diagnostic rebuild from the v3 causal observation state; online rerun required"
+  },
+  "invariants": {
+    "ovi_identity_owner": true,
+    "cropformer_depth_view_coverage_siglip_unchanged": true,
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "gaussian_language_embedding": false,
+    "cross_instance_gmm_component_fusion": false,
+    "final_surface_replacement": false,
+    "whole_scene_runtime_refit": false
+  }
+}

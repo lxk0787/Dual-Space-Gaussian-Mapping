@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "condition": "continuous incremental instance GMM v7",
+  "status": "frozen three-scene seed-0 performance/accuracy validation",
+  "development_scene": "office0",
+  "confirmation_scenes": ["room0", "office2"],
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v4_fast.json",
+  "accuracy_policy": {
+    "persistent_conflict_view_suppression": false,
+    "local_conflict_consensus_ratio": 0.75,
+    "changes_ovi_identity": false
+  },
+  "surface_query": {
+    "query_once_per_1cm_cell": true,
+    "query_representative": "first deterministic raw depth sample in cell",
+    "exact_sufficient_statistics": ["count", "sum_xyz", "outer_sum_upper"]
+  },
+  "storage": {
+    "retain_redundant_raw_1cm_cells": false,
+    "retain_reversible_lineage_4cm_moments": true
+  },
+  "runner_preset": "indoor_ovi_instance_gmm_2048_incremental_v7"
+}

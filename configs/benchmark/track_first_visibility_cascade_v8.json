@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "status": "v8 office0 gate failed on unlabeled; v9 passed office0 and was frozen before mixed/negative office3 validation",
+  "development_scene": "office0",
+  "held_out_validation_scene": "office3",
+  "frames": {"start": 0, "end": 500, "step": 10},
+  "seed": 0,
+  "methods": {
+    "V7": {
+      "preset": "indoor_track_first_continuity_guard_v7",
+      "description": "frozen TrackFirst v7 control"
+    },
+    "V8": {
+      "preset": "indoor_track_first_visibility_cascade_v8",
+      "description": "confirmed-track cascade, visible-support-conditioned affinity, and depth-consistent contradiction gate"
+    },
+    "V9": {
+      "preset": "indoor_track_first_consensus_alias_v9",
+      "description": "V8 plus multi-view consensus alias of retired duplicate tentative tracks"
+    }
+  },
+  "frozen_v9_changes": {
+    "retired_tentative_alias": true,
+    "minimum_support_frames": "reuse minimum_confirmed_observations=3",
+    "hard_negative": "any same-frame cannot-link blocks alias permanently"
+  },
+  "observed_v8_development_result": {
+    "instance_miou": 0.261244878166901,
+    "instance_ap50": 0.2978723404255319,
+    "fragmentation": 0.1801273535205461,
+    "merge": 0.19405683570785037,
+    "unlabeled": 0.4445565918351422,
+    "gate": "failed: unlabeled exceeded v7 + 0.02 by 0.000546"
+  },
+  "observed_v9_development_result": {
+    "instance_miou": 0.26151288746452955,
+    "instance_ap25": 0.574468085106383,
+    "instance_ap50": 0.2978723404255319,
+    "semantic_miou": 0.15434669416171423,
+    "fragmentation": 0.17931298964553777,
+    "merge": 0.1934172160436336,
+    "unlabeled": 0.44265837944570163,
+    "gate": "passed: AP50, fragmentation and merge improved; unlabeled increase versus v7 was 0.018648"
+  },
+  "observed_v9_heldout_office3_result": {
+    "instance_miou": 0.1409201667689175,
+    "instance_ap25": 0.6774193548387096,
+    "instance_ap50": 0.2903225806451613,
+    "semantic_miou": 0.09612962702205964,
+    "fragmentation": 0.057317804575657605,
+    "merge": 0.3061390429095323,
+    "unlabeled": 0.6443800565328487,
+    "verdict": "mixed/negative versus OVI; positive AP25/AP50 delta versus old causal; no parameter changes permitted from this scene"
+  },
+  "frozen_v8_changes": {
+    "confirmed_match_cascade": true,
+    "visibility_conditioned_affinity": true,
+    "visible_contradiction_gate": true,
+    "visible_contradiction_min_fraction": 0.10,
+    "visible_contradiction_max_overlap": 0.02,
+    "visible_contradiction_min_depth_consistency": 0.50
+  },
+  "controlled_inputs": {
+    "rgb_depth_pose": "frozen OVI cache",
+    "cropformer": "frozen OVI cache",
+    "vlm": "siglip-l-16-384",
+    "entity_fusion": "union",
+    "evaluation_surface": "OVI common TSDF surface; labels cannot flow back"
+  },
+  "development_gate": {
+    "v8_ap50_not_below_v7_by_more_than": 0.02,
+    "v8_fragmentation_below_v7": true,
+    "v8_merge_max_increase": 0.02,
+    "v8_unlabeled_max_increase": 0.02,
+    "no_held_out_scene_before_pass": true
+  },
+  "held_out_rule": {
+    "scene": "office3",
+    "no_parameter_changes_after_office0": true,
+    "report_all_failures": true
+  }
+}

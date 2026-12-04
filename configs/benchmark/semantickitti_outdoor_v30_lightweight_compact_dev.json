@@ -1,0 +1,15 @@
+{
+  "extends": "semantickitti_outdoor_v27_lightweight_frontend_dev.json",
+  "condition": "SemanticKITTI lightweight hybrid semantics with compact 64-line organized LiDAR GMMap",
+  "gmmap": {
+    "organized_lidar": {
+      "width": 256
+    }
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "performance_change": "retain all 64 vertical beams while z-buffering adjacent horizontal returns into a 4x256 atlas",
+    "frontend_change": "frozen SegFormer-B0 structure plus keyframe eSAM/OpenCLIP thing proposals",
+    "heldout_sequences_used_for_tuning": false
+  }
+}

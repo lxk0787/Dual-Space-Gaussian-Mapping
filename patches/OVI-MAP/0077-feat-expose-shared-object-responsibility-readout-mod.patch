@@ -1,0 +1,22 @@
+From b3dfac8ec2573617f0100e9d4a29de68823e4f85 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 8 Oct 2026 02:57:21 +0000
+Subject: [PATCH] feat: expose shared object responsibility readout mode
+
+---
+ scripts/panoptic_mapping_.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index f2213b7..56600ef 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -295,7 +295,7 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_lineage_gmm_decode_score_mode",
+         choices=("normalized_likelihood", "occupancy_support",
+-                 "max_occupancy_support",
++                 "max_occupancy_support", "unified_responsibility",
+                  "mahalanobis_support", "max_mahalanobis_support"),
+         default="mahalanobis_support",
+     )

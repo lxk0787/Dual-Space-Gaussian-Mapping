@@ -1,0 +1,25 @@
+\begin{table}[t]
+\centering
+\caption{Mapping results on Replica (eight scenes, 200 frames each).}
+\label{tab:replica}
+\footnotesize\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrr@{}}\toprule
+Metric (\%) $\uparrow$ & OVI-MAP & NACLIP & Trident & ConceptFusion & \textbf{Ours}\\\midrule
+\multicolumn{6}{@{}l}{\textit{Class-agnostic instances}}\\
+mIoU & \textbf{36.4} & 14.9 & 19.1 & 27.9 & \underline{33.7}\\
+mP25 & \underline{76.3} & 3.8 & 11.5 & 4.9 & \textbf{76.6}\\
+mP50 & \textbf{49.8} & 0.8 & 4.1 & 2.2 & \underline{48.2}\\
+\addlinespace[1.5pt]
+\multicolumn{6}{@{}l}{\textit{Semantics}}\\
+mIoU & \underline{27.6} & 14.2 & 23.7 & 19.9 & \textbf{29.9}\\
+fIoU & \underline{46.8} & 15.6 & 39.9 & 34.8 & \textbf{50.7}\\
+mAcc & 32.9 & 22.5 & \underline{33.6} & 27.1 & \textbf{35.4}\\
+\addlinespace[1.5pt]
+\multicolumn{6}{@{}l}{\textit{Semantic instances}}\\
+AP25 & \underline{36.2} & 22.6 & 33.2 & 24.7 & \textbf{39.1}\\
+AP50 & \underline{22.5} & 4.2 & 10.8 & 11.7 & \textbf{24.3}\\
+\midrule
+Map (MB) $\downarrow$ & 635.73 & \underline{176.92} & \underline{176.92} & \underline{176.92} & \textbf{4.44}\\
+\bottomrule\end{tabular*}
+\end{table}

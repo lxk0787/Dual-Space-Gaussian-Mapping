@@ -1,0 +1,207 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 052c640..522ba8b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -27,6 +27,24 @@ option (BUILD_SHARED_LIBS
+ 
+ option (USE_COLIDMAP "Whether to build okvis supportin colour and object's id 'for language based OKVIS' or regular one" ON)
+ 
++# Keep the upstream download behaviour unless an external model directory is
++# selected explicitly.  The external path is intended for reproducible,
++# no-download builds where checkpoints live outside both the source and build
++# trees (for example, under /checkpoints).
++set(OKVIS_MODEL_DIR "" CACHE PATH
++    "External model directory; when set, models are hash-checked and symlinked into the build tree")
++option(OKVIS_DOWNLOAD_MODELS
++       "Download neural-network models at configure time when OKVIS_MODEL_DIR is empty" ON)
++set(OKVIS_MODEL_PROFILE "all" CACHE STRING
++    "Runtime model set prepared from OKVIS_MODEL_DIR: all, findanything, stereo, or depthfusion")
++set_property(CACHE OKVIS_MODEL_PROFILE PROPERTY STRINGS all findanything stereo depthfusion)
++set(OKVIS_DEPTH_MODEL_VARIANT "fast" CACHE STRING
++    "Stereo model selected for depth-model.pt: fast or accuracy")
++set_property(CACHE OKVIS_DEPTH_MODEL_VARIANT PROPERTY STRINGS fast accuracy)
++set(OKVIS_ESAM_MODEL_VARIANT "original" CACHE STRING
++    "eSAM model selected for esam-model.pt: original or fast")
++set_property(CACHE OKVIS_ESAM_MODEL_VARIANT PROPERTY STRINGS original fast)
++
+ set(OKVIS_CXX_STANDARD 17)
+ set(OKVIS_PUBLIC_CXX_FLAGS)
+ if(APPLE)
+@@ -79,8 +97,105 @@ if(USE_NN)
+       set(${result_var} FALSE PARENT_SCOPE)
+   endfunction()
+ 
+-  # Download the models.
+-  message(STATUS "Downloading depth models")
++  if(OKVIS_MODEL_DIR)
++    if(NOT IS_ABSOLUTE "${OKVIS_MODEL_DIR}")
++      message(FATAL_ERROR "OKVIS_MODEL_DIR must be an absolute path: ${OKVIS_MODEL_DIR}")
++    endif()
++    if(NOT IS_DIRECTORY "${OKVIS_MODEL_DIR}")
++      message(FATAL_ERROR "OKVIS_MODEL_DIR does not exist or is not a directory: ${OKVIS_MODEL_DIR}")
++    endif()
++    if(BUILD_ROS2)
++      message(FATAL_ERROR
++        "External models are supported by the native build only. Set BUILD_ROS2=OFF to avoid copying large checkpoints into resources.")
++    endif()
++    if(NOT OKVIS_MODEL_PROFILE MATCHES "^(all|findanything|stereo|depthfusion)$")
++      message(FATAL_ERROR "Invalid OKVIS_MODEL_PROFILE=${OKVIS_MODEL_PROFILE}")
++    endif()
++    if(NOT OKVIS_DEPTH_MODEL_VARIANT MATCHES "^(fast|accuracy)$")
++      message(FATAL_ERROR "Invalid OKVIS_DEPTH_MODEL_VARIANT=${OKVIS_DEPTH_MODEL_VARIANT}")
++    endif()
++    if(NOT OKVIS_ESAM_MODEL_VARIANT MATCHES "^(original|fast)$")
++      message(FATAL_ERROR "Invalid OKVIS_ESAM_MODEL_VARIANT=${OKVIS_ESAM_MODEL_VARIANT}")
++    endif()
++    if(OKVIS_MODEL_PROFILE STREQUAL "findanything" AND NOT USE_COLIDMAP)
++      message(FATAL_ERROR "The findanything model profile requires USE_COLIDMAP=ON")
++    endif()
++
++    function(okvis_link_external_model source_name destination_name expected_hash)
++      set(source_file "${OKVIS_MODEL_DIR}/${source_name}")
++      check_hash("${source_file}" "SHA256=${expected_hash}" source_ok)
++      if(NOT source_ok)
++        if(EXISTS "${source_file}")
++          file(SHA256 "${source_file}" actual_hash)
++          message(FATAL_ERROR
++            "External model hash mismatch for ${source_file}: expected ${expected_hash}, got ${actual_hash}")
++        else()
++          message(FATAL_ERROR
++            "Required external model is missing: ${source_file} (expected SHA256=${expected_hash})")
++        endif()
++      endif()
++
++      set(destination_file "${PROJECT_BINARY_DIR}/${destination_name}")
++      if(EXISTS "${destination_file}" OR IS_SYMLINK "${destination_file}")
++        get_filename_component(existing_target "${destination_file}" REALPATH)
++        get_filename_component(required_target "${source_file}" REALPATH)
++        if(NOT existing_target STREQUAL required_target)
++          message(FATAL_ERROR
++            "Refusing to replace existing model path ${destination_file}; remove it or use a clean build directory")
++        endif()
++      else()
++        execute_process(
++          COMMAND "${CMAKE_COMMAND}" -E create_symlink "${source_file}" "${destination_file}"
++          RESULT_VARIABLE link_result
++          ERROR_VARIABLE link_error)
++        if(NOT link_result EQUAL 0)
++          message(FATAL_ERROR
++            "Could not symlink ${source_file} to ${destination_file}: ${link_error}")
++        endif()
++      endif()
++      message(STATUS "Using external model ${destination_name} -> ${source_file}")
++    endfunction()
++
++    if(OKVIS_MODEL_PROFILE MATCHES "^(all|stereo|depthfusion)$")
++      if(OKVIS_DEPTH_MODEL_VARIANT STREQUAL "fast")
++        okvis_link_external_model(
++          "stereo-indoor-sigma.pt" "depth-model.pt"
++          "75d3a68b0a18e8ff1b20ac1e4b75a094d595c57cf52482485d4e8049782fe4c8")
++      else()
++        okvis_link_external_model(
++          "stereo-mix-sigma.pt" "depth-model.pt"
++          "33e7016865560adca17e4402624abfa495d0016ea0a6fb3091c18ed73f439165")
++      endif()
++    endif()
++    if(OKVIS_MODEL_PROFILE MATCHES "^(all|depthfusion)$")
++      okvis_link_external_model(
++        "mvs-model.pt" "mvs-model.pt"
++        "1f37ee7499b1b38dfdb11208b859cf02c127e5f120e9db3ed34847ff14eb6633")
++    endif()
++    if(OKVIS_MODEL_PROFILE MATCHES "^(all|findanything)$")
++      if(NOT USE_COLIDMAP)
++        message(STATUS "Skipping FindAnything models because USE_COLIDMAP=OFF")
++      else()
++        if(OKVIS_ESAM_MODEL_VARIANT STREQUAL "original")
++          okvis_link_external_model(
++            "esam-model-original.pt" "esam-model.pt"
++            "428d6c0409fffa6f9b5ce713ca635d22b2f4800817c1e4daed323d5c2e38735e")
++        else()
++          okvis_link_external_model(
++            "esam-model-fast.pt" "esam-model.pt"
++            "dd76bfa171b70ea580be5361c04f936051f1be5780e57e369c310c8610c24d0f")
++        endif()
++        okvis_link_external_model(
++          "vl-vision-model.pt" "vl-vision-model.pt"
++          "fbd6423f00f9389a3c9ada9d5b49205ac935afcc6a32230d2c061f057e3907fa")
++      endif()
++    endif()
++  elseif(NOT OKVIS_DOWNLOAD_MODELS)
++    message(FATAL_ERROR
++      "USE_NN=ON with OKVIS_DOWNLOAD_MODELS=OFF requires an absolute OKVIS_MODEL_DIR")
++  else()
++    # Preserve the official configure-time download and model-selection path.
++    message(STATUS "Downloading depth models")
+ 
+   # Get Model for Depth Prediction: Unimatch-accuracy
+   # "stereo-mix-sigma.pt" was used for the VBR dataset
+@@ -208,6 +323,9 @@ if(USE_NN)
+           DESTINATION ${PROJECT_SOURCE_DIR}/resources/)
+     endif()
+   endif()
++  endif()
++elseif(OKVIS_MODEL_DIR)
++  message(FATAL_ERROR "OKVIS_MODEL_DIR requires USE_NN=ON")
+ endif()
+ 
+ if(NOT DO_TIMING)
+@@ -422,28 +540,30 @@ if(BUILD_APPS)
+       SRL::Projection
+     )
+ 
+-    add_executable(okvis2x_app_language_synchronous
+-                   okvis_apps/src/okvis2x_app_network_synchronous.cpp)
+-    target_compile_definitions(okvis2x_app_language_synchronous PUBLIC OKVIS_LANGUAGE_NETWORK_PROCESSOR)
+-    target_link_libraries(okvis2x_app_language_synchronous
+-      okvis_util
+-      okvis_kinematics
+-      okvis_time
+-      okvis_cv
+-      okvis_common
+-      okvis_ceres
+-      okvis_timing
+-      okvis_frontend
+-      okvis_multisensor_processing
+-      okvis_deep_learning
+-      okvis_mapping
+-      pthread
+-      ${Boost_LIBRARIES}
+-      ${TORCH_LIBRARIES}
+-      ${GeographicLib_LIBRARIES}
+-      SRL::Supereight2
+-      SRL::Projection
+-    )
++    if(USE_COLIDMAP)
++      add_executable(okvis2x_app_language_synchronous
++                     okvis_apps/src/okvis2x_app_network_synchronous.cpp)
++      target_compile_definitions(okvis2x_app_language_synchronous PUBLIC OKVIS_LANGUAGE_NETWORK_PROCESSOR)
++      target_link_libraries(okvis2x_app_language_synchronous
++        okvis_util
++        okvis_kinematics
++        okvis_time
++        okvis_cv
++        okvis_common
++        okvis_ceres
++        okvis_timing
++        okvis_frontend
++        okvis_multisensor_processing
++        okvis_deep_learning
++        okvis_mapping
++        pthread
++        ${Boost_LIBRARIES}
++        ${TORCH_LIBRARIES}
++        ${GeographicLib_LIBRARIES}
++        SRL::Supereight2
++        SRL::Projection
++      )
++    endif()
+   endif()               
+ endif()
+ 
+@@ -770,4 +890,4 @@ install(EXPORT okvisTargets
+ install(FILES
+   ${CMAKE_CURRENT_BINARY_DIR}/okvisConfig.cmake
+   ${CMAKE_CURRENT_BINARY_DIR}/okvisConfigVersion.cmake
+-  DESTINATION ${INSTALL_CMAKEDIR}/okvis)
+\ No newline at end of file
++  DESTINATION ${INSTALL_CMAKEDIR}/okvis)

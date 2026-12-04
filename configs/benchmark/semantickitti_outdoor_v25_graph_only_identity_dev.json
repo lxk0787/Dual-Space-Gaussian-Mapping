@@ -1,0 +1,24 @@
+{
+  "extends": "semantickitti_outdoor_v23_online_identity_dev.json",
+  "condition": "SemanticKITTI outdoor v25 development: conservative online component identity without track-core surface partition",
+  "status": "sequence 08 development only; do not report as a test result",
+  "evaluation": {
+    "online_instance_graph": {
+      "track_surface_partition": false
+    }
+  },
+  "development_record": {
+    "tuning_sequence": "08 only",
+    "delta_from_v23": [
+      "disable track-core spatial relabeling",
+      "retain only multi-view occupied-component identity evidence for conservative geometric-core merges"
+    ],
+    "unchanged": [
+      "native GMMap configuration",
+      "NARADIO semantic evidence",
+      "eSAM proposal cache",
+      "tracker and identity thresholds",
+      "semantic and instance evaluation"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v16_two_view_cannot_link",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v15_cropformer_cannot_link.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "changes": {
+    "minimum_independent_views": 2
+  },
+  "rationale": "The frozen 50-frame office0 audit exposed one strongly separated shared-Gaussian lineage pair in exactly two independent selected views; two views remain multi-view and all other v15 safeguards stay fixed.",
+  "scientific_boundary": {
+    "semantic_owner": "OVI object-level SigLIP unchanged",
+    "radseg_or_dense_semantic_frontend": false,
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "not_tuned_on": ["room0", "office1", "Replica aggregate", "ScanNet aggregate"]
+  }
+}

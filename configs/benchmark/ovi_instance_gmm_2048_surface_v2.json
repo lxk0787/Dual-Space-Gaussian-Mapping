@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-gate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_surface_v2",
+  "parent": "configs/benchmark/ovi_instance_gmm_2048_v1.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "diagnosis": {
+    "v1_result": {"instance_miou": 0.2627985844, "ap25": 0.4893617021, "ap50": 0.2978723404},
+    "v1_unlabeled": 0.2276243338,
+    "v1_fragmentation": 0.2195788868,
+    "v1_merge": 0.2599815074,
+    "conclusion": "OVI identity and semantic shadow were retained, but lifted RGB-D support did not preserve the final OVI surface partition; fragmentation, not unlabeled coverage or merge, dominated the oracle gap"
+  },
+  "single_change": "At final export, query the frozen OVI LabelVoxel instance ID on the identical common surface, discard transient historical supports, and independently compact each resolved object into the unchanged GMM-2048 model",
+  "unchanged": [
+    "OVI RGB-D, poses, CropFormer, depth segments and online association",
+    "OVI view coverage and object-level SigLIP",
+    "GMM budget 2048, 1 cm covariance floor, 3-sigma support and fitter",
+    "common surface, postprocess and evaluator"
+  ],
+  "interpretation": "controlled final representation replacement equivalent to online OVI map plus end-of-sequence GMM compaction; not autonomous GMMap and not a full-GMMap condition",
+  "acceptance": {
+    "instance_miou_min": 0.274,
+    "ap25_min": 0.551,
+    "ap50_min": 0.385
+  },
+  "expand_after_gate": ["office1", "office2", "room0"]
+}

@@ -1,0 +1,148 @@
+From 669a1268924a24b1b62a210c1145b9988e062e10 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 8 Oct 2026 13:33:50 +0000
+Subject: [PATCH] perf: batch coherent ellipsoid support queries with exact
+ fallback
+
+---
+ src/python/bindings.cpp        |  4 +-
+ src/python/ellipsoid_support.h | 76 ++++++++++++++++++++++++++++++----
+ 2 files changed, 72 insertions(+), 8 deletions(-)
+
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 704c4fa..034f845 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -806,7 +806,9 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+              py::array_t<double,py::array::c_style|py::array::forcecast>,
+              py::array_t<double,py::array::c_style|py::array::forcecast>,double,double>())
+         .def("query",&EllipsoidSupportQuery::query,py::arg("points"),py::arg("threads")=1,py::arg("maximum_pairs")=8000000)
+-        .def("query_values",&EllipsoidSupportQuery::queryValues,py::arg("points"),py::arg("threads")=1,py::arg("maximum_pairs")=8000000);
++        .def("query_values",&EllipsoidSupportQuery::queryValues,py::arg("points"),py::arg("threads")=1,py::arg("maximum_pairs")=8000000)
++        .def("query_values_pointwise",&EllipsoidSupportQuery::queryPointwise,py::arg("points"),py::arg("threads")=1,py::arg("maximum_pairs")=8000000)
++        .def("query_values_coherent",&EllipsoidSupportQuery::queryCoherent,py::arg("points"),py::arg("threads")=1,py::arg("maximum_pairs")=8000000,py::arg("block_size")=16,py::arg("candidate_budget")=128,py::arg("spatial_order")=true);
+     module.doc() = "Stable GMMap instance-backend interface";
+ #ifdef GMMAP_WITH_CUDA
+     module.attr("cuda_build") = true;
+diff --git a/src/python/ellipsoid_support.h b/src/python/ellipsoid_support.h
+index 75efa12..fb70b31 100644
+--- a/src/python/ellipsoid_support.h
++++ b/src/python/ellipsoid_support.h
+@@ -8,6 +8,8 @@
+ #include <cmath>
+ #include <vector>
+ #include <type_traits>
++#include <limits>
++#include <cstdint>
+ 
+ // Snapshot-owned, exact finite support. This class has no map pointers, object
+ // labels, language features or mutating access to native geometry.
+@@ -48,11 +50,25 @@ public:
+         return queryImpl<true>(points,threads,maximum_pairs);
+     }
+     pybind11::tuple queryValues(Array points,int threads=1,int64_t maximum_pairs=8000000)const {
++        // Keep tiny maps/chunks on the low-overhead path. This changes only
++        // traversal order, never support thresholds or candidate truncation.
++        if(points.ndim()==2&&points.shape(0)>=8192&&means_.size()>=4096)
++            return queryImpl<false>(points,threads,maximum_pairs,16,128,true);
+         return queryImpl<false>(points,threads,maximum_pairs);
+     }
++    pybind11::tuple queryPointwise(Array points,int threads=1,int64_t maximum_pairs=8000000)const {
++        return queryImpl<false>(points,threads,maximum_pairs);
++    }
++    pybind11::tuple queryCoherent(Array points,int threads=1,int64_t maximum_pairs=8000000,
++                                  int block_size=16,int candidate_budget=128,bool spatial_order=true)const {
++        if(block_size<1||block_size>256||candidate_budget<1)
++            throw std::invalid_argument("coherent query budgets");
++        return queryImpl<false>(points,threads,maximum_pairs,block_size,candidate_budget,spatial_order);
++    }
+ private:
+     template<bool Gradients>
+-    pybind11::tuple queryImpl(Array points,int threads,int64_t maximum_pairs)const {
++    pybind11::tuple queryImpl(Array points,int threads,int64_t maximum_pairs,
++                              int block_size=1,int candidate_budget=128,bool spatial_order=false)const {
+         if(points.ndim()!=2||points.shape(1)!=3||threads<1||maximum_pairs<1)throw std::invalid_argument("support query shape/budget");
+         struct ValueEdge{int64_t col;double value;};
+         struct GradientEdge{int64_t col;double value;std::array<double,3> gradient;};
+@@ -62,26 +78,72 @@ private:
+         std::vector<std::vector<Edge>> rows(n);std::atomic<int64_t> pairs{0};
+         {
+             pybind11::gil_scoped_release release;
++            std::vector<std::pair<uint64_t,int64_t>> order;
++            if(spatial_order&&n){
++                std::array<long double,3> lo{{p(0,0),p(0,1),p(0,2)}},hi=lo;
++                for(int64_t i=1;i<n;++i)for(int d=0;d<3;++d){
++                    lo[d]=std::min(lo[d],static_cast<long double>(p(i,d)));
++                    hi[d]=std::max(hi[d],static_cast<long double>(p(i,d)));
++                }
++                const long double extent=std::max({hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2],1e-30L});
++                order.reserve(n);
++                for(int64_t i=0;i<n;++i){
++                    uint64_t code=0;
++                    for(int d=0;d<3;++d){
++                        const uint64_t q=static_cast<uint64_t>((static_cast<long double>(p(i,d))-lo[d])/extent*2097151.L);
++                        for(int bit=0;bit<21;++bit)code|=((q>>bit)&1ULL)<<(3*bit+d);
++                    }
++                    order.emplace_back(code,i);
++                }
++                std::sort(order.begin(),order.end());
++            }
++            const auto row=[&](int64_t i){return spatial_order?order[i].second:i;};
+             #pragma omp parallel for num_threads(threads) schedule(static)
+-            for(int64_t i=0;i<n;++i){
++            for(int64_t begin=0;begin<n;begin+=block_size){
+                 if(pairs.load(std::memory_order_relaxed)>maximum_pairs)continue;
++                const int64_t end=std::min(n,begin+block_size);
++                std::vector<Value> candidates;
++                bool shared=block_size>1;
++                if(shared){
++                    std::array<double,3> lo{{p(row(begin),0),p(row(begin),1),p(row(begin),2)}},hi=lo;
++                    for(int64_t offset=begin+1;offset<end;++offset)for(int d=0;d<3;++d){
++                        const auto i=row(offset);
++                        lo[d]=std::min(lo[d],p(i,d));hi[d]=std::max(hi[d],p(i,d));
++                    }
++                    const Box bounds(Point(lo[0],lo[1],lo[2]),Point(hi[0],hi[1],hi[2]));
++                    for(auto it=tree_.qbegin(boost::geometry::index::intersects(bounds));it!=tree_.qend();++it){
++                        candidates.push_back(*it);
++                        if(candidates.size()>static_cast<size_t>(candidate_budget)){shared=false;break;}
++                    }
++                }
++                for(int64_t offset=begin;offset<end;++offset){
++                const auto i=row(offset);
+                 const Point point(p(i,0),p(i,1),p(i,2));
+-                for(auto it=tree_.qbegin(boost::geometry::index::intersects(point));it!=tree_.qend();++it){
+-                    const int64_t c=it->second;const auto& inv=inverse_[c];
++                const auto evaluate=[&](int64_t c){
++                    const auto& inv=inverse_[c];
+                     const double x=p(i,0)-means_[c][0],y=p(i,1)-means_[c][1],z=p(i,2)-means_[c][2];
+                     std::array<double,3> g{{inv[0]*x+inv[1]*y+inv[2]*z,inv[3]*x+inv[4]*y+inv[5]*z,inv[6]*x+inv[7]*y+inv[8]*z}};
+                     const double distance=x*g[0]+y*g[1]+z*g[2];
+-                    if(distance>limit_)continue;
+-                    const double value=std::exp(-.5*distance);if(value<minimum_)continue;
+-                    if(pairs.fetch_add(1,std::memory_order_relaxed)>=maximum_pairs)break;
++                    if(distance>limit_)return;
++                    const double value=std::exp(-.5*distance);if(value<minimum_)return;
++                    if(pairs.fetch_add(1,std::memory_order_relaxed)>=maximum_pairs)return;
+                     if constexpr(Gradients){
+                         for(double& a:g)a*=-value;
+                         rows[i].push_back({c,value,g});
+                     }else{
+                         rows[i].push_back({c,value});
+                     }
++                };
++                if(shared){
++                    for(const auto& c:candidates)if(boost::geometry::covered_by(point,c.first))evaluate(c.second);
++                }else{
++                    for(auto it=tree_.qbegin(boost::geometry::index::intersects(point));it!=tree_.qend();++it){
++                        evaluate(it->second);
++                        if(pairs.load(std::memory_order_relaxed)>maximum_pairs)break;
++                    }
+                 }
+                 std::sort(rows[i].begin(),rows[i].end(),[](const Edge&a,const Edge&b){return a.col<b.col;});
++                }
+             }
+         }
+         if(pairs.load()>maximum_pairs)throw std::runtime_error("support pair memory budget exceeded; no silent candidate truncation");
+-- 
+2.25.1
+

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "status": "source-and-microbenchmark-validated; scene gate pending",
+  "development_scene": "office0",
+  "frames": {"start": 0, "end": 500, "step": 10},
+  "seed": 0,
+  "methods": {
+    "D3": {
+      "preset": "indoor_track_first_history_v3",
+      "description": "bounded posed-RGBD observation history; no decode partition"
+    },
+    "E3": {
+      "preset": "indoor_track_first_history_partition_v3",
+      "description": "D3 plus world-support-reparented decode-only partition"
+    }
+  },
+  "frozen_track_first": {
+    "window": 5,
+    "minimum_confirmed_observations": 3,
+    "tentative_max_age": 10,
+    "commit_consensus_ratio": 0.60,
+    "history_points_per_observation": 256,
+    "depth_tolerance_m": 0.05,
+    "depth_tolerance_relative": 0.02,
+    "affinity_weights": {
+      "component": 0.35,
+      "history_reprojection": 0.35,
+      "native": 0.20,
+      "aabb": 0.10
+    }
+  },
+  "controlled_inputs": {
+    "rgb_depth_pose": "frozen OVI cache",
+    "cropformer": "frozen OVI cache",
+    "vlm": "siglip-l-16-384",
+    "entity_fusion": "union",
+    "evaluation_surface": "OVI common TSDF surface; labels cannot flow back"
+  },
+  "gate": {
+    "D3_instance_ap50_minimum": 0.331,
+    "D3_fragmentation_below": 0.135,
+    "E3_max_ap50_drop_from_D3": 0.02,
+    "E3_partition_rollback_ratio_below": 0.30,
+    "no_room0_or_long_run_before_pass": true
+  }
+}

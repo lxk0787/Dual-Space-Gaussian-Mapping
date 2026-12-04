@@ -1,0 +1,141 @@
+From 40f6d18bf5803bfbf6713de54c7edf4e3c02ca87 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 4 Aug 2026 14:06:47 +0000
+Subject: [PATCH] Expose robust TrackFirst controls
+
+---
+ scripts/backend_runtime.py   | 32 ++++++++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py | 32 ++++++++++++++++++++++++++++++++
+ 2 files changed, 64 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 6e123d5..c32862b 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -127,6 +127,7 @@ class BackendRuntime:
+         gmmap_partition_activation_likelihood_ratio=1.25,
+         gmmap_partition_world_reparent=False,
+         gmmap_track_first=False,
++        gmmap_track_first_assignment_threshold=None,
+         gmmap_track_first_window=5,
+         gmmap_track_first_component_weight=0.35,
+         gmmap_track_first_reprojection_weight=0.35,
+@@ -142,6 +143,14 @@ class BackendRuntime:
+         gmmap_track_first_history_points=256,
+         gmmap_track_first_depth_tolerance_m=0.05,
+         gmmap_track_first_depth_tolerance_relative=0.02,
++        gmmap_track_first_robust_history=False,
++        gmmap_track_first_support_points_total=2048,
++        gmmap_track_first_support_voxel_m=0.04,
++        gmmap_track_first_projection_splat_radius_px=2,
++        gmmap_track_first_projection_min_support=16,
++        gmmap_track_first_tentative_max_misses=10,
++        gmmap_track_first_group_source_observations=False,
++        gmmap_track_first_native_continuity_guard=False,
+         gmmap_observation_replay_dir=None,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+@@ -307,6 +316,9 @@ class BackendRuntime:
+                     partition_activation_likelihood_ratio=gmmap_partition_activation_likelihood_ratio,
+                     partition_world_reparent=gmmap_partition_world_reparent,
+                     track_first_enabled=gmmap_track_first,
++                    track_first_assignment_threshold=(
++                        gmmap_track_first_assignment_threshold
++                    ),
+                     track_first_window=gmmap_track_first_window,
+                     track_first_component_weight=gmmap_track_first_component_weight,
+                     track_first_reprojection_weight=gmmap_track_first_reprojection_weight,
+@@ -334,6 +346,26 @@ class BackendRuntime:
+                     track_first_depth_tolerance_relative=(
+                         gmmap_track_first_depth_tolerance_relative
+                     ),
++                    track_first_robust_history=gmmap_track_first_robust_history,
++                    track_first_support_points_total=(
++                        gmmap_track_first_support_points_total
++                    ),
++                    track_first_support_voxel_m=gmmap_track_first_support_voxel_m,
++                    track_first_projection_splat_radius_px=(
++                        gmmap_track_first_projection_splat_radius_px
++                    ),
++                    track_first_projection_min_support=(
++                        gmmap_track_first_projection_min_support
++                    ),
++                    track_first_tentative_max_misses=(
++                        gmmap_track_first_tentative_max_misses
++                    ),
++                    track_first_group_source_observations=(
++                        gmmap_track_first_group_source_observations
++                    ),
++                    track_first_native_continuity_guard=(
++                        gmmap_track_first_native_continuity_guard
++                    ),
+                     observation_replay_dir=gmmap_observation_replay_dir,
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index f62c620..4997dae 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -190,6 +190,7 @@ def parse_args():
+     parse.add_argument("--gmmap_partition_activation_likelihood_ratio", type=float, default=1.25)
+     parse.add_argument("--gmmap_partition_world_reparent", action="store_true")
+     parse.add_argument("--gmmap_track_first", action="store_true")
++    parse.add_argument("--gmmap_track_first_assignment_threshold", type=float, default=None)
+     parse.add_argument("--gmmap_track_first_window", type=int, default=5)
+     parse.add_argument("--gmmap_track_first_component_weight", type=float, default=0.35)
+     parse.add_argument("--gmmap_track_first_reprojection_weight", type=float, default=0.35)
+@@ -205,6 +206,14 @@ def parse_args():
+     parse.add_argument("--gmmap_track_first_history_points", type=int, default=256)
+     parse.add_argument("--gmmap_track_first_depth_tolerance_m", type=float, default=0.05)
+     parse.add_argument("--gmmap_track_first_depth_tolerance_relative", type=float, default=0.02)
++    parse.add_argument("--gmmap_track_first_robust_history", action="store_true")
++    parse.add_argument("--gmmap_track_first_support_points_total", type=int, default=2048)
++    parse.add_argument("--gmmap_track_first_support_voxel_m", type=float, default=0.04)
++    parse.add_argument("--gmmap_track_first_projection_splat_radius_px", type=int, default=2)
++    parse.add_argument("--gmmap_track_first_projection_min_support", type=int, default=16)
++    parse.add_argument("--gmmap_track_first_tentative_max_misses", type=int, default=10)
++    parse.add_argument("--gmmap_track_first_group_source_observations", action="store_true")
++    parse.add_argument("--gmmap_track_first_native_continuity_guard", action="store_true")
+     parse.add_argument("--gmmap_observation_replay_dir", type=str, default=None)
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+@@ -716,6 +725,9 @@ def main(args):
+         gmmap_partition_activation_likelihood_ratio=args.gmmap_partition_activation_likelihood_ratio,
+         gmmap_partition_world_reparent=args.gmmap_partition_world_reparent,
+         gmmap_track_first=args.gmmap_track_first,
++        gmmap_track_first_assignment_threshold=(
++            args.gmmap_track_first_assignment_threshold
++        ),
+         gmmap_track_first_window=args.gmmap_track_first_window,
+         gmmap_track_first_component_weight=args.gmmap_track_first_component_weight,
+         gmmap_track_first_reprojection_weight=args.gmmap_track_first_reprojection_weight,
+@@ -737,6 +749,26 @@ def main(args):
+         gmmap_track_first_depth_tolerance_relative=(
+             args.gmmap_track_first_depth_tolerance_relative
+         ),
++        gmmap_track_first_robust_history=args.gmmap_track_first_robust_history,
++        gmmap_track_first_support_points_total=(
++            args.gmmap_track_first_support_points_total
++        ),
++        gmmap_track_first_support_voxel_m=args.gmmap_track_first_support_voxel_m,
++        gmmap_track_first_projection_splat_radius_px=(
++            args.gmmap_track_first_projection_splat_radius_px
++        ),
++        gmmap_track_first_projection_min_support=(
++            args.gmmap_track_first_projection_min_support
++        ),
++        gmmap_track_first_tentative_max_misses=(
++            args.gmmap_track_first_tentative_max_misses
++        ),
++        gmmap_track_first_group_source_observations=(
++            args.gmmap_track_first_group_source_observations
++        ),
++        gmmap_track_first_native_continuity_guard=(
++            args.gmmap_track_first_native_continuity_guard
++        ),
+         gmmap_observation_replay_dir=args.gmmap_observation_replay_dir,
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(
+-- 
+2.25.1
+

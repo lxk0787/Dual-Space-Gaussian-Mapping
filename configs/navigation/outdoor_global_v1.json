@@ -1,0 +1,13 @@
+{
+  "schema": "complete_map_long_range_matched_prm_v1",
+  "scenes": ["kitti360-0000", "semantickitti-0008"],
+  "distance_bins_m": [[30,60],[60,120],[120,250],[250,500]],
+  "seeds": [0,1,2], "tasks_per_bin": 10,
+  "nodes": 2048, "neighbors": 20, "maximum_edge_length_m": 30.0, "maximum_proposals": 60000,
+  "endpoint_pool": 512, "endpoint_seed": 20261014,
+  "robot_semiaxes_m": [0.12,0.10,0.08], "sigma": 2.0,
+  "corridor_horizontal_half_extent_m": 20.0, "corridor_vertical_half_extent_m": 2.0,
+  "methods": ["corridor_uniform_prm","free_interior_prm"],
+  "control": "Same full occupied/free map, body, continuous checker, actual node count, kNN/Dijkstra/shortcut and task list. Only node proposals change. Both know the same observed free domain.",
+  "scope": "Full frozen-map 3D translational offline path planning, not driving or hardware navigation. No goal-connectivity filtering. No metric superiority assumption."
+}

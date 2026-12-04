@@ -1,0 +1,67 @@
+From af1927db780a8802dbdb87ac1241220348757832 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 29 Sep 2026 02:08:11 +0000
+Subject: [PATCH] Expose deterministic stable-ID component snapshot batches for
+ lineage consumers
+
+---
+ src/python/bindings.cpp      | 19 +++++++++++++++++++
+ tests/python_binding_test.py |  5 +++++
+ 2 files changed, 24 insertions(+)
+
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index a698daf..150b8e0 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -454,6 +454,23 @@ public:
+         return result;
+     }
+ 
++    py::list componentSnapshots(const std::vector<std::uint64_t>& ids) const {
++        // Lineage consumers refresh only changed IDs, independent of R-tree
++        // bounds and without exposing native pointers. Missing/deleted IDs
++        // are omitted. Sorting and deduplication give a deterministic batch.
++        auto ordered = ids;
++        std::sort(ordered.begin(), ordered.end());
++        ordered.erase(std::unique(ordered.begin(), ordered.end()), ordered.end());
++        py::list result;
++        for (auto id : ordered) {
++            gmm::ComponentSnapshot snapshot;
++            if (map_->componentSnapshot(id, snapshot)) {
++                result.append(snapshotToPython(snapshot));
++            }
++        }
++        return result;
++    }
++
+     py::tuple queryOccupancyBatch(
+         const py::array_t<float,
+             py::array::c_style | py::array::forcecast>& points,
+@@ -844,6 +861,8 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+         .def("query_components", &InstanceMap::queryComponents,
+              py::arg("lower"), py::arg("upper"),
+              py::arg("occupied") = true)
++        .def("component_snapshots", &InstanceMap::componentSnapshots,
++             py::arg("component_ids"))
+         .def("query_occupancy_batch", &InstanceMap::queryOccupancyBatch,
+              py::arg("points"), py::arg("unexplored_evidence") = 0.5f,
+              py::arg("unexplored_variance") = 0.25f)
+diff --git a/tests/python_binding_test.py b/tests/python_binding_test.py
+index 16846b2..c9e7d5f 100644
+--- a/tests/python_binding_test.py
++++ b/tests/python_binding_test.py
+@@ -71,6 +71,11 @@ else:
+ 
+ occupied = all_components(instance_map, True)
+ free = all_components(instance_map, False)
++snapshot_ids = [item["component_id"] for item in occupied + free]
++snapshots = instance_map.component_snapshots(snapshot_ids[::-1] + snapshot_ids + [0])
++assert [item["component_id"] for item in snapshots] == sorted(set(snapshot_ids))
++assert {item["component_id"]: item["is_free"] for item in snapshots} == {
++    item["component_id"]: item["is_free"] for item in occupied + free}
+ assert occupied
+ assert free
+ component_id = occupied[0]["component_id"]
+-- 
+2.25.1
+

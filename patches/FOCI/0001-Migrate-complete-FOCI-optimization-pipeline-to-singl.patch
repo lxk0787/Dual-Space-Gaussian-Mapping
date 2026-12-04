@@ -1,0 +1,385 @@
+From 9421521869e3790d2cca06cbf2bc1bee8c88933f Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Mon, 26 Oct 2026 11:35:35 +0000
+Subject: [PATCH] Migrate complete FOCI optimization pipeline to single SO3
+ ellipsoid
+
+---
+ foci/convolution/gaussian_body_so3.py | 84 ++++++++++++++++++++++++
+ foci/optim/solvers.py                 | 18 ++++--
+ foci/optim/solvers_so3.py             | 93 +++++++++++++++++++++++++++
+ foci/planners/planner_so3.py          | 63 ++++++++++++++++++
+ foci/splines/bsplines.py              | 13 ++--
+ 5 files changed, 258 insertions(+), 13 deletions(-)
+ create mode 100644 foci/convolution/gaussian_body_so3.py
+ create mode 100644 foci/optim/solvers_so3.py
+ create mode 100644 foci/planners/planner_so3.py
+
+diff --git a/foci/convolution/gaussian_body_so3.py b/foci/convolution/gaussian_body_so3.py
+new file mode 100644
+index 0000000..59e2912
+--- /dev/null
++++ b/foci/convolution/gaussian_body_so3.py
+@@ -0,0 +1,84 @@
++"""SO(3) extension of FOCI's Warp convolution and analytic CasADi callback.
++
++Retains the official 1000/det kernel and averaging convention. Unlike the
++fixed-covariance callback, Sigma + R B R^T is recomputed at EVERY trajectory
++sample, including all three attitude derivatives. No semantic features.
++"""
++import numpy as np
++import warp as wp
++import casadi as cas
++from scipy.spatial.transform import Rotation
++from gmmapro.navigation.se3_body import skew
++from gmmapro.navigation.se3_refinement import left_jacobian
++
++vec6=wp.types.vector(length=6,dtype=wp.float32)
++
++
++@wp.kernel
++def pose_pairs(points:wp.array(dtype=wp.vec3),means:wp.array(dtype=wp.vec3),
++               occupied:wp.array(dtype=wp.mat33),body:wp.array(dtype=wp.mat33),
++               derivatives:wp.array2d(dtype=wp.mat33),values:wp.array2d(dtype=float),
++               gradients:wp.array2d(dtype=vec6)):
++    m,n=wp.tid()
++    C=occupied[n]+body[m];inverse=wp.inverse(C);det=wp.determinant(C)
++    d=points[m]-means[n];u=inverse@d
++    value=1000.0/det*wp.exp(-0.5*wp.dot(d,u))
++    g=vec6(-value*u[0],-value*u[1],-value*u[2],0.0,0.0,0.0)
++    for k in range(3):
++        derivative=derivatives[m,k]
++        product=inverse@derivative
++        trace=product[0,0]+product[1,1]+product[2,2]
++        g[3+k]=value*(0.5*wp.dot(u,derivative@u)-trace)
++    values[m,n]=value;gradients[m,n]=g
++
++
++class ConvolutionBodySO3(cas.Callback):
++    def __init__(self,name,num_samples,means,covariances,body_shape,device='cpu'):
++        cas.Callback.__init__(self);wp.init()
++        self.num_samples=num_samples;self.means=np.asarray(means,float);self.covs=np.asarray(covariances,float)
++        self.body=np.asarray(body_shape,float);self.device=device
++        if self.body.shape!=(3,3) or np.linalg.eigvalsh(self.body).min()<=0:raise ValueError('body SPD')
++        self.means_wp=wp.array(self.means.astype(np.float32),dtype=wp.vec3,device=device)
++        self.covs_wp=wp.array(self.covs.astype(np.float32),dtype=wp.mat33,device=device)
++        self.cache=None;self.callbacks=[]
++        self.construct(name,{})
++
++    def get_n_in(self):return 1
++    def get_n_out(self):return 1
++    def get_sparsity_in(self,i):return cas.Sparsity.dense(self.num_samples,6)
++    def get_sparsity_out(self,i):return cas.Sparsity.dense(1,1)
++
++    def value_gradient(self,x):
++        x=np.asarray(x,float)
++        if self.cache is not None and np.array_equal(x,self.cache):return self.cached
++        R=Rotation.from_rotvec(x[:,3:]).as_matrix();B=R@self.body@R.swapaxes(1,2)
++        deriv=np.empty((len(x),3,3,3))
++        for i,w in enumerate(x[:,3:]):
++            J=left_jacobian(w)
++            for k in range(3):
++                K=skew(J[:,k]);deriv[i,k]=K@B[i]-B[i]@K
++        vals=wp.zeros((len(x),len(self.means)),dtype=float,device=self.device)
++        grads=wp.zeros((len(x),len(self.means)),dtype=vec6,device=self.device)
++        wp.launch(pose_pairs,dim=(len(x),len(self.means)),inputs=[
++            wp.array(x[:,:3].astype(np.float32),dtype=wp.vec3,device=self.device),self.means_wp,self.covs_wp,
++            wp.array(B.astype(np.float32),dtype=wp.mat33,device=self.device),
++            wp.array(deriv.astype(np.float32),dtype=wp.mat33,device=self.device),vals,grads],device=self.device)
++        # Per-pair writes + fixed host reduction: no order-dependent atomics.
++        scale=max(1,len(x)*len(self.means))
++        value=float(vals.numpy().astype(float).sum()/scale)
++        gradient=grads.numpy().astype(float).sum(axis=1)/scale
++        self.cache=x.copy();self.cached=(value,gradient)
++        return self.cached
++
++    def eval(self,arg):return [self.value_gradient(np.array(arg[0]))[0]]
++    def has_jacobian(self):return True
++    def get_jacobian(self,name,inames,onames,opts):
++        parent=self
++        class Jacobian(cas.Callback):
++            def __init__(self):cas.Callback.__init__(self);self.construct(name,{})
++            def get_n_in(self):return 2
++            def get_n_out(self):return 1
++            def get_sparsity_in(self,i):return cas.Sparsity.dense(parent.num_samples,6) if i==0 else cas.Sparsity.dense(1,1)
++            def get_sparsity_out(self,i):return cas.Sparsity.dense(1,parent.num_samples*6)
++            def eval(self,arg):return [parent.value_gradient(np.array(arg[0]))[1].T.reshape(1,-1)]
++        callback=Jacobian();self.callbacks.append(callback);return callback
+diff --git a/foci/optim/solvers.py b/foci/optim/solvers.py
+index 9786260..8eafcd9 100644
+--- a/foci/optim/solvers.py
++++ b/foci/optim/solvers.py
+@@ -9,7 +9,6 @@ import pandas as pd
+ logging.basicConfig(level =logging.INFO)
+ 
+ from foci.splines.bsplines import  spline_eval, get_minvo_hulls
+-from foci.convolution.gaussian_robot_warp import ConvolutionFunctorWarp
+ 
+ def create_solver(num_control_points,
+                 obstacle_means, 
+@@ -24,7 +23,10 @@ def create_solver(num_control_points,
+                 y_range = None, 
+                 z_range = None,
+                 vmax = 1, 
+-                amax = 1):
++                amax = 1,
++                body_shape = None,
++                occupied_covariances = None,
++                se3_contract = None):
+     """ Return casadi solver object and upper and lower bounds for the optimization problem
+     @args:
+         num_control_points: int
+@@ -38,6 +40,14 @@ def create_solver(num_control_points,
+         ubg: np.array
+     """
+ 
++    if body_shape is not None:
++        from foci.optim.solvers_so3 import create_solver_so3
++        if dim_rotation != 3 or se3_contract is None:
++            raise ValueError('SO(3) body requires dim_rotation=3 and explicit contract')
++        if occupied_covariances is None:
++            raise ValueError('SO(3) requires raw occupied_covariances explicitly')
++        return create_solver_so3(num_control_points,obstacle_means,occupied_covariances,body_shape,se3_contract)
++    from foci.convolution.gaussian_robot_warp import ConvolutionFunctorWarp
+     SYM_TYPE = cas.MX 
+     dim_control_points = dim_control_points + dim_rotation
+ 
+@@ -58,7 +68,7 @@ def create_solver(num_control_points,
+     end_position = end_pos[:3]
+     T = cas.norm_2(end_pos - start_pos)/vmax # estimate of time to reach goal
+ 
+-    S = num_control_points - 4  # number of knots, spline is parametrized on interval [0, S]
++    S = num_control_points - 3  # complete cubic intervals, including final span
+     m_t_to_s = S/T # scaling factor to convert time to spline parameter
+ 
+ 
+@@ -201,5 +211,3 @@ def create_solver(num_control_points,
+ 
+     return solver, lbg,ubg , convolution_functor
+ 
+-
+-
+diff --git a/foci/optim/solvers_so3.py b/foci/optim/solvers_so3.py
+new file mode 100644
+index 0000000..f1d4f1c
+--- /dev/null
++++ b/foci/optim/solvers_so3.py
+@@ -0,0 +1,93 @@
++"""Migration of official B-spline/MINVO/Warp/IPOPT pipeline to a single SO(3) body.
++
++MIT, derived from foci/optim/solvers.py (Robotic Systems Lab, ETH Zurich).
++This is an upstream-code extension, not a reproduction of the original yaw
++ANYmal experiment or licensed MA27 timing. MUMPS is selected explicitly.
++"""
++import numpy as np
++import casadi as cas
++from foci.splines.bsplines import spline_eval,get_minvo_hulls,BSPLINE_3
++from foci.convolution.gaussian_body_so3 import ConvolutionBodySO3
++from gmmapro.navigation.se3_body import EllipsoidBody
++from gmmapro.navigation.se3_refinement import left_jacobian
++from gmmapro.navigation.pose_spline_contract import pose7,bernstein_matrix
++
++
++def rotation_exp(w):
++    x,y,z=w[0],w[1],w[2]
++    K=cas.vertcat(cas.horzcat(0,-z,y),cas.horzcat(z,0,-x),cas.horzcat(-y,x,0))
++    q=cas.dot(w,w);t=cas.sqrt(q+1e-16)
++    a=cas.if_else(q<1e-6,1-q/6+q*q/120,cas.sin(t)/t)
++    b=cas.if_else(q<1e-6,.5-q/24+q*q/720,(1-cas.cos(t))/(q+1e-16))
++    return cas.DM.eye(3)+a*K+b*cas.mtimes(K,K)
++
++
++def create_solver_so3(num_control_points,means,covs,body_shape,contract):
++    N=num_control_points;M=contract.get('num_samples',40);T=float(contract['duration'])
++    X=cas.MX.sym('control_points',N,6);params=cas.MX.sym('start_goal',12)
++    curve=spline_eval(X,M);scale=(N-3)/T
++    jerk=scale**3*spline_eval(X,M,derivate=3)
++    ph=get_minvo_hulls(X,0);vh=[scale*h for h in get_minvo_hulls(X,1)];ah=[scale**2*h for h in get_minvo_hulls(X,2)]
++    expressions=[];lb=[];ub=[]
++    def add(value,lower,upper):
++        expressions.append(cas.vec(value));size=value.numel()
++        lb.extend(np.broadcast_to(lower,(size,)));ub.extend(np.broadcast_to(upper,(size,)))
++    lo,hi=np.array(contract['lo']),np.array(contract['hi'])
++    ground_z=contract.get('ground_z');max_tilt=contract.get('max_tilt')
++    for k in range(6):
++        if ground_z is not None and k==2:continue
++        add(curve[0,k]-params[k],0,0);add(curve[-1,k]-params[6+k],0,0)
++    if ground_z is not None:add(X[:,2]-ground_z,0,0)
++    if max_tilt is not None:
++        # Physical tilt <= ||rotvec_xy|| for arbitrary yaw. The B-spline
++        # convex hull extends this bound to all times, not just samples.
++        for j in range(N):add(cas.sumsqr(X[j,3:5]),-np.inf,(max_tilt-1e-5)**2)
++    for hull in ph:
++        for j in range(hull.shape[0]):
++            add(hull[j,:3].T,lo,hi)
++    vmax,amax=contract.get('vmax',1.),contract.get('amax',1.)
++    omega,alpha=contract.get('omega_max',1.),contract.get('alpha_max',2.)
++    if alpha<=.5*omega**2:raise ValueError('angular acceleration budget must exceed .5*omega_max^2')
++    for hull in vh:
++        for j in range(hull.shape[0]):
++            add(cas.sumsqr(hull[j,:3]),-np.inf,vmax*vmax)
++            add(cas.sumsqr(hull[j,3:]),-np.inf,omega*omega)
++    for hull in ah:
++        for j in range(hull.shape[0]):
++            add(cas.sumsqr(hull[j,:3]),-np.inf,amax*amax)
++            add(cas.sumsqr(hull[j,3:]),-np.inf,(alpha-.5*omega**2)**2)
++    # Entire body workspace at collocation; full spline checked independently.
++    for j in range(M):
++        R=rotation_exp(curve[j,3:].T);B=cas.mtimes([R,cas.DM(body_shape),R.T])
++        for k in range(3):
++            extent=cas.sqrt(B[k,k]);add(curve[j,k]-extent,lo[k],np.inf);add(curve[j,k]+extent,-np.inf,hi[k])
++    callback=ConvolutionBodySO3('body_overlap',M,means,covs,body_shape,contract.get('device','cpu'))
++    obstacle=callback(curve)
++    cost=.1*cas.sumsqr(jerk)+40*obstacle+40*cas.sumsqr(curve[-1,:3].T-params[6:9])
++    # Remove the quadratic nullspace of a jerk-only objective, without
++    # changing obstacle scaling. Especially important for in-place rotation.
++    cost+=1e-4*cas.sumsqr(scale*spline_eval(X,M,derivate=1))
++    # Native free certificates: continuous *rotating body* support constraints.
++    # A global Hessian bound for h(w)=||B^.5 Exp(w)^T n|| is amax^2/amin+amax.
++    body=EllipsoidBody(np.sqrt(np.diag(body_shape)))
++    L=body.reach**2/body.axes.min()+body.reach
++    hulls=contract.get('free_hulls',[])
++    ts=np.linspace(0,1,4);power=np.c_[ts**3,ts**2,ts,np.ones(4)]
++    conversion=np.linalg.solve(bernstein_matrix(3,ts),power@BSPLINE_3)
++    for index,(span,A,b,anchor) in enumerate(hulls):
++        hull=cas.mtimes(cas.DM(conversion),X[span:span+4,:])
++        g,J=body.plane_constraints(pose7(np.r_[np.zeros(3),anchor]),A,b)
++        rotation_jac=J[:,3:]@left_jacobian(anchor)
++        # The quadratic majorant is convex in (position, rotvec). Jensen's
++        # inequality extends vertex inequalities to the ENTIRE Bezier span.
++        # No redundant flat epigraph variable is needed.
++        for j in range(4):
++            dw=hull[j,3:].T-cas.DM(anchor)
++            constraint=cas.mtimes(cas.DM(A),hull[j,:3].T)+cas.DM(g)+cas.mtimes(cas.DM(rotation_jac),dw)+.5*L*cas.DM(np.linalg.norm(A,axis=1))*cas.sumsqr(dw)
++            add(constraint,-np.inf,-1e-7)
++    variables=cas.vec(X)
++    options={'ipopt.print_level':0,'ipopt.max_iter':contract.get('max_iter',300),'ipopt.max_cpu_time':contract.get('solver_seconds',20.),
++        'ipopt.tol':1e-5,'ipopt.acceptable_tol':1e-3,'ipopt.acceptable_obj_change_tol':1e-5,'ipopt.constr_viol_tol':1e-6,'ipopt.acceptable_iter':3,
++        'ipopt.linear_solver':'mumps','ipopt.hessian_approximation':'limited-memory','print_time':False}
++    solver=cas.nlpsol('foci_so3','ipopt',dict(x=variables,p=params,f=cost,g=cas.vertcat(*expressions)),options)
++    return solver,np.array(lb),np.array(ub),callback
+diff --git a/foci/planners/planner_so3.py b/foci/planners/planner_so3.py
+new file mode 100644
+index 0000000..86c0007
+--- /dev/null
++++ b/foci/planners/planner_so3.py
+@@ -0,0 +1,63 @@
++"""End-to-end SO(3) migration of the official FOCI planner.
++
++Pose A* -> constrained cubic B-spline fit -> official MINVO/Warp/IPOPT
++solver -> actual-spline continuous certificate. No RRT/post-hoc pose wrapper.
++"""
++import time
++import numpy as np
++from foci.optim.solvers import create_solver
++from foci.splines.bsplines import spline_eval,basis_function
++from gmmapro.navigation.pose_spline_contract import PoseAStar,unwrap_poses,bspline_to_bezier,evaluate_spans,certify_spans,span_envelope,evaluate_pose_spline
++
++
++class PlannerSO3:
++    def __init__(self,collision,domain,*,device='cpu',num_control_points=12,num_samples=40,solver_seconds=20.,seed_seconds=15.):
++        self.collision,self.domain=collision,domain;self.device=device
++        self.num_control_points=num_control_points;self.num_samples=num_samples;self.solver_seconds=solver_seconds
++        self.initializer=PoseAStar(collision,domain,timeout=seed_seconds)
++
++    def plan(self,start,goal):
++        tick=time.perf_counter();route=self.initializer.create_path(start,goal);six=unwrap_poses(route)
++        arc=np.r_[0,np.cumsum(np.linalg.norm(np.diff(six[:,:3],axis=0),axis=1)+self.collision.body.reach*np.linalg.norm(np.diff(six[:,3:],axis=0),axis=1))]
++        if arc[-1]<1e-9:arc=np.linspace(0,1,len(six))
++        N=self.num_control_points;basis=np.asarray(spline_eval(np.eye(N),self.num_samples))
++        target=np.stack([np.interp(np.linspace(0,arc[-1],len(basis)),arc,six[:,k]) for k in range(6)],1)
++        ends=basis[[0,-1]];H=basis.T@basis+1e-8*np.eye(N)
++        K=np.block([[H,ends.T],[ends,np.zeros((2,2))]])
++        initial=np.linalg.solve(K,np.vstack([basis.T@target,six[[0,-1]]]))[:-2]
++        duration=max(4.,3*np.linalg.norm(np.diff(six[:,:3],axis=0),axis=1).sum(),3*np.linalg.norm(np.diff(six[:,3:],axis=0),axis=1).sum())
++        contract=dict(duration=duration,num_samples=self.num_samples,lo=self.domain.lo,hi=self.domain.hi,device=self.device,
++            solver_seconds=self.solver_seconds,free_hulls=[],vmax=1.,amax=1.,omega_max=1.,alpha_max=2.)
++        if hasattr(self.domain,'support'):contract.update(ground_z=self.domain.support.z,max_tilt=self.domain.max_tilt)
++        atlas=self.collision.atlas
++        if atlas is not None:
++            for span,cp in enumerate(bspline_to_bezier(initial,basis_function)):
++                p,Q,*_=span_envelope(cp,self.collision.body)
++                for j in sorted(atlas.tree.query_ball_point(p[:3],atlas.max_radius)):
++                    cell=atlas.cells[j]
++                    if np.all(cell.A@p[:3]+np.sqrt(np.einsum('ni,ij,nj->n',cell.A,Q,cell.A))<cell.b-1e-6):
++                        contract['free_hulls'].append((span,cell.A,cell.b,cp[:,3:].mean(0)));break
++        initial_time=time.perf_counter()-tick;tick=time.perf_counter()
++        solver,lb,ub,callback=create_solver(N,self.collision.means,None,None,None,
++            dim_rotation=3,body_shape=self.collision.body.local,occupied_covariances=self.collision.shapes,se3_contract=contract)
++        compile_time=time.perf_counter()-tick
++        x0=initial.T.ravel()
++        tick=time.perf_counter();solution=solver(x0=x0,p=np.r_[six[0],six[-1]],lbg=lb,ubg=ub)
++        opt_time=time.perf_counter()-tick;stats=solver.stats()
++        controls=np.array(solution['x']).ravel()[:N*6].reshape(6,N).T
++        spans=bspline_to_bezier(controls,basis_function)
++        certificate=certify_spans(spans,self.collision,self.domain)
++        residual=np.asarray(solution['g']).ravel()
++        violation=float(max(np.max(lb-residual),np.max(residual-ub),0.))
++        self.controls,self.spans,self.duration=controls,spans,duration
++        return evaluate_spans(spans),dict(solver_success=bool(stats.get('success',False)),
++            solver_status=stats.get('return_status'),iterations=stats.get('iter_count'),constraint_violation=violation,
++            times_astar=initial_time,solver_compile_s=compile_time,times_opt=opt_time,duration_s=duration,
++            native_spline_certificate=certificate,free_hulls=len(contract['free_hulls']),controls=controls.tolist(),
++            spans=spans.tolist(),initial_route=route.tolist(),initializer='PoseAStar',
++            upstream_entry='foci.planners.planner_so3.PlannerSO3 -> foci.optim.solvers.create_solver',
++            kernel='official legacy 1000/det, pose-dependent Warp covariance and 6D analytic Jacobian')
++
++    def evaluate_x(self,t):return evaluate_pose_spline(self.spans,self.duration,t)[0]
++    def evaluate_dx(self,t):return evaluate_pose_spline(self.spans,self.duration,t)[1]
++    def max_time(self):return self.duration
+diff --git a/foci/splines/bsplines.py b/foci/splines/bsplines.py
+index 48daa4b..ada1372 100644
+--- a/foci/splines/bsplines.py
++++ b/foci/splines/bsplines.py
+@@ -82,7 +82,7 @@ def basis_function_mat(ts, n_control_points, n_knots, derivate = 0):
+     return mat
+ 
+ def spline_eval(control_points, num_samples, derivate = 0):
+-    n_knots = control_points.shape[0] - 4
++    n_knots = control_points.shape[0] - 3
+ 
+     ts = np.linspace(0, n_knots, num_samples)
+     basis = basis_function_mat(ts, control_points.shape[0], n_knots, derivate = derivate)
+@@ -92,7 +92,7 @@ def spline_eval(control_points, num_samples, derivate = 0):
+ 
+ 
+ def spline_eval_at_s(control_points, s, derivate = 0):
+-    n_knots = control_points.shape[0] - 4
++    n_knots = control_points.shape[0] - 3
+ 
+     ts = np.array([s])
+     basis = basis_function_mat(ts, control_points.shape[0], n_knots, derivate = derivate)
+@@ -135,19 +135,19 @@ def get_minvo_hulls(control_points, derivative = 0):
+             hulls.append(hull)
+ 
+     elif derivative == 1:
+-        for i in range(control_points.shape[0]-4):
++        for i in range(control_points.shape[0]-3):
+             hull = np.linalg.inv(MINVO_2) @ BSPLINE_2 @ dV[i:i+3,:]
+             # hull = dV[i:i+3,:]
+             hulls.append(hull)
+ 
+     elif derivative == 2:
+-        for i in range(control_points.shape[0]-5):
++        for i in range(control_points.shape[0]-3):
+             hull = np.linalg.inv(MINVO_1) @ B_SPLINE_1 @ ddV[i:i+2,:]
+             # hull = ddV[i:i+2,:]
+             hulls.append(hull)
+ 
+     elif derivative == 3:
+-        for i in range(control_points.shape[0]-6):
++        for i in range(control_points.shape[0]-3):
+             hull = np.linalg.inv(MINVO_0) @ B_SPLINE_0 @ dddV[i:i+1,:]
+             # hull = dddV[i:i+1,:]
+             hulls.append(hull)
+@@ -299,6 +299,3 @@ if __name__ == "__main__":
+ 
+     plt.plot(dddcurve[:,0], dddcurve[:,1], "--", label = "position", color = "red")
+     plt.show()
+-
+-
+-    
+\ No newline at end of file
+-- 
+2.25.1
+

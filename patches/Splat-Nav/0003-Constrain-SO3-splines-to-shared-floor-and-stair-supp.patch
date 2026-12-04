@@ -1,0 +1,45 @@
+From abf04bd4c2c4227a0d048c6904813d3ab871d4bb Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Wed, 28 Oct 2026 01:07:27 +0000
+Subject: [PATCH] Constrain SO3 splines to shared floor and stair support
+ regions
+
+---
+ splatplan/splatplan_so3.py | 4 ++++
+ splatplan/spline_so3.py    | 5 +++++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/splatplan/splatplan_so3.py b/splatplan/splatplan_so3.py
+index f8dff01..b70fb14 100644
+--- a/splatplan/splatplan_so3.py
++++ b/splatplan/splatplan_so3.py
+@@ -30,6 +30,10 @@ class SplatPlanSO3(SplatPlan):
+     def generate_path(self,start,goal):
+         tick=time.perf_counter();route=self.initializer.create_path(start,goal)
+         if len(route)==2:route=np.array([route[0],interpolate(*route,.5),route[1]])
++        center_regions=None
++        if hasattr(self.domain,'split_support_route'):
++            route,center_regions=self.domain.split_support_route(route)
++        self.spline_planner.center_regions=center_regions
+         seed=unwrap_poses(route);seed_time=time.perf_counter()-tick
+         polytopes=[];free_count=0;tick=time.perf_counter()
+         for a,b in zip(seed[:-1],seed[1:]):
+diff --git a/splatplan/spline_so3.py b/splatplan/spline_so3.py
+index c722dd4..bd3932c 100644
+--- a/splatplan/spline_so3.py
++++ b/splatplan/spline_so3.py
+@@ -55,6 +55,11 @@ class SplinePlannerSO3(SplinePlanner):
+                 g,J=self.body.plane_constraints(pose7(np.r_[np.zeros(3),anchor]),A,b)
+                 G=J[:,3:]@left_jacobian(anchor)
+                 for j in range(K):
++                    if getattr(self,'center_regions',None) is not None:
++                        # Nominal floor/tread support applies to the CENTER,
++                        # unlike obstacle halfspaces which erode by body size.
++                        Ac,bc=self.center_regions[i]
++                        constraints.append(Ac@P[i][j]<=bc+1e-9)
+                     dw=W[i][j]-anchor
+                     # Convex Taylor majorant + Bezier hull/Jensen certifies
+                     # the complete rotating curve, without shared slack.
+-- 
+2.25.1
+

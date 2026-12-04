@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "development_split": {
+    "dataset": "Replica",
+    "selection_scene": "office0",
+    "held_out_validation_scenes": ["office1", "room0", "room1"],
+    "seed": 0,
+    "frames": {"start": 0, "end": 2000, "step": 10}
+  },
+  "base_preset": "indoor_ovi_instance_gmm_2048_incremental_v12_hard_seed_soft_budget",
+  "selected_preset": "indoor_ovi_instance_gmm_2048_incremental_v23_prompt_ensemble",
+  "change": {
+    "semantic_text_prompt_policy": "indoor_confidence_gate",
+    "bare_templates": ["{}"],
+    "contextual_templates": [
+      "{}",
+      "a photo of a {} in a room",
+      "an indoor {}",
+      "a close-up photo of a {}"
+    ],
+    "override_rule": "context top-1 score > bare top-1 score AND context top-1/top-2 margin > bare margin"
+  },
+  "invariants": [
+    "same RGB-D, pose, CropFormer masks, selected views and SigLIP image features",
+    "same OVI online identity, view coverage and instance-GMM geometry",
+    "no GT, class-specific threshold or scene-specific rule enters the selector",
+    "free Gaussians carry no instance or semantic evidence",
+    "language features remain object-level"
+  ]
+}

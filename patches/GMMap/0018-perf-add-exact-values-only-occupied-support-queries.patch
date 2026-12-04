@@ -1,0 +1,94 @@
+From 70cfc62c0e21022595c69482fbe8cd88a8d39a2d Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 8 Oct 2026 12:53:04 +0000
+Subject: [PATCH] perf: add exact values-only occupied support queries
+
+---
+ src/python/bindings.cpp        |  3 ++-
+ src/python/ellipsoid_support.h | 35 +++++++++++++++++++++++++++++-----
+ 2 files changed, 32 insertions(+), 6 deletions(-)
+
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 5c40a6e..704c4fa 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -805,7 +805,8 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+         .def(py::init<py::array_t<double,py::array::c_style|py::array::forcecast>,
+              py::array_t<double,py::array::c_style|py::array::forcecast>,
+              py::array_t<double,py::array::c_style|py::array::forcecast>,double,double>())
+-        .def("query",&EllipsoidSupportQuery::query,py::arg("points"),py::arg("threads")=1,py::arg("maximum_pairs")=8000000);
++        .def("query",&EllipsoidSupportQuery::query,py::arg("points"),py::arg("threads")=1,py::arg("maximum_pairs")=8000000)
++        .def("query_values",&EllipsoidSupportQuery::queryValues,py::arg("points"),py::arg("threads")=1,py::arg("maximum_pairs")=8000000);
+     module.doc() = "Stable GMMap instance-backend interface";
+ #ifdef GMMAP_WITH_CUDA
+     module.attr("cuda_build") = true;
+diff --git a/src/python/ellipsoid_support.h b/src/python/ellipsoid_support.h
+index 81f0e73..75efa12 100644
+--- a/src/python/ellipsoid_support.h
++++ b/src/python/ellipsoid_support.h
+@@ -7,6 +7,7 @@
+ #include <atomic>
+ #include <cmath>
+ #include <vector>
++#include <type_traits>
+ 
+ // Snapshot-owned, exact finite support. This class has no map pointers, object
+ // labels, language features or mutating access to native geometry.
+@@ -44,8 +45,18 @@ public:
+         tree_=decltype(tree_)(boxes.begin(),boxes.end());
+     }
+     pybind11::tuple query(Array points,int threads=1,int64_t maximum_pairs=8000000)const {
++        return queryImpl<true>(points,threads,maximum_pairs);
++    }
++    pybind11::tuple queryValues(Array points,int threads=1,int64_t maximum_pairs=8000000)const {
++        return queryImpl<false>(points,threads,maximum_pairs);
++    }
++private:
++    template<bool Gradients>
++    pybind11::tuple queryImpl(Array points,int threads,int64_t maximum_pairs)const {
+         if(points.ndim()!=2||points.shape(1)!=3||threads<1||maximum_pairs<1)throw std::invalid_argument("support query shape/budget");
+-        struct Edge{int64_t col;double value;std::array<double,3> gradient;};
++        struct ValueEdge{int64_t col;double value;};
++        struct GradientEdge{int64_t col;double value;std::array<double,3> gradient;};
++        using Edge=typename std::conditional<Gradients,GradientEdge,ValueEdge>::type;
+         const int64_t n=points.shape(0);auto p=points.unchecked<2>();
+         for(int64_t i=0;i<n;++i)for(int d=0;d<3;++d)if(!std::isfinite(p(i,d)))throw std::invalid_argument("nonfinite query");
+         std::vector<std::vector<Edge>> rows(n);std::atomic<int64_t> pairs{0};
+@@ -63,8 +74,12 @@ public:
+                     if(distance>limit_)continue;
+                     const double value=std::exp(-.5*distance);if(value<minimum_)continue;
+                     if(pairs.fetch_add(1,std::memory_order_relaxed)>=maximum_pairs)break;
+-                    for(double& a:g)a*=-value;
+-                    rows[i].push_back({c,value,g});
++                    if constexpr(Gradients){
++                        for(double& a:g)a*=-value;
++                        rows[i].push_back({c,value,g});
++                    }else{
++                        rows[i].push_back({c,value});
++                    }
+                 }
+                 std::sort(rows[i].begin(),rows[i].end(),[](const Edge&a,const Edge&b){return a.col<b.col;});
+             }
+@@ -72,10 +87,20 @@ public:
+         if(pairs.load()>maximum_pairs)throw std::runtime_error("support pair memory budget exceeded; no silent candidate truncation");
+         const int64_t count=pairs.load();
+         pybind11::array_t<int64_t> indptr(n+1),columns(count);
+-        pybind11::array_t<double> values(count),gradient(std::vector<pybind11::ssize_t>{count,3});
++        // Empty (0,3) is an explicit "not requested", never a fake zero
++        // derivative. Values-only callers avoid 24 bytes per pair here and
++        // another 24 bytes in the native temporary edge buffers.
++        pybind11::array_t<double> values(count),gradient(std::vector<pybind11::ssize_t>{Gradients?count:0,3});
+         auto ip=indptr.mutable_unchecked<1>();auto c=columns.mutable_unchecked<1>();auto v=values.mutable_unchecked<1>();auto g=gradient.mutable_unchecked<2>();
+         int64_t offset=0;ip(0)=0;
+-        for(int64_t i=0;i<n;++i){for(const auto&e:rows[i]){c(offset)=e.col;v(offset)=e.value;for(int d=0;d<3;++d)g(offset,d)=e.gradient[d];++offset;}ip(i+1)=offset;}
++        for(int64_t i=0;i<n;++i){
++            for(const auto&e:rows[i]){
++                c(offset)=e.col;v(offset)=e.value;
++                if constexpr(Gradients)for(int d=0;d<3;++d)g(offset,d)=e.gradient[d];
++                ++offset;
++            }
++            ip(i+1)=offset;
++        }
+         return pybind11::make_tuple(indptr,columns,values,gradient);
+     }
+ };

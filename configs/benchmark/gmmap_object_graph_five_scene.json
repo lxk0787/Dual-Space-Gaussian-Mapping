@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "protocol_label": "five-scene seed-0 diagnostic; online K=5 selected on office0 20-frame development only",
+  "previous_report": "/runs/gmmap-structure-fusion/group-meeting-v1",
+  "scenes": {
+    "office0": {
+      "split": "development",
+      "ovi": "/runs/replica-formal-accuracy/office0/ovi_tsdf/office0/seed-0",
+      "structure": "/runs/gmmap-structure-full200-locked-v1/gmmap_struct_union/office0/seed-0",
+      "global_graph": "/runs/gmmap-structure-track-stable-five-v1/office0/seed-0",
+      "online_graph": "/runs/gmmap-online-track-full200-locked-v1/gmmap_struct_union/office0/seed-0"
+    },
+    "room0": {
+      "split": "development",
+      "ovi": "/runs/replica-formal-accuracy/room0/ovi_tsdf/room0/seed-0",
+      "structure": "/runs/gmmap-structure-full200-locked-v1/gmmap_struct_union/room0/seed-0",
+      "global_graph": "/runs/gmmap-structure-track-stable-five-v1/room0/seed-0",
+      "online_graph": "/runs/gmmap-online-track-full200-locked-v1/gmmap_struct_union/room0/seed-0"
+    },
+    "office2": {
+      "split": "diagnostic",
+      "ovi": "/runs/replica-formal-accuracy/office2/ovi_tsdf/office2/seed-0",
+      "structure": "/runs/gmmap-structure-full200-locked-v1/gmmap_struct_union/office2/seed-0",
+      "global_graph": "/runs/gmmap-structure-track-stable-five-v1/office2/seed-0",
+      "online_graph": "/runs/gmmap-online-track-full200-locked-v1/gmmap_struct_union/office2/seed-0"
+    },
+    "office1": {
+      "split": "locked-validation",
+      "ovi": "/runs/replica-formal-accuracy/office1/ovi_tsdf/office1/seed-0",
+      "structure": "/runs/gmmap-structure-full200-locked-v1/gmmap_struct_union/office1/seed-0",
+      "global_graph": "/runs/gmmap-structure-track-stable-five-v1/office1/seed-0",
+      "online_graph": "/runs/gmmap-online-track-full200-locked-v1/gmmap_struct_union/office1/seed-0"
+    },
+    "room1": {
+      "split": "locked-validation",
+      "ovi": "/runs/replica-formal-accuracy/room1/ovi_tsdf/room1/seed-0",
+      "structure": "/runs/gmmap-structure-full200-locked-v1/gmmap_struct_union/room1/seed-0",
+      "global_graph": "/runs/gmmap-structure-track-stable-five-v1/room1/seed-0",
+      "online_graph": "/runs/gmmap-online-track-full200-locked-v1/gmmap_struct_union/room1/seed-0"
+    }
+  }
+}

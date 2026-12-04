@@ -1,0 +1,392 @@
+From 90e87ab4ed1a77f7bba3cab760568c5eafab2fe8 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 6 Aug 2026 08:04:04 +0000
+Subject: [PATCH] feat: expose responsibility-field runtime and async artifacts
+
+---
+ scripts/async_artifacts.py            | 68 ++++++++++++++++++++++
+ scripts/backend_runtime.py            | 82 +++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py          | 58 ++++++++++++++++++-
+ scripts/tests/test_async_artifacts.py | 25 ++++++++
+ 4 files changed, 230 insertions(+), 3 deletions(-)
+ create mode 100644 scripts/async_artifacts.py
+ create mode 100644 scripts/tests/test_async_artifacts.py
+
+diff --git a/scripts/async_artifacts.py b/scripts/async_artifacts.py
+new file mode 100644
+index 0000000..de1861e
+--- /dev/null
++++ b/scripts/async_artifacts.py
+@@ -0,0 +1,68 @@
++"""Bounded asynchronous writer for per-frame diagnostic artifacts."""
++
++from __future__ import annotations
++
++import queue
++import threading
++
++import cv2
++import numpy as np
++
++
++class AsyncArtifactWriter:
++    def __init__(self, enabled: bool, maximum_pending: int = 8) -> None:
++        self.enabled = bool(enabled)
++        self._queue = queue.Queue(maxsize=int(maximum_pending)) if enabled else None
++        self._error = None
++        self._thread = None
++        if enabled:
++            self._thread = threading.Thread(
++                target=self._worker, name="ovi-artifact-writer", daemon=True
++            )
++            self._thread.start()
++
++    def _worker(self) -> None:
++        while True:
++            item = self._queue.get()
++            try:
++                if item is None:
++                    return
++                operation, path, array = item
++                if operation == "image":
++                    if not cv2.imwrite(path, array):
++                        raise IOError("failed to write image {}".format(path))
++                else:
++                    np.save(path, array)
++            except BaseException as error:  # re-raised in the mapping thread
++                self._error = error
++            finally:
++                self._queue.task_done()
++
++    def _submit(self, operation, path, array) -> None:
++        if self._error is not None:
++            raise RuntimeError("asynchronous artifact writer failed") from self._error
++        values = np.asarray(array).copy()
++        if not self.enabled:
++            if operation == "image":
++                if not cv2.imwrite(path, values):
++                    raise IOError("failed to write image {}".format(path))
++            else:
++                np.save(path, values)
++            return
++        self._queue.put((operation, path, values))
++
++    def imwrite(self, path, array) -> None:
++        self._submit("image", path, array)
++
++    def save(self, path, array) -> None:
++        self._submit("numpy", path, array)
++
++    def close(self) -> None:
++        if not self.enabled or self._thread is None:
++            return
++        self._queue.put(None)
++        self._queue.join()
++        self._thread.join()
++        if self._error is not None:
++            raise RuntimeError("asynchronous artifact writer failed") from self._error
++        self._thread = None
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 536dc2e..7c82b5a 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -127,6 +127,25 @@ class BackendRuntime:
+         gmmap_partition_mode_gap_m=0.04,
+         gmmap_partition_activation_likelihood_ratio=1.25,
+         gmmap_partition_world_reparent=False,
++        gmmap_responsibility_field=False,
++        gmmap_responsibility_maximum_instances=4,
++        gmmap_responsibility_minimum_points=16,
++        gmmap_responsibility_minimum_views=3,
++        gmmap_responsibility_minimum_depth_consistency=0.70,
++        gmmap_responsibility_entropy_gate=0.45,
++        gmmap_responsibility_minimum_separation=1.0,
++        gmmap_responsibility_activation_log_bayes_factor=6.0,
++        gmmap_responsibility_split_log_bayes_factor=14.0,
++        gmmap_responsibility_split_separation=2.5,
++        gmmap_responsibility_rollback_contradictions=3,
++        gmmap_responsibility_ridge=1.0e-3,
++        gmmap_responsibility_maximum_linear_norm=6.0,
++        gmmap_responsibility_decode_temperature=1.0,
++        gmmap_responsibility_execute_splits=False,
++        gmmap_responsibility_split_covariance_floor=1.0e-4,
++        gmmap_responsibility_split_max_sigma_m=0.08,
++        gmmap_responsibility_split_max_per_frame=32,
++        gmmap_responsibility_split_max_total=2048,
+         gmmap_track_first=False,
+         gmmap_track_first_assignment_threshold=None,
+         gmmap_track_first_window=5,
+@@ -159,6 +178,10 @@ class BackendRuntime:
+         gmmap_track_first_visible_contradiction_max_overlap=0.02,
+         gmmap_track_first_visible_contradiction_min_depth_consistency=0.50,
+         gmmap_track_first_retired_tentative_alias=False,
++        gmmap_track_first_sparse_transport=False,
++        gmmap_track_first_transport_temperature=0.05,
++        gmmap_track_first_transport_iterations=40,
++        gmmap_track_first_projection_cuda=False,
+         gmmap_observation_replay_dir=None,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+@@ -170,6 +193,7 @@ class BackendRuntime:
+         gmmap_projection_sigma=0.0,
+         gmmap_projection_sigma_margin=0.05,
+         gmmap_raycast_frustum_margin_m=0.05,
++        gmmap_reuse_raycast_likelihoods=False,
+         gmmap_condition="common_surface",
+         gmmap_use_cuda=False,
+         gmmap_hellinger_occupied_scale=5.0,
+@@ -341,6 +365,53 @@ class BackendRuntime:
+                     partition_mode_gap_m=gmmap_partition_mode_gap_m,
+                     partition_activation_likelihood_ratio=gmmap_partition_activation_likelihood_ratio,
+                     partition_world_reparent=gmmap_partition_world_reparent,
++                    responsibility_field_enabled=gmmap_responsibility_field,
++                    responsibility_maximum_instances=(
++                        gmmap_responsibility_maximum_instances
++                    ),
++                    responsibility_minimum_points=(
++                        gmmap_responsibility_minimum_points
++                    ),
++                    responsibility_minimum_views=gmmap_responsibility_minimum_views,
++                    responsibility_minimum_depth_consistency=(
++                        gmmap_responsibility_minimum_depth_consistency
++                    ),
++                    responsibility_entropy_gate=gmmap_responsibility_entropy_gate,
++                    responsibility_minimum_separation=(
++                        gmmap_responsibility_minimum_separation
++                    ),
++                    responsibility_activation_log_bayes_factor=(
++                        gmmap_responsibility_activation_log_bayes_factor
++                    ),
++                    responsibility_split_log_bayes_factor=(
++                        gmmap_responsibility_split_log_bayes_factor
++                    ),
++                    responsibility_split_separation=(
++                        gmmap_responsibility_split_separation
++                    ),
++                    responsibility_rollback_contradictions=(
++                        gmmap_responsibility_rollback_contradictions
++                    ),
++                    responsibility_ridge=gmmap_responsibility_ridge,
++                    responsibility_maximum_linear_norm=(
++                        gmmap_responsibility_maximum_linear_norm
++                    ),
++                    responsibility_decode_temperature=(
++                        gmmap_responsibility_decode_temperature
++                    ),
++                    responsibility_execute_splits=gmmap_responsibility_execute_splits,
++                    responsibility_split_covariance_floor=(
++                        gmmap_responsibility_split_covariance_floor
++                    ),
++                    responsibility_split_max_sigma_m=(
++                        gmmap_responsibility_split_max_sigma_m
++                    ),
++                    responsibility_split_max_per_frame=(
++                        gmmap_responsibility_split_max_per_frame
++                    ),
++                    responsibility_split_max_total=(
++                        gmmap_responsibility_split_max_total
++                    ),
+                     track_first_enabled=gmmap_track_first,
+                     track_first_assignment_threshold=(
+                         gmmap_track_first_assignment_threshold
+@@ -413,6 +484,16 @@ class BackendRuntime:
+                     track_first_retired_tentative_alias=(
+                         gmmap_track_first_retired_tentative_alias
+                     ),
++                    track_first_sparse_transport=(
++                        gmmap_track_first_sparse_transport
++                    ),
++                    track_first_transport_temperature=(
++                        gmmap_track_first_transport_temperature
++                    ),
++                    track_first_transport_iterations=(
++                        gmmap_track_first_transport_iterations
++                    ),
++                    track_first_projection_cuda=gmmap_track_first_projection_cuda,
+                     observation_replay_dir=gmmap_observation_replay_dir,
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+@@ -428,6 +509,7 @@ class BackendRuntime:
+                     projection_sigma=gmmap_projection_sigma,
+                     projection_sigma_margin=gmmap_projection_sigma_margin,
+                     raycast_frustum_margin_m=gmmap_raycast_frustum_margin_m,
++                    reuse_raycast_likelihoods=gmmap_reuse_raycast_likelihoods,
+                     graph_iterations=gmmap_graph_iterations,
+                     graph_k_neighbors=gmmap_graph_k_neighbors,
+                     graph_radius_scale=gmmap_graph_radius_scale,
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 10a96ab..67746ac 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -19,6 +19,7 @@ from visualizations.vis_utils import vis_id_map
+ 
+ from vl_models import VLModel
+ from backend_runtime import BackendRuntime, FullGmmapRuntimeNode, PROJECT_ROOT
++from async_artifacts import AsyncArtifactWriter
+ from gmmapro.segmentation import EntityFusionConfig, GMMapStructureConfig
+ 
+ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+@@ -189,6 +190,25 @@ def parse_args():
+     parse.add_argument("--gmmap_partition_mode_gap_m", type=float, default=0.04)
+     parse.add_argument("--gmmap_partition_activation_likelihood_ratio", type=float, default=1.25)
+     parse.add_argument("--gmmap_partition_world_reparent", action="store_true")
++    parse.add_argument("--gmmap_responsibility_field", action="store_true")
++    parse.add_argument("--gmmap_responsibility_maximum_instances", type=int, default=4)
++    parse.add_argument("--gmmap_responsibility_minimum_points", type=int, default=16)
++    parse.add_argument("--gmmap_responsibility_minimum_views", type=int, default=3)
++    parse.add_argument("--gmmap_responsibility_minimum_depth_consistency", type=float, default=.70)
++    parse.add_argument("--gmmap_responsibility_entropy_gate", type=float, default=.45)
++    parse.add_argument("--gmmap_responsibility_minimum_separation", type=float, default=1.0)
++    parse.add_argument("--gmmap_responsibility_activation_log_bayes_factor", type=float, default=6.0)
++    parse.add_argument("--gmmap_responsibility_split_log_bayes_factor", type=float, default=14.0)
++    parse.add_argument("--gmmap_responsibility_split_separation", type=float, default=2.5)
++    parse.add_argument("--gmmap_responsibility_rollback_contradictions", type=int, default=3)
++    parse.add_argument("--gmmap_responsibility_ridge", type=float, default=1.0e-3)
++    parse.add_argument("--gmmap_responsibility_maximum_linear_norm", type=float, default=6.0)
++    parse.add_argument("--gmmap_responsibility_decode_temperature", type=float, default=1.0)
++    parse.add_argument("--gmmap_responsibility_execute_splits", action="store_true")
++    parse.add_argument("--gmmap_responsibility_split_covariance_floor", type=float, default=1.0e-4)
++    parse.add_argument("--gmmap_responsibility_split_max_sigma_m", type=float, default=.08)
++    parse.add_argument("--gmmap_responsibility_split_max_per_frame", type=int, default=32)
++    parse.add_argument("--gmmap_responsibility_split_max_total", type=int, default=2048)
+     parse.add_argument("--gmmap_track_first", action="store_true")
+     parse.add_argument("--gmmap_track_first_assignment_threshold", type=float, default=None)
+     parse.add_argument("--gmmap_track_first_window", type=int, default=5)
+@@ -221,6 +241,11 @@ def parse_args():
+     parse.add_argument("--gmmap_track_first_visible_contradiction_max_overlap", type=float, default=0.02)
+     parse.add_argument("--gmmap_track_first_visible_contradiction_min_depth_consistency", type=float, default=0.50)
+     parse.add_argument("--gmmap_track_first_retired_tentative_alias", action="store_true")
++    parse.add_argument("--gmmap_track_first_sparse_transport", action="store_true")
++    parse.add_argument("--gmmap_track_first_transport_temperature", type=float, default=.05)
++    parse.add_argument("--gmmap_track_first_transport_iterations", type=int, default=40)
++    parse.add_argument("--gmmap_track_first_projection_cuda", action="store_true")
++    parse.add_argument("--async_artifact_writes", action="store_true")
+     parse.add_argument("--gmmap_observation_replay_dir", type=str, default=None)
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+@@ -234,6 +259,7 @@ def parse_args():
+     parse.add_argument("--gmmap_projection_sigma", type=float, default=0.0)
+     parse.add_argument("--gmmap_projection_sigma_margin", type=float, default=0.05)
+     parse.add_argument("--gmmap_raycast_frustum_margin_m", type=float, default=0.05)
++    parse.add_argument("--gmmap_reuse_raycast_likelihoods", action="store_true")
+     parse.add_argument(
+         "--gmmap_condition", choices=("common_surface", "full_gmmap"),
+         default="common_surface")
+@@ -737,6 +763,25 @@ def main(args):
+         gmmap_partition_mode_gap_m=args.gmmap_partition_mode_gap_m,
+         gmmap_partition_activation_likelihood_ratio=args.gmmap_partition_activation_likelihood_ratio,
+         gmmap_partition_world_reparent=args.gmmap_partition_world_reparent,
++        gmmap_responsibility_field=args.gmmap_responsibility_field,
++        gmmap_responsibility_maximum_instances=args.gmmap_responsibility_maximum_instances,
++        gmmap_responsibility_minimum_points=args.gmmap_responsibility_minimum_points,
++        gmmap_responsibility_minimum_views=args.gmmap_responsibility_minimum_views,
++        gmmap_responsibility_minimum_depth_consistency=args.gmmap_responsibility_minimum_depth_consistency,
++        gmmap_responsibility_entropy_gate=args.gmmap_responsibility_entropy_gate,
++        gmmap_responsibility_minimum_separation=args.gmmap_responsibility_minimum_separation,
++        gmmap_responsibility_activation_log_bayes_factor=args.gmmap_responsibility_activation_log_bayes_factor,
++        gmmap_responsibility_split_log_bayes_factor=args.gmmap_responsibility_split_log_bayes_factor,
++        gmmap_responsibility_split_separation=args.gmmap_responsibility_split_separation,
++        gmmap_responsibility_rollback_contradictions=args.gmmap_responsibility_rollback_contradictions,
++        gmmap_responsibility_ridge=args.gmmap_responsibility_ridge,
++        gmmap_responsibility_maximum_linear_norm=args.gmmap_responsibility_maximum_linear_norm,
++        gmmap_responsibility_decode_temperature=args.gmmap_responsibility_decode_temperature,
++        gmmap_responsibility_execute_splits=args.gmmap_responsibility_execute_splits,
++        gmmap_responsibility_split_covariance_floor=args.gmmap_responsibility_split_covariance_floor,
++        gmmap_responsibility_split_max_sigma_m=args.gmmap_responsibility_split_max_sigma_m,
++        gmmap_responsibility_split_max_per_frame=args.gmmap_responsibility_split_max_per_frame,
++        gmmap_responsibility_split_max_total=args.gmmap_responsibility_split_max_total,
+         gmmap_track_first=args.gmmap_track_first,
+         gmmap_track_first_assignment_threshold=(
+             args.gmmap_track_first_assignment_threshold
+@@ -803,6 +848,10 @@ def main(args):
+         gmmap_track_first_retired_tentative_alias=(
+             args.gmmap_track_first_retired_tentative_alias
+         ),
++        gmmap_track_first_sparse_transport=args.gmmap_track_first_sparse_transport,
++        gmmap_track_first_transport_temperature=args.gmmap_track_first_transport_temperature,
++        gmmap_track_first_transport_iterations=args.gmmap_track_first_transport_iterations,
++        gmmap_track_first_projection_cuda=args.gmmap_track_first_projection_cuda,
+         gmmap_observation_replay_dir=args.gmmap_observation_replay_dir,
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(
+@@ -818,6 +867,7 @@ def main(args):
+         gmmap_projection_sigma=args.gmmap_projection_sigma,
+         gmmap_projection_sigma_margin=args.gmmap_projection_sigma_margin,
+         gmmap_raycast_frustum_margin_m=args.gmmap_raycast_frustum_margin_m,
++        gmmap_reuse_raycast_likelihoods=args.gmmap_reuse_raycast_likelihoods,
+         gmmap_condition=args.gmmap_condition,
+         gmmap_common_surface_cache=args.gmmap_common_surface_cache,
+         gmmap_use_cuda=args.gmmap_cuda,
+@@ -927,6 +977,7 @@ def main(args):
+ 
+     # ========================== start mapping ==========================
+     time_s = time.perf_counter()
++    artifact_writer = AsyncArtifactWriter(args.async_artifact_writes)
+     for f_i in tqdm(frame_ids):
+         frame_start = time.perf_counter()
+         frame_vlm_s = 0.0
+@@ -982,11 +1033,11 @@ def main(args):
+                 )
+             )
+             entity_fusion_s = time.perf_counter() - fusion_start
+-            cv2.imwrite(
++            artifact_writer.imwrite(
+                 pjoin(structural_predictions_dir, f'{f_i:06d}.png'),
+                 structural_regions.label_map.astype(np.uint16),
+             )
+-            cv2.imwrite(
++            artifact_writer.imwrite(
+                 pjoin(fused_entities_dir, f'{f_i:06d}.png'),
+                 fused_entity_map.astype(np.uint16),
+             )
+@@ -1030,7 +1081,7 @@ def main(args):
+         raycast_start = time.perf_counter()
+         glo_inst_map = backend_runtime.raycast_instances(backend_frame)
+         raycast_s = time.perf_counter() - raycast_start
+-        np.save(pjoin(predictions_dir, f'{f_i:06d}.npy'), glo_inst_map)
++        artifact_writer.save(pjoin(predictions_dir, f'{f_i:06d}.npy'), glo_inst_map)
+ 
+         if not select_by_vis:
+             depth_scaled[~valid_d_mask] = 0.0
+@@ -1201,6 +1252,7 @@ def main(args):
+             },
+         })
+ 
++    artifact_writer.close()
+     logging.info(f"Max VMem: {torch.cuda.max_memory_allocated() / 1024**3:.6f} GB")
+     elapsed_s = time.perf_counter() - time_s
+     gsm_node.outputLog(f"Time taken per frame: {elapsed_s/max(len(frame_metrics), 1):.2f} seconds")
+diff --git a/scripts/tests/test_async_artifacts.py b/scripts/tests/test_async_artifacts.py
+new file mode 100644
+index 0000000..2dd22ed
+--- /dev/null
++++ b/scripts/tests/test_async_artifacts.py
+@@ -0,0 +1,25 @@
++import sys
++from pathlib import Path
++
++import cv2
++import numpy as np
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++from async_artifacts import AsyncArtifactWriter
++
++
++def test_async_writer_flushes_independent_array_copies(tmp_path):
++    writer = AsyncArtifactWriter(True, maximum_pending=2)
++    values = np.arange(9, dtype=np.uint16).reshape(3, 3)
++    writer.imwrite(str(tmp_path / "labels.png"), values)
++    writer.save(str(tmp_path / "labels.npy"), values)
++    values[:] = 0
++    writer.close()
++    np.testing.assert_array_equal(
++        cv2.imread(str(tmp_path / "labels.png"), cv2.IMREAD_UNCHANGED),
++        np.arange(9, dtype=np.uint16).reshape(3, 3),
++    )
++    np.testing.assert_array_equal(
++        np.load(tmp_path / "labels.npy"),
++        np.arange(9, dtype=np.uint16).reshape(3, 3),
++    )
+-- 
+2.25.1
+

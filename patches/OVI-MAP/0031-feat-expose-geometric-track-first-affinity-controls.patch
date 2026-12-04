@@ -1,0 +1,108 @@
+From 215e59e497e51cc76c5916763e111d8171125d40 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 4 Aug 2026 11:30:34 +0000
+Subject: [PATCH] feat: expose geometric track-first affinity controls
+
+---
+ scripts/backend_runtime.py   | 25 +++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py | 20 ++++++++++++++++++++
+ 2 files changed, 45 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 7323784..9c994a4 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -122,8 +122,18 @@ class BackendRuntime:
+         gmmap_partition_association_weight=1.0,
+         gmmap_partition_decode_min_likelihood=0.35,
+         gmmap_partition_override_margin=0.05,
++        gmmap_partition_mode_hellinger_max=0.35,
++        gmmap_partition_mode_gap_m=0.04,
++        gmmap_partition_activation_likelihood_ratio=1.25,
+         gmmap_track_first=False,
+         gmmap_track_first_window=5,
++        gmmap_track_first_component_weight=0.35,
++        gmmap_track_first_reprojection_weight=0.35,
++        gmmap_track_first_native_weight=0.20,
++        gmmap_track_first_aabb_weight=0.10,
++        gmmap_track_first_minimum_cues=2,
++        gmmap_track_first_strong_reprojection=0.50,
++        gmmap_track_first_aabb_gap_m=0.08,
+         gmmap_observation_replay_dir=None,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+@@ -284,8 +294,18 @@ class BackendRuntime:
+                         gmmap_partition_decode_min_likelihood
+                     ),
+                     partition_override_margin=gmmap_partition_override_margin,
++                    partition_mode_hellinger_max=gmmap_partition_mode_hellinger_max,
++                    partition_mode_gap_m=gmmap_partition_mode_gap_m,
++                    partition_activation_likelihood_ratio=gmmap_partition_activation_likelihood_ratio,
+                     track_first_enabled=gmmap_track_first,
+                     track_first_window=gmmap_track_first_window,
++                    track_first_component_weight=gmmap_track_first_component_weight,
++                    track_first_reprojection_weight=gmmap_track_first_reprojection_weight,
++                    track_first_native_weight=gmmap_track_first_native_weight,
++                    track_first_aabb_weight=gmmap_track_first_aabb_weight,
++                    track_first_minimum_cues=gmmap_track_first_minimum_cues,
++                    track_first_strong_reprojection=gmmap_track_first_strong_reprojection,
++                    track_first_aabb_gap_m=gmmap_track_first_aabb_gap_m,
+                     observation_replay_dir=gmmap_observation_replay_dir,
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+@@ -387,6 +407,11 @@ class BackendRuntime:
+             ),
+         )
+ 
++    def prepare_association_prediction(self, frame):
++        if self.backend_name != "gmmap_instance":
++            return np.zeros_like(frame.depth_m, dtype=np.uint32)
++        return self.backend.prepare_association_prediction(frame)
++
+     def integrate(self, frame):
+         if (
+             self.backend_name == "gmmap_instance"
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 3bd263d..e7db767 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -185,8 +185,18 @@ def parse_args():
+     parse.add_argument("--gmmap_partition_association_weight", type=float, default=1.0)
+     parse.add_argument("--gmmap_partition_decode_min_likelihood", type=float, default=0.35)
+     parse.add_argument("--gmmap_partition_override_margin", type=float, default=0.05)
++    parse.add_argument("--gmmap_partition_mode_hellinger_max", type=float, default=0.35)
++    parse.add_argument("--gmmap_partition_mode_gap_m", type=float, default=0.04)
++    parse.add_argument("--gmmap_partition_activation_likelihood_ratio", type=float, default=1.25)
+     parse.add_argument("--gmmap_track_first", action="store_true")
+     parse.add_argument("--gmmap_track_first_window", type=int, default=5)
++    parse.add_argument("--gmmap_track_first_component_weight", type=float, default=0.35)
++    parse.add_argument("--gmmap_track_first_reprojection_weight", type=float, default=0.35)
++    parse.add_argument("--gmmap_track_first_native_weight", type=float, default=0.20)
++    parse.add_argument("--gmmap_track_first_aabb_weight", type=float, default=0.10)
++    parse.add_argument("--gmmap_track_first_minimum_cues", type=int, default=2)
++    parse.add_argument("--gmmap_track_first_strong_reprojection", type=float, default=0.50)
++    parse.add_argument("--gmmap_track_first_aabb_gap_m", type=float, default=0.08)
+     parse.add_argument("--gmmap_observation_replay_dir", type=str, default=None)
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+@@ -693,8 +703,18 @@ def main(args):
+             args.gmmap_partition_decode_min_likelihood
+         ),
+         gmmap_partition_override_margin=args.gmmap_partition_override_margin,
++        gmmap_partition_mode_hellinger_max=args.gmmap_partition_mode_hellinger_max,
++        gmmap_partition_mode_gap_m=args.gmmap_partition_mode_gap_m,
++        gmmap_partition_activation_likelihood_ratio=args.gmmap_partition_activation_likelihood_ratio,
+         gmmap_track_first=args.gmmap_track_first,
+         gmmap_track_first_window=args.gmmap_track_first_window,
++        gmmap_track_first_component_weight=args.gmmap_track_first_component_weight,
++        gmmap_track_first_reprojection_weight=args.gmmap_track_first_reprojection_weight,
++        gmmap_track_first_native_weight=args.gmmap_track_first_native_weight,
++        gmmap_track_first_aabb_weight=args.gmmap_track_first_aabb_weight,
++        gmmap_track_first_minimum_cues=args.gmmap_track_first_minimum_cues,
++        gmmap_track_first_strong_reprojection=args.gmmap_track_first_strong_reprojection,
++        gmmap_track_first_aabb_gap_m=args.gmmap_track_first_aabb_gap_m,
+         gmmap_observation_replay_dir=args.gmmap_observation_replay_dir,
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(
+-- 
+2.25.1

@@ -1,0 +1,126 @@
+From 1a5a2b93c3b8fe6605ccefe1fbfaa7a3a6bf13bd Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 29 Sep 2026 13:13:42 +0000
+Subject: [PATCH] Add immutable exact ellipsoid support R-tree with bounded CSR
+ query
+
+---
+ src/python/bindings.cpp        |  6 +++
+ src/python/ellipsoid_support.h | 81 ++++++++++++++++++++++++++++++++++
+ 2 files changed, 87 insertions(+)
+ create mode 100644 src/python/ellipsoid_support.h
+
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 150b8e0..5c40a6e 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -6,6 +6,7 @@
+ #include <pybind11/numpy.h>
+ #include <pybind11/pybind11.h>
+ #include <pybind11/stl.h>
++#include "ellipsoid_support.h"
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -800,6 +801,11 @@ private:
+ }  // namespace
+ 
+ PYBIND11_MODULE(gmmap_cpp, module) {
++    py::class_<EllipsoidSupportQuery>(module,"EllipsoidSupportQuery")
++        .def(py::init<py::array_t<double,py::array::c_style|py::array::forcecast>,
++             py::array_t<double,py::array::c_style|py::array::forcecast>,
++             py::array_t<double,py::array::c_style|py::array::forcecast>,double,double>())
++        .def("query",&EllipsoidSupportQuery::query,py::arg("points"),py::arg("threads")=1,py::arg("maximum_pairs")=8000000);
+     module.doc() = "Stable GMMap instance-backend interface";
+ #ifdef GMMAP_WITH_CUDA
+     module.attr("cuda_build") = true;
+diff --git a/src/python/ellipsoid_support.h b/src/python/ellipsoid_support.h
+new file mode 100644
+index 0000000..81f0e73
+--- /dev/null
++++ b/src/python/ellipsoid_support.h
+@@ -0,0 +1,81 @@
++#pragma once
++#include <boost/geometry.hpp>
++#include <boost/geometry/index/rtree.hpp>
++#include <pybind11/numpy.h>
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <cmath>
++#include <vector>
++
++// Snapshot-owned, exact finite support. This class has no map pointers, object
++// labels, language features or mutating access to native geometry.
++class EllipsoidSupportQuery {
++    using Point = boost::geometry::model::point<double,3,boost::geometry::cs::cartesian>;
++    using Box = boost::geometry::model::box<Point>;
++    using Value = std::pair<Box, int64_t>;
++    boost::geometry::index::rtree<Value, boost::geometry::index::quadratic<16>> tree_;
++    std::vector<std::array<double,3>> means_;
++    std::vector<std::array<double,9>> inverse_;
++    double limit_, minimum_;
++    using Array = pybind11::array_t<double,pybind11::array::c_style|pybind11::array::forcecast>;
++public:
++    EllipsoidSupportQuery(Array means, Array inverse, Array half, double sigma, double minimum)
++      :limit_(sigma*sigma),minimum_(minimum) {
++        if(means.ndim()!=2||means.shape(1)!=3||inverse.ndim()!=3||inverse.shape(0)!=means.shape(0)||
++           inverse.shape(1)!=3||inverse.shape(2)!=3||half.ndim()!=2||half.shape(0)!=means.shape(0)||half.shape(1)!=3)
++            throw std::invalid_argument("support snapshot shapes");
++        if(!(sigma>0)||!std::isfinite(sigma)||minimum<0||minimum>1||!std::isfinite(minimum))
++            throw std::invalid_argument("support snapshot thresholds");
++        auto m=means.unchecked<2>();auto v=inverse.unchecked<3>();auto h=half.unchecked<2>();
++        std::vector<Value> boxes;boxes.reserve(means.shape(0));
++        for(int64_t i=0;i<means.shape(0);++i){
++            std::array<double,3> mu;std::array<double,9> inv;
++            for(int d=0;d<3;++d){
++                if(!std::isfinite(m(i,d))||!std::isfinite(h(i,d))||h(i,d)<0)throw std::invalid_argument("nonfinite support bounds");
++                mu[d]=m(i,d);
++                for(int e=0;e<3;++e){inv[d*3+e]=v(i,d,e);if(!std::isfinite(inv[d*3+e]))throw std::invalid_argument("nonfinite inverse");}
++            }
++            means_.push_back(mu);inverse_.push_back(inv);
++            const double inf=std::numeric_limits<double>::infinity();
++            boxes.emplace_back(Box(Point(std::nextafter(mu[0]-h(i,0),-inf),std::nextafter(mu[1]-h(i,1),-inf),std::nextafter(mu[2]-h(i,2),-inf)),
++                Point(std::nextafter(mu[0]+h(i,0),inf),std::nextafter(mu[1]+h(i,1),inf),std::nextafter(mu[2]+h(i,2),inf))),i);
++        }
++        tree_=decltype(tree_)(boxes.begin(),boxes.end());
++    }
++    pybind11::tuple query(Array points,int threads=1,int64_t maximum_pairs=8000000)const {
++        if(points.ndim()!=2||points.shape(1)!=3||threads<1||maximum_pairs<1)throw std::invalid_argument("support query shape/budget");
++        struct Edge{int64_t col;double value;std::array<double,3> gradient;};
++        const int64_t n=points.shape(0);auto p=points.unchecked<2>();
++        for(int64_t i=0;i<n;++i)for(int d=0;d<3;++d)if(!std::isfinite(p(i,d)))throw std::invalid_argument("nonfinite query");
++        std::vector<std::vector<Edge>> rows(n);std::atomic<int64_t> pairs{0};
++        {
++            pybind11::gil_scoped_release release;
++            #pragma omp parallel for num_threads(threads) schedule(static)
++            for(int64_t i=0;i<n;++i){
++                if(pairs.load(std::memory_order_relaxed)>maximum_pairs)continue;
++                const Point point(p(i,0),p(i,1),p(i,2));
++                for(auto it=tree_.qbegin(boost::geometry::index::intersects(point));it!=tree_.qend();++it){
++                    const int64_t c=it->second;const auto& inv=inverse_[c];
++                    const double x=p(i,0)-means_[c][0],y=p(i,1)-means_[c][1],z=p(i,2)-means_[c][2];
++                    std::array<double,3> g{{inv[0]*x+inv[1]*y+inv[2]*z,inv[3]*x+inv[4]*y+inv[5]*z,inv[6]*x+inv[7]*y+inv[8]*z}};
++                    const double distance=x*g[0]+y*g[1]+z*g[2];
++                    if(distance>limit_)continue;
++                    const double value=std::exp(-.5*distance);if(value<minimum_)continue;
++                    if(pairs.fetch_add(1,std::memory_order_relaxed)>=maximum_pairs)break;
++                    for(double& a:g)a*=-value;
++                    rows[i].push_back({c,value,g});
++                }
++                std::sort(rows[i].begin(),rows[i].end(),[](const Edge&a,const Edge&b){return a.col<b.col;});
++            }
++        }
++        if(pairs.load()>maximum_pairs)throw std::runtime_error("support pair memory budget exceeded; no silent candidate truncation");
++        const int64_t count=pairs.load();
++        pybind11::array_t<int64_t> indptr(n+1),columns(count);
++        pybind11::array_t<double> values(count),gradient(std::vector<pybind11::ssize_t>{count,3});
++        auto ip=indptr.mutable_unchecked<1>();auto c=columns.mutable_unchecked<1>();auto v=values.mutable_unchecked<1>();auto g=gradient.mutable_unchecked<2>();
++        int64_t offset=0;ip(0)=0;
++        for(int64_t i=0;i<n;++i){for(const auto&e:rows[i]){c(offset)=e.col;v(offset)=e.value;for(int d=0;d<3;++d)g(offset,d)=e.gradient[d];++offset;}ip(i+1)=offset;}
++        return pybind11::make_tuple(indptr,columns,values,gradient);
++    }
++};
+-- 
+2.25.1
+

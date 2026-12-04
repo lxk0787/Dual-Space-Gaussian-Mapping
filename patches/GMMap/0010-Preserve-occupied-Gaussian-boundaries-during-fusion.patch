@@ -1,0 +1,811 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 13:17:41 +0000
+Subject: [PATCH 10/10] Preserve occupied Gaussian boundaries during fusion
+
+---
+ include/gmm_map/map.h            |  23 ++++
+ include/gmm_map/map_param.h      |   9 ++
+ src/gmm_map/map.cpp              | 216 +++++++++++++++++++++++++++++++
+ src/gmm_map/map_serialize.cpp    |  53 +++++++-
+ src/python/bindings.cpp          |  79 ++++++++++-
+ tests/map_component_api_test.cpp |  46 +++++++
+ tests/python_binding_test.py     |  21 +++
+ 7 files changed, 443 insertions(+), 4 deletions(-)
+
+diff --git a/include/gmm_map/map.h b/include/gmm_map/map.h
+index 1183ca6..16d52bd 100644
+--- a/include/gmm_map/map.h
++++ b/include/gmm_map/map.h
+@@ -20,6 +20,7 @@ namespace gmm {
+         M covariance = M::Zero();
+         Rect bounds;
+         std::vector<InstanceEvidence> instance_evidence;
++        FP boundary_strength = 0;
+     };
+ 
+     struct ComponentStatistics {
+@@ -27,17 +28,29 @@ namespace gmm {
+         std::size_t free_components = 0;
+         std::size_t occupied_evidence_entries = 0;
+         std::size_t lineage_events = 0;
++        std::size_t boundary_components = 0;
++        std::uint64_t boundary_fusion_rejections = 0;
++        std::uint64_t instance_conflict_fusion_rejections = 0;
+     };
+ 
+     struct MapByteAccounting {
+         std::uint64_t occupied_component_objects = 0;
+         std::uint64_t free_component_objects = 0;
+         std::uint64_t sparse_instance_evidence = 0;
++        std::uint64_t boundary_metadata = 0;
+         std::uint64_t lineage = 0;
+         std::uint64_t rtree_estimated = 0;
+         std::uint64_t serialized = 0;
+     };
+ 
++    struct BoundaryOccupiedComponentInput {
++        V mean = V::Zero();
++        M covariance = M::Identity();
++        int measurement_count = 1;
++        FP mixture_weight = 1;
++        FP boundary_strength = 1;
++    };
++
+     // Objects used for visualization
+     struct map_visualization {
+         // Number of frames of updates already incorporated
+@@ -304,6 +317,10 @@ namespace gmm {
+                                  InstanceId instance_id, double weight,
+                                  std::uint64_t observations = 1,
+                                  std::size_t top_k = 4);
++        void setBoundaryStrength(ComponentId component_id, FP strength);
++        FP boundaryStrength(ComponentId component_id) const;
++        void insertBoundaryOccupiedComponents(
++            const std::vector<BoundaryOccupiedComponentInput>& components);
+         std::vector<InstanceEvidence> instanceEvidence(
+             ComponentId component_id) const;
+         std::vector<LineageEvent> lineageEvents() const;
+@@ -332,12 +349,18 @@ namespace gmm {
+         void retireComponentIdentity(GMMcluster_o* cluster);
+         ComponentSnapshot makeComponentSnapshot(
+             const GMMcluster_o* cluster) const;
++        bool hasStrongInstanceConflict(const GMMcluster_o* first,
++                                       const GMMcluster_o* second) const;
++        FP componentBoundaryStrength(const GMMcluster_o* cluster) const;
+ 
+         ComponentIdAllocator component_id_allocator_;
+         LineageJournal lineage_journal_;
+         std::unordered_map<ComponentId, GMMcluster_o*> component_index_;
+         std::unordered_map<ComponentId, SparseInstanceEvidence>
+             occupied_instance_evidence_;
++        std::unordered_map<ComponentId, FP> occupied_boundary_strength_;
++        std::uint64_t boundary_fusion_rejections_ = 0;
++        std::uint64_t instance_conflict_fusion_rejections_ = 0;
+         mutable std::mutex component_api_lock_;
+ 	};
+ }
+diff --git a/include/gmm_map/map_param.h b/include/gmm_map/map_param.h
+index 7e0324b..ba2ee9d 100644
+--- a/include/gmm_map/map_param.h
++++ b/include/gmm_map/map_param.h
+@@ -97,6 +97,15 @@ namespace gmm {
+         gmm::FP depth_scale; // Scaling for values in the raw (png) depth image
+         gmm::FP max_bbox_len;
+ 
++        // Optional occupied-surface boundary protection. Components marked by
++        // the caller retain the normal adaptive representation in object
++        // interiors, but use these stricter limits during cross-frame fusion.
++        bool boundary_adaptive = false;
++        gmm::FP boundary_max_bbox_len = 0;
++        gmm::FP boundary_hellinger_scale = 1;
++        gmm::FP instance_conflict_min_confidence = 1;
++        gmm::FP instance_conflict_min_weight = 0;
++
+         bool track_color;
+         bool track_intensity;
+         bool cur_debug_frame;
+diff --git a/src/gmm_map/map.cpp b/src/gmm_map/map.cpp
+index 22600b6..f6ce336 100644
+--- a/src/gmm_map/map.cpp
++++ b/src/gmm_map/map.cpp
+@@ -4,6 +4,7 @@
+ #include <mutex>
+ #include <atomic>
+ #include <queue>
++#include <tuple>
+ #ifdef TRACK_MEM_USAGE
+ #include "mem_utils/mem_utils.h"
+ #endif
+@@ -30,6 +31,8 @@ namespace gmm {
+         total_processed_frames = 0;
+         total_gmm_clustering_latency = 0;
+         total_gmm_fusion_latency = 0;
++        boundary_fusion_rejections_ = 0;
++        instance_conflict_fusion_rejections_ = 0;
+ 
+         num_free_clusters = 0;
+         num_obstacle_clusters = 0;
+@@ -82,6 +85,12 @@ namespace gmm {
+         swap(first.component_index_, second.component_index_);
+         swap(first.occupied_instance_evidence_,
+              second.occupied_instance_evidence_);
++        swap(first.occupied_boundary_strength_,
++             second.occupied_boundary_strength_);
++        swap(first.boundary_fusion_rejections_,
++             second.boundary_fusion_rejections_);
++        swap(first.instance_conflict_fusion_rejections_,
++             second.instance_conflict_fusion_rejections_);
+ 
+         // All objects will be heap allocated
+         swap(first.free_clusters, second.free_clusters);
+@@ -120,6 +129,10 @@ namespace gmm {
+         component_id_allocator_ = map.component_id_allocator_;
+         lineage_journal_ = map.lineage_journal_;
+         occupied_instance_evidence_ = map.occupied_instance_evidence_;
++        occupied_boundary_strength_ = map.occupied_boundary_strength_;
++        boundary_fusion_rejections_ = map.boundary_fusion_rejections_;
++        instance_conflict_fusion_rejections_ =
++            map.instance_conflict_fusion_rejections_;
+ 
+         // Copy clusters and construct the rtree
+         // TODO: Properly copy the RTree so that the tree is exactly the same
+@@ -685,6 +698,35 @@ namespace gmm {
+         intersection_bbox = new_bbox.intersection(existing_bbox);
+         union_bbox = new_bbox.merged(existing_bbox);
+ 
++        if (!fused_cluster->is_free && mapParameters.boundary_adaptive) {
++            if (hasStrongInstanceConflict(new_cluster, existing_cluster)) {
++                ++instance_conflict_fusion_rejections_;
++                return false;
++            }
++            const FP boundary_strength = std::max(
++                componentBoundaryStrength(new_cluster),
++                componentBoundaryStrength(existing_cluster));
++            if (boundary_strength > 0) {
++                const FP interpolated_scale =
++                    1 - boundary_strength *
++                            (1 - mapParameters.boundary_hellinger_scale);
++                const FP boundary_threshold = fmax(
++                    mapParameters.hell_thresh_squard_min,
++                    fmin(fmin(mapParameters.hell_thresh_squard_obs, 0.9f),
++                         mapParameters.hell_thresh_squard_oversized_gau) *
++                        interpolated_scale);
++                const FP source_distance = hellingerSquared(
++                    new_cluster->Mean(), existing_cluster->Mean(),
++                    new_cluster->Cov(), existing_cluster->Cov());
++                if (fused_bbox.sizes().maxCoeff() >
++                        mapParameters.boundary_max_bbox_len ||
++                    source_distance > boundary_threshold) {
++                    ++boundary_fusion_rejections_;
++                    return false;
++                }
++            }
++        }
++
+         if (fused_bbox.sizes().maxCoeff() > mapParameters.max_bbox_len){
+             // We will run into some cases where there are many overlapping clusters that are off by a little bit.
+             // In this case, the free space will grow drastically.
+@@ -761,6 +803,35 @@ namespace gmm {
+         intersection_bbox = new_bbox.intersection(existing_bbox);
+         union_bbox = new_bbox.merged(existing_bbox);
+ 
++        if (!fused_cluster->is_free && mapParameters.boundary_adaptive) {
++            if (hasStrongInstanceConflict(new_cluster, existing_cluster)) {
++                ++instance_conflict_fusion_rejections_;
++                return false;
++            }
++            const FP boundary_strength = std::max(
++                componentBoundaryStrength(new_cluster),
++                componentBoundaryStrength(existing_cluster));
++            if (boundary_strength > 0) {
++                const FP interpolated_scale =
++                    1 - boundary_strength *
++                            (1 - mapParameters.boundary_hellinger_scale);
++                const FP boundary_threshold = fmax(
++                    mapParameters.hell_thresh_squard_min,
++                    fmin(fmin(mapParameters.hell_thresh_squard_obs, 0.9f),
++                         mapParameters.hell_thresh_squard_oversized_gau) *
++                        interpolated_scale);
++                const FP source_distance = hellingerSquared(
++                    new_cluster->Mean(), existing_cluster->Mean(),
++                    new_cluster->Cov(), existing_cluster->Cov());
++                if (fused_bbox.sizes().maxCoeff() >
++                        mapParameters.boundary_max_bbox_len ||
++                    source_distance > boundary_threshold) {
++                    ++boundary_fusion_rejections_;
++                    return false;
++                }
++            }
++        }
++
+         if (fused_bbox.sizes().maxCoeff() > mapParameters.max_bbox_len){
+             // We will run into some cases where there are many overlapping clusters that are off by a little bit.
+             // In this case, the free space will grow drastically.
+@@ -840,6 +911,8 @@ namespace gmm {
+         total_processed_frames = 0;
+         total_gmm_clustering_latency = 0;
+         total_gmm_fusion_latency = 0;
++        boundary_fusion_rejections_ = 0;
++        instance_conflict_fusion_rejections_ = 0;
+ 
+         num_free_clusters = 0;
+         num_obstacle_clusters = 0;
+@@ -865,6 +938,7 @@ namespace gmm {
+                 component_api_lock_);
+             component_index_.clear();
+             occupied_instance_evidence_.clear();
++            occupied_boundary_strength_.clear();
+         }
+ 
+         clearCurVisualizationUpdates();
+@@ -1349,6 +1423,19 @@ namespace gmm {
+                 occupied_instance_evidence_.emplace(
+                     result->component_id, std::move(fused_evidence));
+             }
++            FP fused_boundary_strength = 0;
++            for (const auto& source : event.sources) {
++                const auto boundary =
++                    occupied_boundary_strength_.find(source.component_id);
++                if (boundary != occupied_boundary_strength_.end()) {
++                    fused_boundary_strength =
++                        std::max(fused_boundary_strength, boundary->second);
++                }
++            }
++            if (fused_boundary_strength > 0) {
++                occupied_boundary_strength_.emplace(
++                    result->component_id, fused_boundary_strength);
++            }
+         }
+         return result->component_id;
+     }
+@@ -1363,6 +1450,7 @@ namespace gmm {
+                                       cluster->componentKind());
+         component_index_.erase(cluster->component_id);
+         occupied_instance_evidence_.erase(cluster->component_id);
++        occupied_boundary_strength_.erase(cluster->component_id);
+     }
+ 
+     ComponentSnapshot GMMMap::makeComponentSnapshot(
+@@ -1380,6 +1468,7 @@ namespace gmm {
+         if (evidence != occupied_instance_evidence_.end()) {
+             snapshot.instance_evidence = evidence->second.entries();
+         }
++        snapshot.boundary_strength = componentBoundaryStrength(cluster);
+         return snapshot;
+     }
+ 
+@@ -1443,6 +1532,129 @@ namespace gmm {
+         evidence->second.add(instance_id, weight, observations);
+     }
+ 
++    void GMMMap::setBoundaryStrength(ComponentId component_id, FP strength) {
++        if (!std::isfinite(strength) || strength < 0 || strength > 1) {
++            throw std::invalid_argument(
++                "boundary strength must be finite and in [0, 1]");
++        }
++        const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        const auto component = component_index_.find(component_id);
++        if (component == component_index_.end()) {
++            throw std::out_of_range("unknown component ID");
++        }
++        if (component->second->componentKind() != ComponentKind::kOccupied) {
++            throw std::logic_error(
++                "free components cannot carry boundary metadata");
++        }
++        if (strength == 0) {
++            occupied_boundary_strength_.erase(component_id);
++            return;
++        }
++        auto& stored = occupied_boundary_strength_[component_id];
++        stored = std::max(stored, strength);
++    }
++
++    void GMMMap::insertBoundaryOccupiedComponents(
++        const std::vector<BoundaryOccupiedComponentInput>& components) {
++        if (components.empty()) {
++            return;
++        }
++        std::list<GMMcluster_o*> no_free;
++        std::list<GMMcluster_o*> occupied;
++        try {
++            for (const auto& input : components) {
++                if (!input.mean.allFinite() || !input.covariance.allFinite() ||
++                    input.measurement_count <= 0 ||
++                    !std::isfinite(input.mixture_weight) ||
++                    input.mixture_weight <= 0 ||
++                    !std::isfinite(input.boundary_strength) ||
++                    input.boundary_strength <= 0 ||
++                    input.boundary_strength > 1) {
++                    throw std::invalid_argument(
++                        "invalid boundary occupied component");
++                }
++                Eigen::LLT<M> decomposition(input.covariance);
++                if (decomposition.info() != Eigen::Success) {
++                    throw std::invalid_argument(
++                        "boundary occupied covariance must be positive definite");
++                }
++                auto* cluster = new GMMcluster_c(mapParameters.track_color);
++                cluster->is_free = false;
++                cluster->track_color = mapParameters.track_color;
++                cluster->N = input.measurement_count;
++                cluster->W = input.mixture_weight;
++                cluster->mean = input.mean;
++                cluster->cov_llt = std::move(decomposition);
++                cluster->updateBBox(mapParameters.gau_rtree_bd);
++                occupied.push_back(cluster);
++                cluster->list_it = std::prev(occupied.end());
++                const auto component_id = ensureComponentIdentity(cluster);
++                const std::lock_guard<std::mutex> component_lock(
++                    component_api_lock_);
++                occupied_boundary_strength_[component_id] =
++                    input.boundary_strength;
++            }
++        } catch (...) {
++            for (auto* cluster : occupied) {
++                retireComponentIdentity(cluster);
++                delete cluster;
++            }
++            throw;
++        }
++        insertGMMsIntoCurrentMap(Isometry3::Identity(), no_free, occupied, 0);
++    }
++
++    FP GMMMap::boundaryStrength(ComponentId component_id) const {
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        const auto boundary = occupied_boundary_strength_.find(component_id);
++        return boundary == occupied_boundary_strength_.end() ? 0 : boundary->second;
++    }
++
++    FP GMMMap::componentBoundaryStrength(const GMMcluster_o* cluster) const {
++        if (cluster == nullptr || cluster->component_id == kInvalidComponentId ||
++            cluster->componentKind() != ComponentKind::kOccupied) {
++            return 0;
++        }
++        const auto boundary =
++            occupied_boundary_strength_.find(cluster->component_id);
++        return boundary == occupied_boundary_strength_.end() ? 0 : boundary->second;
++    }
++
++    bool GMMMap::hasStrongInstanceConflict(
++        const GMMcluster_o* first, const GMMcluster_o* second) const {
++        const auto first_evidence = occupied_instance_evidence_.find(
++            first == nullptr ? kInvalidComponentId : first->component_id);
++        const auto second_evidence = occupied_instance_evidence_.find(
++            second == nullptr ? kInvalidComponentId : second->component_id);
++        if (first_evidence == occupied_instance_evidence_.end() ||
++            second_evidence == occupied_instance_evidence_.end() ||
++            first_evidence->second.entries().empty() ||
++            second_evidence->second.entries().empty()) {
++            return false;
++        }
++        const auto dominant = [](const SparseInstanceEvidence& evidence) {
++            double total = 0;
++            for (const auto& entry : evidence.entries()) {
++                total += entry.weight;
++            }
++            const auto& top = evidence.entries().front();
++            return std::make_tuple(top.instance_id, top.weight,
++                                   top.weight / std::max(total, 1.0e-12));
++        };
++        const auto first_dominant = dominant(first_evidence->second);
++        const auto second_dominant = dominant(second_evidence->second);
++        return std::get<0>(first_dominant) != std::get<0>(second_dominant) &&
++               std::get<1>(first_dominant) >=
++                   mapParameters.instance_conflict_min_weight &&
++               std::get<1>(second_dominant) >=
++                   mapParameters.instance_conflict_min_weight &&
++               std::get<2>(first_dominant) >=
++                   mapParameters.instance_conflict_min_confidence &&
++               std::get<2>(second_dominant) >=
++                   mapParameters.instance_conflict_min_confidence;
++    }
++
+     std::vector<InstanceEvidence> GMMMap::instanceEvidence(
+         ComponentId component_id) const {
+         const std::lock_guard<std::mutex> component_guard(component_api_lock_);
+@@ -1474,6 +1686,10 @@ namespace gmm {
+                 evidence.second.entries().size();
+         }
+         statistics.lineage_events = lineage_journal_.events().size();
++        statistics.boundary_components = occupied_boundary_strength_.size();
++        statistics.boundary_fusion_rejections = boundary_fusion_rejections_;
++        statistics.instance_conflict_fusion_rejections =
++            instance_conflict_fusion_rejections_;
+         return statistics;
+     }
+ 
+diff --git a/src/gmm_map/map_serialize.cpp b/src/gmm_map/map_serialize.cpp
+index 7ef358f..097ee20 100644
+--- a/src/gmm_map/map_serialize.cpp
++++ b/src/gmm_map/map_serialize.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <cmath>
+ #include <cstring>
+ #include <sstream>
+ #include <stdexcept>
+@@ -15,7 +16,8 @@ namespace gmm {
+     namespace {
+         constexpr std::array<char, 8> kMapMagic = {
+             'G', 'M', 'M', 'A', 'P', 'I', '2', '\0'};
+-        constexpr std::uint32_t kMapFormatVersion = 2;
++        constexpr std::uint32_t kMapFormatVersion = 3;
++        constexpr std::uint32_t kOldestSupportedVersion = 2;
+         constexpr std::uint64_t kMaxPersistedComponents = 2000000u;
+         constexpr std::uint64_t kMaxPersistedEvidenceTopK = 4096u;
+         constexpr std::uint64_t kMaxPersistedLineageEvents = 10000000u;
+@@ -95,6 +97,20 @@ namespace gmm {
+             }
+         }
+ 
++        std::vector<ComponentId> boundary_component_ids;
++        boundary_component_ids.reserve(occupied_boundary_strength_.size());
++        for (const auto& boundary : occupied_boundary_strength_) {
++            boundary_component_ids.push_back(boundary.first);
++        }
++        std::sort(boundary_component_ids.begin(),
++                  boundary_component_ids.end());
++        writePod(stream,
++                 static_cast<std::uint64_t>(boundary_component_ids.size()));
++        for (const auto component_id : boundary_component_ids) {
++            writePod(stream, component_id);
++            writePod(stream, occupied_boundary_strength_.at(component_id));
++        }
++
+         const auto& lineage = lineage_journal_.events();
+         writePod(stream, static_cast<std::uint64_t>(lineage.size()));
+         for (const auto& event : lineage) {
+@@ -128,9 +144,11 @@ namespace gmm {
+         }
+ 
+         ComponentId persisted_next_id = 1;
++        std::uint32_t format_version = 0;
+         if (versioned) {
+-            const auto version = readPod<std::uint32_t>(stream);
+-            if (version != kMapFormatVersion) {
++            format_version = readPod<std::uint32_t>(stream);
++            if (format_version < kOldestSupportedVersion ||
++                format_version > kMapFormatVersion) {
+                 throw std::runtime_error("unsupported GMMap binary version");
+             }
+             num_free_clusters = readPod<int>(stream);
+@@ -160,6 +178,7 @@ namespace gmm {
+         lineage_journal_.clear();
+         component_index_.clear();
+         occupied_instance_evidence_.clear();
++        occupied_boundary_strength_.clear();
+ 
+         if (track_color != mapParameters.track_color){
+             throw std::invalid_argument(fmt::format("Loading inconsistent map binary. Change track_color to {}!", track_color));
+@@ -289,6 +308,31 @@ namespace gmm {
+                 }
+             }
+ 
++            if (format_version >= 3) {
++                const auto boundary_component_count =
++                    readPod<std::uint64_t>(stream);
++                if (boundary_component_count >
++                    static_cast<std::uint64_t>(num_obstacle_clusters)) {
++                    throw std::runtime_error(
++                        "invalid boundary component count");
++                }
++                for (std::uint64_t i = 0; i < boundary_component_count; ++i) {
++                    const auto component_id = readPod<ComponentId>(stream);
++                    const auto strength = readPod<FP>(stream);
++                    const auto component = component_index_.find(component_id);
++                    if (component == component_index_.end() ||
++                        component->second->componentKind() !=
++                            ComponentKind::kOccupied ||
++                        !std::isfinite(strength) || strength <= 0 ||
++                        strength > 1 ||
++                        !occupied_boundary_strength_
++                             .emplace(component_id, strength).second) {
++                        throw std::runtime_error(
++                            "invalid occupied boundary record");
++                    }
++                }
++            }
++
+             const auto lineage_count = readPod<std::uint64_t>(stream);
+             if (lineage_count > kMaxPersistedLineageEvents) {
+                 throw std::runtime_error(
+@@ -354,6 +398,9 @@ namespace gmm {
+                     evidence.second.entries().capacity()) *
+                     sizeof(InstanceEvidence);
+         }
++        accounting.boundary_metadata =
++            static_cast<std::uint64_t>(occupied_boundary_strength_.size()) *
++            sizeof(decltype(occupied_boundary_strength_)::value_type);
+         accounting.lineage =
+             static_cast<std::uint64_t>(lineage_journal_.events().capacity()) *
+             sizeof(LineageEvent);
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 705519f..3672601 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -54,6 +54,12 @@ struct MapConfig {
+     float free_space_distance_scale = 1.0f;
+     bool preserve_details_far_objects = false;
+ 
++    bool boundary_adaptive = false;
++    float boundary_max_scale = 3.0f;
++    float boundary_hellinger_scale = 0.25f;
++    float instance_conflict_min_confidence = 0.75f;
++    float instance_conflict_min_weight = 2.0f;
++
+     bool update_occupied = true;
+     bool update_free = true;
+     bool fuse_across_frames = true;
+@@ -67,7 +73,13 @@ void validateConfig(const MapConfig& config) {
+         config.frame_max_scale <= 0.0f || config.fusion_max_scale <= 0.0f ||
+         config.fusion_bounds_scale <= 0.0f ||
+         config.query_bounds_scale <= 0.0f || config.fit_check_points <= 0 ||
+-        config.minimum_lines <= 0 || config.minimum_pixels <= 0) {
++        config.minimum_lines <= 0 || config.minimum_pixels <= 0 ||
++        config.boundary_max_scale <= 0.0f ||
++        config.boundary_hellinger_scale <= 0.0f ||
++        config.boundary_hellinger_scale > 1.0f ||
++        config.instance_conflict_min_confidence < 0.5f ||
++        config.instance_conflict_min_confidence > 1.0f ||
++        config.instance_conflict_min_weight < 0.0f) {
+         throw std::invalid_argument("invalid GMMap configuration");
+     }
+ }
+@@ -92,6 +104,14 @@ gmm::map_param makeParameters(const MapConfig& config) {
+     parameters.fusion_max_scale = config.fusion_max_scale;
+     parameters.gau_fusion_bd = config.fusion_bounds_scale;
+     parameters.gau_rtree_bd = config.query_bounds_scale;
++    parameters.boundary_adaptive = config.boundary_adaptive;
++    parameters.boundary_max_bbox_len =
++        config.boundary_max_scale * config.min_gaussian_length;
++    parameters.boundary_hellinger_scale = config.boundary_hellinger_scale;
++    parameters.instance_conflict_min_confidence =
++        config.instance_conflict_min_confidence;
++    parameters.instance_conflict_min_weight =
++        config.instance_conflict_min_weight;
+     parameters.track_color = false;
+     parameters.track_intensity = false;
+     parameters.min_num_neighbor_clusters = 4;
+@@ -184,6 +204,7 @@ py::dict snapshotToPython(const gmm::ComponentSnapshot& snapshot) {
+     result["occupancy_variance"] = 0.0f;
+     result["instance_evidence"] =
+         evidenceToPython(snapshot.instance_evidence);
++    result["boundary_strength"] = snapshot.boundary_strength;
+     return result;
+ }
+ 
+@@ -298,6 +319,47 @@ public:
+                                   observations, top_k);
+     }
+ 
++    void setBoundaryStrength(std::uint64_t component_id, float strength) {
++        map_->setBoundaryStrength(component_id, strength);
++    }
++
++    void addBoundaryComponents(
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& means,
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& covariances,
++        const py::array_t<int,
++            py::array::c_style | py::array::forcecast>& counts) {
++        const auto means_view = means.unchecked<2>();
++        const auto covariance_view = covariances.unchecked<3>();
++        const auto counts_view = counts.unchecked<1>();
++        if (means_view.shape(1) != 3 ||
++            covariance_view.shape(1) != 3 ||
++            covariance_view.shape(2) != 3 ||
++            means_view.shape(0) != covariance_view.shape(0) ||
++            means_view.shape(0) != counts_view.shape(0)) {
++            throw std::invalid_argument(
++                "boundary components require means Nx3, covariances Nx3x3 and counts N");
++        }
++        std::vector<gmm::BoundaryOccupiedComponentInput> components;
++        components.reserve(static_cast<std::size_t>(means_view.shape(0)));
++        for (py::ssize_t index = 0; index < means_view.shape(0); ++index) {
++            gmm::BoundaryOccupiedComponentInput component;
++            component.measurement_count = counts_view(index);
++            component.mixture_weight = static_cast<float>(counts_view(index));
++            for (int row = 0; row < 3; ++row) {
++                component.mean(row) = means_view(index, row);
++                for (int column = 0; column < 3; ++column) {
++                    component.covariance(row, column) =
++                        covariance_view(index, row, column);
++                }
++            }
++            components.push_back(std::move(component));
++        }
++        py::gil_scoped_release release;
++        map_->insertBoundaryOccupiedComponents(components);
++    }
++
+     py::dict componentStatistics() const {
+         const auto statistics = map_->componentStatistics();
+         py::dict result;
+@@ -306,6 +368,11 @@ public:
+         result["occupied_evidence_entries"] =
+             statistics.occupied_evidence_entries;
+         result["lineage_events"] = statistics.lineage_events;
++        result["boundary_components"] = statistics.boundary_components;
++        result["boundary_fusion_rejections"] =
++            statistics.boundary_fusion_rejections;
++        result["instance_conflict_fusion_rejections"] =
++            statistics.instance_conflict_fusion_rejections;
+         result["cuda_enabled"] = config_.use_cuda;
+         return result;
+     }
+@@ -319,6 +386,7 @@ public:
+             accounting.free_component_objects;
+         result["sparse_instance_evidence"] =
+             accounting.sparse_instance_evidence;
++        result["boundary_metadata"] = accounting.boundary_metadata;
+         result["lineage"] = accounting.lineage;
+         result["rtree_estimated"] = accounting.rtree_estimated;
+         result["serialized"] = accounting.serialized;
+@@ -439,6 +507,11 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+         GMMAP_CONFIG_FIELD(minimum_pixels)
+         GMMAP_CONFIG_FIELD(free_space_distance_scale)
+         GMMAP_CONFIG_FIELD(preserve_details_far_objects)
++        GMMAP_CONFIG_FIELD(boundary_adaptive)
++        GMMAP_CONFIG_FIELD(boundary_max_scale)
++        GMMAP_CONFIG_FIELD(boundary_hellinger_scale)
++        GMMAP_CONFIG_FIELD(instance_conflict_min_confidence)
++        GMMAP_CONFIG_FIELD(instance_conflict_min_weight)
+         GMMAP_CONFIG_FIELD(update_occupied)
+         GMMAP_CONFIG_FIELD(update_free)
+         GMMAP_CONFIG_FIELD(fuse_across_frames)
+@@ -456,6 +529,10 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+              py::arg("component_id"), py::arg("instance_id"),
+              py::arg("weight"), py::arg("observations") = 1,
+              py::arg("top_k") = 4)
++        .def("set_boundary_strength", &InstanceMap::setBoundaryStrength,
++             py::arg("component_id"), py::arg("strength"))
++        .def("add_boundary_components", &InstanceMap::addBoundaryComponents,
++             py::arg("means"), py::arg("covariances"), py::arg("counts"))
+         .def("component_statistics", &InstanceMap::componentStatistics)
+         .def("byte_accounting", &InstanceMap::byteAccounting)
+         .def("lineage_events", &InstanceMap::lineageEvents)
+diff --git a/tests/map_component_api_test.cpp b/tests/map_component_api_test.cpp
+index 54981be..6b7ba5e 100644
+--- a/tests/map_component_api_test.cpp
++++ b/tests/map_component_api_test.cpp
+@@ -132,7 +132,9 @@ int main() {
+     require(occupied.front().instance_evidence.size() == 2);
+     require(occupied.front().instance_evidence.front().instance_id == 10);
+     map.addInstanceEvidence(occupied.front().component_id, 12, 0.1, 1, 3);
++    map.setBoundaryStrength(occupied.front().component_id, 0.75f);
+     require(map.instanceEvidence(occupied.front().component_id).size() == 3);
++    require(map.boundaryStrength(occupied.front().component_id) == 0.75f);
+ 
+     gmm::ComponentSnapshot retired_snapshot;
+     require(!map.componentSnapshot(original_id, retired_snapshot));
+@@ -144,6 +146,7 @@ int main() {
+     require(statistics.free_components == 1);
+     require(statistics.occupied_evidence_entries == 3);
+     require(statistics.lineage_events >= 6);
++    require(statistics.boundary_components == 1);
+ 
+     bool rejected_unknown = false;
+     try {
+@@ -174,6 +177,7 @@ int main() {
+     require(byte_accounting.occupied_component_objects > 0);
+     require(byte_accounting.free_component_objects > 0);
+     require(byte_accounting.sparse_instance_evidence > 0);
++    require(byte_accounting.boundary_metadata > 0);
+     require(byte_accounting.lineage > 0);
+     require(byte_accounting.rtree_estimated > 0);
+ 
+@@ -208,6 +212,7 @@ int main() {
+     require(loaded_free.front().component_id ==
+             free_components.front().component_id);
+     require(loaded_occupied.front().instance_evidence.size() == 3);
++    require(loaded_occupied.front().boundary_strength == 0.75f);
+     require(loaded.lineageEvents().size() == lineage.size());
+     require(loaded.serializedSizeBytes() == saved_bytes.size());
+ 
+@@ -222,5 +227,46 @@ int main() {
+     require(post_load_occupied.size() == 1);
+     require(post_load_occupied.front().component_id >
+             loaded_occupied.front().component_id);
++
++    // Strong, disagreeing object evidence must stop a bridging current-frame
++    // Gaussian from merging two established occupied components.
++    auto conflict_parameters = makeParameters();
++    conflict_parameters.boundary_adaptive = true;
++    conflict_parameters.boundary_max_bbox_len = 10.0f;
++    conflict_parameters.boundary_hellinger_scale = 1.0f;
++    conflict_parameters.instance_conflict_min_confidence = 0.7f;
++    conflict_parameters.instance_conflict_min_weight = 1.0f;
++    std::atomic<bool> conflict_update_occupied{true};
++    std::atomic<bool> conflict_update_free{false};
++    std::atomic<bool> conflict_fuse{true};
++    gmm::GMMMap conflict_map(
++        conflict_parameters, &conflict_update_occupied,
++        &conflict_update_free, &conflict_fuse);
++    std::list<gmm::GMMcluster_o*> conflict_no_free;
++    std::list<gmm::GMMcluster_o*> conflict_first{
++        makeOccupied(0.0f), makeOccupied(0.0f)};
++    for (auto iterator = conflict_first.begin();
++         iterator != conflict_first.end(); ++iterator) {
++        (*iterator)->list_it = iterator;
++    }
++    conflict_map.insertGMMsIntoCurrentMap(gmm::Isometry3::Identity(),
++                                         conflict_no_free, conflict_first, 0);
++    auto conflict_components = conflict_map.queryComponents(
++        query_bounds, gmm::ComponentKind::kOccupied);
++    require(conflict_components.size() == 2);
++    conflict_map.addInstanceEvidence(
++        conflict_components.front().component_id, 101, 5.0, 3, 4);
++    conflict_map.addInstanceEvidence(
++        conflict_components.back().component_id, 202, 5.0, 3, 4);
++
++    std::list<gmm::GMMcluster_o*> conflict_bridge{makeOccupied(0.0f)};
++    conflict_bridge.front()->list_it = conflict_bridge.begin();
++    conflict_map.insertGMMsIntoCurrentMap(gmm::Isometry3::Identity(),
++                                         conflict_no_free, conflict_bridge, 0);
++    conflict_components = conflict_map.queryComponents(
++        query_bounds, gmm::ComponentKind::kOccupied);
++    require(conflict_components.size() == 2);
++    require(conflict_map.componentStatistics()
++                .instance_conflict_fusion_rejections > 0);
+     return EXIT_SUCCESS;
+ }
+diff --git a/tests/python_binding_test.py b/tests/python_binding_test.py
+index 9a759ad..cbe8c98 100644
+--- a/tests/python_binding_test.py
++++ b/tests/python_binding_test.py
+@@ -40,8 +40,10 @@ assert occupied
+ assert free
+ component_id = occupied[0]["component_id"]
+ instance_map.add_instance_evidence(component_id, 7, 0.5, top_k=3)
++instance_map.set_boundary_strength(component_id, 0.75)
+ occupied = all_components(instance_map, True)
+ assert occupied[0]["instance_evidence"][7] == (0.5, 1)
++assert occupied[0]["boundary_strength"] == 0.75
+ 
+ try:
+     instance_map.add_instance_evidence(free[0]["component_id"], 7, 0.5)
+@@ -49,6 +51,12 @@ except RuntimeError:
+     pass
+ else:
+     raise AssertionError("free Gaussian accepted instance evidence")
++try:
++    instance_map.set_boundary_strength(free[0]["component_id"], 1.0)
++except RuntimeError:
++    pass
++else:
++    raise AssertionError("free Gaussian accepted boundary metadata")
+ 
+ with tempfile.NamedTemporaryFile(suffix=".gmmap", delete=False) as output:
+     map_path = output.name
+@@ -60,6 +68,9 @@ try:
+     loaded_occupied = all_components(loaded, True)
+     assert loaded_occupied[0]["component_id"] == component_id
+     assert loaded_occupied[0]["instance_evidence"][7] == (0.5, 1)
++    assert loaded_occupied[0]["boundary_strength"] == 0.75
++    assert loaded.component_statistics()["boundary_components"] == 1
++    assert loaded.byte_accounting()["boundary_metadata"] > 0
+     persisted_events = loaded.lineage_events()
+     assert persisted_events
+     assert loaded.discard_lineage_events() == len(persisted_events)
+@@ -67,6 +78,16 @@ try:
+ finally:
+     os.unlink(map_path)
+ 
++detail_map = gmmap_cpp.InstanceMap(config)
++detail_map.add_boundary_components(
++    np.array([[0.0, 0.0, 2.0]], dtype=np.float32),
++    np.array([np.eye(3, dtype=np.float32) * 0.01]),
++    np.array([8], dtype=np.int32),
++)
++detail_components = all_components(detail_map, True)
++assert len(detail_components) == 1
++assert detail_components[0]["boundary_strength"] == 1.0
++
+ cuda_config = gmmap_cpp.MapConfig()
+ cuda_config.use_cuda = True
+ if not gmmap_cpp.cuda_build:

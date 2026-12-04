@@ -1,0 +1,455 @@
+From 72bfbe66f786535a822b4a2e8a6b6f7e6b75b738 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 3 Sep 2026 08:08:38 +0000
+Subject: [PATCH] feat: audit OVI merges with Gaussian lineage evidence
+
+---
+ scripts/backend_runtime.py            | 147 +++++++++++++++++++++++++-
+ scripts/panoptic_mapping_.py          |  88 +++++++++++++++
+ scripts/tests/test_backend_runtime.py |  87 +++++++++++++++
+ 3 files changed, 317 insertions(+), 5 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index c4c7f87..fcf4653 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -183,6 +183,22 @@ class BackendRuntime:
+         gmmap_lineage_gmm_boundary_crossing_penalty=0.0,
+         gmmap_lineage_gmm_boundary_oriented_splits=False,
+         gmmap_lineage_gmm_boundary_soft_assignments=True,
++        gmmap_gaussian_instance_trace=False,
++        gmmap_gaussian_instance_trace_window=5,
++        gmmap_gaussian_instance_trace_maximum_instances=4,
++        gmmap_gaussian_instance_trace_max_points_per_entity=512,
++        gmmap_ovi_merge_auditor=False,
++        gmmap_ovi_merge_auditor_minimum_confirmations=3,
++        gmmap_ovi_merge_auditor_rollback_contradictions=3,
++        gmmap_ovi_merge_auditor_window=10,
++        gmmap_ovi_merge_auditor_minimum_bhattacharyya=0.15,
++        gmmap_ovi_merge_auditor_minimum_rgb_contrast=0.08,
++        gmmap_ovi_merge_auditor_minimum_depth_jump_m=0.03,
++        gmmap_ovi_merge_auditor_minimum_aabb_gap_m=0.03,
++        gmmap_ovi_merge_auditor_minimum_trace_overlap=0.02,
++        gmmap_ovi_merge_auditor_maximum_children=256,
++        gmmap_ovi_merge_auditor_maximum_pairs=4096,
++        gmmap_ovi_merge_auditor_maximum_points_per_observation=512,
+         gmmap_sparse_semantic_cache=None,
+         gmmap_sparse_semantic_voxel_m=0.04,
+         gmmap_sparse_semantic_minimum_confidence=0.25,
+@@ -458,6 +474,51 @@ class BackendRuntime:
+         self._ovi_association_background_segments = 0
+         self._ovi_superpoint_merges = 0
+         self._ovi_association_audit = []
++        from gmmapro.tracking import (
++            LineageMergeAuditConfig, ReversibleLineageMergeAuditor,
++        )
++        if gmmap_ovi_merge_auditor and not (
++            gmmap_association_source == "ovi_label_lineage"
++            and gmmap_identity_conditioned_lineage_gmm
++            and gmmap_gaussian_instance_trace
++        ):
++            raise ValueError(
++                "OVI merge auditor requires label lineage GMM and Gaussian trace"
++            )
++        self._ovi_merge_auditor = ReversibleLineageMergeAuditor(
++            LineageMergeAuditConfig(
++                enabled=bool(gmmap_ovi_merge_auditor),
++                minimum_confirmations=int(
++                    gmmap_ovi_merge_auditor_minimum_confirmations
++                ),
++                rollback_contradictions=int(
++                    gmmap_ovi_merge_auditor_rollback_contradictions
++                ),
++                window=int(gmmap_ovi_merge_auditor_window),
++                minimum_bhattacharyya=float(
++                    gmmap_ovi_merge_auditor_minimum_bhattacharyya
++                ),
++                minimum_rgb_contrast=float(
++                    gmmap_ovi_merge_auditor_minimum_rgb_contrast
++                ),
++                minimum_depth_jump_m=float(
++                    gmmap_ovi_merge_auditor_minimum_depth_jump_m
++                ),
++                minimum_aabb_gap_m=float(
++                    gmmap_ovi_merge_auditor_minimum_aabb_gap_m
++                ),
++                minimum_trace_overlap=float(
++                    gmmap_ovi_merge_auditor_minimum_trace_overlap
++                ),
++                maximum_children=int(
++                    gmmap_ovi_merge_auditor_maximum_children
++                ),
++                maximum_pairs=int(gmmap_ovi_merge_auditor_maximum_pairs),
++                maximum_points_per_observation=int(
++                    gmmap_ovi_merge_auditor_maximum_points_per_observation
++                ),
++            )
++        )
+         self.last_surface_path = None
+         self.common_surface_cache = (
+             None
+@@ -746,6 +807,16 @@ class BackendRuntime:
+                     lineage_gmm_boundary_soft_assignments=(
+                         gmmap_lineage_gmm_boundary_soft_assignments
+                     ),
++                    gaussian_instance_trace=gmmap_gaussian_instance_trace,
++                    gaussian_instance_trace_window=(
++                        gmmap_gaussian_instance_trace_window
++                    ),
++                    gaussian_instance_trace_maximum_instances=(
++                        gmmap_gaussian_instance_trace_maximum_instances
++                    ),
++                    gaussian_instance_trace_max_points_per_entity=(
++                        gmmap_gaussian_instance_trace_max_points_per_entity
++                    ),
+                     sparse_semantic_modes=(
+                         gmmap_sparse_semantic_cache is not None
+                     ),
+@@ -1439,6 +1510,18 @@ class BackendRuntime:
+                 resolve_superpoint(value)
+                 for value in packet.get("segment_superpoint_labels", ())
+             )
++            merge_auditor = getattr(self, "_ovi_merge_auditor", None)
++            if merge_auditor is not None and merge_auditor.config.enabled:
++                source_group_ids = tuple(
++                    int(getattr(entity.upstream_segment, "instance_label", 0) or 0)
++                    for entity in frame.entities
++                )
++                if len(source_group_ids) != len(segment_labels):
++                    raise RuntimeError(
++                        "OVI segment packet and lifted entities differ in length"
++                    )
++            else:
++                source_group_ids = tuple(0 for _ in segment_labels)
+             if association_source == "ovi_label_lineage":
+                 assignments = {}
+                 for label, ovi_id in packet.get(
+@@ -1471,6 +1554,41 @@ class BackendRuntime:
+                         label_to_internal[int(label)] = (
+                             self._ovi_to_internal_instance[ovi_id]
+                         )
++                if merge_auditor is not None and merge_auditor.config.enabled:
++                    from gmmapro.tracking import LineageAuditObservation
++                    observations = []
++                    for label, internal, source_group, entity in zip(
++                        segment_labels, internal_ids, source_group_ids,
++                        frame.entities,
++                    ):
++                        if label <= 0 or internal <= 0:
++                            continue
++                        observations.append(LineageAuditObservation(
++                            lineage_id=int(label),
++                            proposed_instance_id=int(internal),
++                            source_group_id=int(source_group),
++                            points_world=np.asarray(
++                                entity.points_world, np.float32
++                            ),
++                            mask=np.asarray(entity.mask, bool),
++                            component_signature=(
++                                self.backend.external_lineage_component_signature(
++                                    int(label)
++                                )
++                            ),
++                        ))
++                    merge_auditor.observe(
++                        int(frame.frame_id), observations,
++                        np.asarray(frame.rgb), np.asarray(frame.depth_m),
++                    )
++                    label_to_internal = merge_auditor.resolve(
++                        label_to_internal,
++                        self.backend.allocate_external_instance,
++                    )
++                    internal_ids = [
++                        int(label_to_internal.get(int(label), internal))
++                        for label, internal in zip(segment_labels, internal_ids)
++                    ]
+                 self.backend.set_external_evidence_label_map(label_to_internal)
+                 if getattr(
+                     self, "gmmap_online_ovi_surface_incremental", False
+@@ -1492,10 +1610,9 @@ class BackendRuntime:
+                             raise RuntimeError(
+                                 "OVI valid resolver disagrees with full resolver"
+                             )
+-                        internal = self._ovi_to_internal_instance.get(ovi_id)
++                        internal = label_to_internal.get(int(label))
+                         if internal is None:
+                             internal = self.backend.allocate_external_instance()
+-                            self._ovi_to_internal_instance[ovi_id] = internal
+                         valid_assignments[int(label)] = int(internal)
+                     # Official validity is necessary but no longer sufficient:
+                     # publication is decided after querying which lineages are
+@@ -1555,7 +1672,7 @@ class BackendRuntime:
+                         raise RuntimeError(
+                             "segment/global OVI association disagrees with label resolver"
+                         )
+-            self._ovi_association_audit.append({
++            association_audit = {
+                 "event": (
+                     "ovi-shadow-label-lineage-assignment"
+                     if association_source == "ovi_label_lineage"
+@@ -1579,7 +1696,13 @@ class BackendRuntime:
+                 "active_label_assignments": len(
+                     self._ovi_label_to_global_instance
+                 ),
+-            })
++            }
++            if merge_auditor is not None and merge_auditor.config.enabled:
++                association_audit.update({
++                    "source_cropformer_ids": list(source_group_ids),
++                    "merge_auditor": merge_auditor.statistics(),
++                })
++            self._ovi_association_audit.append(association_audit)
+             started = time.perf_counter()
+             if geometry_future is None:
+                 self.backend.integrate_geometry(frame)
+@@ -2221,6 +2344,12 @@ class BackendRuntime:
+                     self, "_ovi_online_surface_identity_resets", 0
+                 ),
+             })
++            merge_auditor = getattr(self, "_ovi_merge_auditor", None)
++            if merge_auditor is not None:
++                result.update({
++                    "ovi_merge_auditor_{}".format(key): int(value)
++                    for key, value in merge_auditor.statistics().items()
++                })
+         if (
+             self.backend_name == "gmmap_instance"
+             and self.gmmap_condition == "common_surface"
+@@ -2239,7 +2368,15 @@ class BackendRuntime:
+     def association_audit_events(self):
+         getter = getattr(self.backend, "association_audit_events", None)
+         native = [] if getter is None else list(getter())
+-        return list(getattr(self, "_ovi_association_audit", ())) + native
++        events = list(getattr(self, "_ovi_association_audit", ())) + native
++        merge_auditor = getattr(self, "_ovi_merge_auditor", None)
++        if merge_auditor is not None and merge_auditor.config.enabled:
++            events.append({
++                "event": "ovi-merge-auditor-final",
++                "statistics": merge_auditor.statistics(),
++                "pairs": list(merge_auditor.audit_records()),
++            })
++        return events
+ 
+     def partition_audit_events(self):
+         getter = getattr(self.backend, "partition_audit_events", None)
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 3f7e65b..294de14 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -313,6 +313,52 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_lineage_gmm_boundary_hard_assignments", action="store_true",
+     )
++    parse.add_argument("--gmmap_gaussian_instance_trace", action="store_true")
++    parse.add_argument(
++        "--gmmap_gaussian_instance_trace_window", type=int, default=5,
++    )
++    parse.add_argument(
++        "--gmmap_gaussian_instance_trace_maximum_instances", type=int, default=4,
++    )
++    parse.add_argument(
++        "--gmmap_gaussian_instance_trace_max_points_per_entity", type=int,
++        default=512,
++    )
++    parse.add_argument("--gmmap_ovi_merge_auditor", action="store_true")
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_minimum_confirmations", type=int, default=3,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_rollback_contradictions", type=int, default=3,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_window", type=int, default=10,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_minimum_bhattacharyya", type=float, default=0.15,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_minimum_rgb_contrast", type=float, default=0.08,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_minimum_depth_jump_m", type=float, default=0.03,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_minimum_aabb_gap_m", type=float, default=0.03,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_minimum_trace_overlap", type=float, default=0.02,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_maximum_children", type=int, default=256,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_maximum_pairs", type=int, default=4096,
++    )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_maximum_points_per_observation", type=int,
++        default=512,
++    )
+     parse.add_argument("--gmmap_sparse_semantic_cache", default=None)
+     parse.add_argument("--gmmap_sparse_semantic_voxel_m", type=float, default=0.04)
+     parse.add_argument(
+@@ -1068,6 +1114,48 @@ def main(args):
+         gmmap_lineage_gmm_boundary_soft_assignments=(
+             not args.gmmap_lineage_gmm_boundary_hard_assignments
+         ),
++        gmmap_gaussian_instance_trace=args.gmmap_gaussian_instance_trace,
++        gmmap_gaussian_instance_trace_window=(
++            args.gmmap_gaussian_instance_trace_window
++        ),
++        gmmap_gaussian_instance_trace_maximum_instances=(
++            args.gmmap_gaussian_instance_trace_maximum_instances
++        ),
++        gmmap_gaussian_instance_trace_max_points_per_entity=(
++            args.gmmap_gaussian_instance_trace_max_points_per_entity
++        ),
++        gmmap_ovi_merge_auditor=args.gmmap_ovi_merge_auditor,
++        gmmap_ovi_merge_auditor_minimum_confirmations=(
++            args.gmmap_ovi_merge_auditor_minimum_confirmations
++        ),
++        gmmap_ovi_merge_auditor_rollback_contradictions=(
++            args.gmmap_ovi_merge_auditor_rollback_contradictions
++        ),
++        gmmap_ovi_merge_auditor_window=args.gmmap_ovi_merge_auditor_window,
++        gmmap_ovi_merge_auditor_minimum_bhattacharyya=(
++            args.gmmap_ovi_merge_auditor_minimum_bhattacharyya
++        ),
++        gmmap_ovi_merge_auditor_minimum_rgb_contrast=(
++            args.gmmap_ovi_merge_auditor_minimum_rgb_contrast
++        ),
++        gmmap_ovi_merge_auditor_minimum_depth_jump_m=(
++            args.gmmap_ovi_merge_auditor_minimum_depth_jump_m
++        ),
++        gmmap_ovi_merge_auditor_minimum_aabb_gap_m=(
++            args.gmmap_ovi_merge_auditor_minimum_aabb_gap_m
++        ),
++        gmmap_ovi_merge_auditor_minimum_trace_overlap=(
++            args.gmmap_ovi_merge_auditor_minimum_trace_overlap
++        ),
++        gmmap_ovi_merge_auditor_maximum_children=(
++            args.gmmap_ovi_merge_auditor_maximum_children
++        ),
++        gmmap_ovi_merge_auditor_maximum_pairs=(
++            args.gmmap_ovi_merge_auditor_maximum_pairs
++        ),
++        gmmap_ovi_merge_auditor_maximum_points_per_observation=(
++            args.gmmap_ovi_merge_auditor_maximum_points_per_observation
++        ),
+         gmmap_sparse_semantic_cache=args.gmmap_sparse_semantic_cache,
+         gmmap_sparse_semantic_voxel_m=args.gmmap_sparse_semantic_voxel_m,
+         gmmap_sparse_semantic_minimum_confidence=(
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index aea5f88..3a5fbcc 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -5,6 +5,10 @@ from types import SimpleNamespace
+ from plyfile import PlyData
+ 
+ from backend_runtime import BackendRuntime, _write_labeled_surface
++from gmmapro.tracking import (
++    LineageMergeAuditConfig,
++    ReversibleLineageMergeAuditor,
++)
+ 
+ 
+ def test_cropformer_boundary_lifts_only_positive_positive_edges():
+@@ -286,6 +290,9 @@ class AssignedGMMapBackend:
+         self.calls.append(("labeled", frame, tuple(ids), tuple(labels)))
+         return tuple(ids)
+ 
++    def external_lineage_component_signature(self, evidence_label):
++        return {9: 1.0} if int(evidence_label) in (101, 102) else {}
++
+ 
+ def test_ovi_shadow_owns_identity_but_gmmap_owns_evidence_and_decode():
+     runtime = BackendRuntime.__new__(BackendRuntime)
+@@ -376,6 +383,86 @@ def test_ovi_label_lineage_reassigns_one_superpoint_without_object_merge():
+     assert runtime._ovi_association_split_conflicts == 1
+ 
+ 
++def test_merge_auditor_revises_only_lineage_resolver_after_three_views():
++    class SharedInstanceShadow:
++        def integrate(self, frame):
++            pass
++
++        def frame_instance_associations(self):
++            return {
++                "segment_superpoint_labels": [101, 102],
++                "segment_global_instance_ids": [12, 12],
++                "label_instance_assignments": [(101, 12), (102, 12)],
++                "superpoint_merges": [],
++                "instance_redirects": [],
++                "instance_split_conflicts": [],
++            }
++
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "common_surface"
++    runtime.gmmap_association_source = "ovi_label_lineage"
++    runtime.backend = AssignedGMMapBackend()
++    runtime._surface_backend = SharedInstanceShadow()
++    runtime._ovi_to_internal_instance = {}
++    runtime._ovi_superpoint_parent = {}
++    runtime._ovi_label_to_global_instance = {}
++    runtime._ovi_association_frames = 0
++    runtime._ovi_association_redirects = 0
++    runtime._ovi_association_split_conflicts = 0
++    runtime._ovi_association_segments = 0
++    runtime._ovi_association_background_segments = 0
++    runtime._ovi_superpoint_merges = 0
++    runtime._ovi_association_audit = []
++    runtime._ovi_merge_auditor = ReversibleLineageMergeAuditor(
++        LineageMergeAuditConfig(
++            enabled=True,
++            minimum_confirmations=3,
++            minimum_points=4,
++            minimum_trace_overlap=0.01,
++        )
++    )
++
++    left_mask = np.zeros((8, 8), bool)
++    right_mask = np.zeros((8, 8), bool)
++    left_mask[:, :4] = True
++    right_mask[:, 4:] = True
++    rgb = np.zeros((8, 8, 3), np.uint8)
++    rgb[:, 4:] = 255
++    left_points = np.stack([
++        np.linspace(0.00, 0.03, 16),
++        np.linspace(0.00, 0.03, 16),
++        np.ones(16),
++    ], axis=1).astype(np.float32)
++    right_points = left_points.copy()
++    right_points[:, 0] += 0.20
++    entities = (
++        SimpleNamespace(
++            upstream_segment=SimpleNamespace(instance_label=1),
++            points_world=left_points,
++            mask=left_mask,
++        ),
++        SimpleNamespace(
++            upstream_segment=SimpleNamespace(instance_label=2),
++            points_world=right_points,
++            mask=right_mask,
++        ),
++    )
++    for frame_id in range(3):
++        runtime.integrate(SimpleNamespace(
++            frame_id=frame_id,
++            entities=entities,
++            rgb=rgb,
++            depth_m=np.ones((8, 8), np.float32),
++        ))
++
++    labeled = [call for call in runtime.backend.calls if call[0] == "labeled"]
++    assert [call[2] for call in labeled] == [(1, 1), (1, 1), (1, 2)]
++    resolvers = [call[1] for call in runtime.backend.calls if call[0] == "resolver"]
++    assert resolvers[-1] == {101: 1, 102: 2}
++    assert runtime._ovi_merge_auditor.statistics()["active_pairs"] == 1
++
++
+ def test_ovi_label_lineage_detaches_withdrawn_historical_superpoint_merge():
+     class ReversibleMergeShadow:
+         def __init__(self):
+-- 
+2.25.1
+

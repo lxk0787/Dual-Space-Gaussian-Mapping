@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "name": "tartanground_ovi_adapted_v1",
+  "status": "development protocol; not an official OVI outdoor result",
+  "dataset": {
+    "name": "TartanGround",
+    "partition": "Data_omni",
+    "sequence": "P0000",
+    "development_scene": "Downtown",
+    "heldout_static_scenes": [
+      "AbandonedCable",
+      "ConstructionSite",
+      "FactoryWeather"
+    ],
+    "dynamic_scenes_excluded": true
+  },
+  "frames": {
+    "start": 0,
+    "end": 1125,
+    "step": 11,
+    "selected_count": 103,
+    "resolution": [480, 640],
+    "max_depth_m": 100.0,
+    "depth_units_per_m": 100.0
+  },
+  "ovi_adaptation": {
+    "online_instance_association": "OVI-MAP unchanged",
+    "cropformer_checkpoint": "/checkpoints/CropFormer/CropFormer_hornet_3x_03823a.pth",
+    "cropformer_confidence_threshold": 0.5,
+    "depth_segmentation": "OVI depth_segmentation_py unchanged",
+    "tsdf_voxel_size_m": 0.2,
+    "tsdf_max_ray_length_m": 100.0,
+    "raycast_max_depth_m": 100.0,
+    "visible_area_threshold_pixels": 256,
+    "view_bbox_voxel_m": 0.2,
+    "vlm": "siglip-l-16-384",
+    "minimum_semantic_views": 2,
+    "maximum_feature_views": 8,
+    "canonical_phrases": ["object", "things", "stuff", "texture"]
+  },
+  "evaluation": {
+    "implementation": "pinned RayFronts external-prediction math",
+    "voxel_m": 1.0,
+    "knn_k": 5,
+    "metrics": ["mIoU", "frequency-weighted mIoU", "accuracy"],
+    "instance_metrics": "unavailable: TartanGround has no persistent 3D instance ground truth"
+  },
+  "disclosure": [
+    "OVI-MAP does not publish an official TartanGround/outdoor protocol.",
+    "The 0.2 m TSDF and 100 m ray limits are an explicit outdoor adaptation.",
+    "RayFronts and OVI-adapted use different learned semantic front ends; this is a cross-system comparison, not a representation-only ablation."
+  ]
+}

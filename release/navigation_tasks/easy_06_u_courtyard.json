@@ -1,0 +1,261 @@
+{
+  "bounds": {
+    "lo": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "hi": [
+      16.0,
+      10.0,
+      3.0
+    ]
+  },
+  "body_axes": [
+    0.23,
+    0.23,
+    0.23
+  ],
+  "radius_m": 0.23,
+  "difficulty": "easy",
+  "family": "u_courtyard",
+  "units": "metres",
+  "ground_height_m": 0.55,
+  "support_regions": null,
+  "grid_m": 0.1,
+  "task_kind": "flat_ground",
+  "endpoint_rule": "distinct grid-aligned endpoint pairs, independent physical feasibility and direct-path obstruction before mapping",
+  "tasks": [
+    {
+      "task": 0,
+      "start": [
+        8.950000000000001,
+        5.25,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "goal": [
+        14.05,
+        4.75,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "flat_ground",
+      "reference_straight": false
+    },
+    {
+      "task": 1,
+      "start": [
+        8.85,
+        4.75,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "goal": [
+        13.850000000000001,
+        5.25,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "flat_ground",
+      "reference_straight": false
+    },
+    {
+      "task": 2,
+      "start": [
+        8.85,
+        5.050000000000001,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "goal": [
+        14.350000000000001,
+        4.8500000000000005,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "flat_ground",
+      "reference_straight": false
+    },
+    {
+      "task": 3,
+      "start": [
+        8.85,
+        5.050000000000001,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "goal": [
+        14.05,
+        4.75,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "flat_ground",
+      "reference_straight": false
+    },
+    {
+      "task": 4,
+      "start": [
+        8.85,
+        5.25,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "goal": [
+        14.15,
+        4.8500000000000005,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "flat_ground",
+      "reference_straight": false
+    },
+    {
+      "task": 5,
+      "start": [
+        9.05,
+        4.8500000000000005,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "goal": [
+        13.850000000000001,
+        5.15,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "flat_ground",
+      "reference_straight": false
+    },
+    {
+      "task": 6,
+      "start": [
+        9.05,
+        5.15,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "goal": [
+        14.350000000000001,
+        5.15,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "flat_ground",
+      "reference_straight": false
+    },
+    {
+      "task": 7,
+      "start": [
+        8.85,
+        4.95,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "goal": [
+        14.15,
+        5.050000000000001,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "flat_ground",
+      "reference_straight": false
+    },
+    {
+      "task": 8,
+      "start": [
+        8.85,
+        5.050000000000001,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "goal": [
+        14.350000000000001,
+        5.15,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "flat_ground",
+      "reference_straight": false
+    },
+    {
+      "task": 9,
+      "start": [
+        8.950000000000001,
+        5.15,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "goal": [
+        14.15,
+        5.15,
+        0.55,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "flat_ground",
+      "reference_straight": false
+    }
+  ],
+  "expected": 10
+}

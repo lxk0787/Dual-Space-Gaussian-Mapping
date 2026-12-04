@@ -1,0 +1,15 @@
+{
+  "schema": "outdoor-field-local-publication-control-v1",
+  "parent_conditions": ["F", "D"],
+  "reference": "paired R replay from exactly the same full causal cache",
+  "eligibility": "positive non-auxiliary base and decoded tracks differ after existing field confidence/margin gates",
+  "unchanged_outside_eligibility": true,
+  "ambiguous_track_to_multiple_cores": "abstain",
+  "new_track_without_core": "one deterministic publication ID per track",
+  "allow_global_track_renaming": false,
+  "new_thresholds": {},
+  "development": ["kitti360-0000", "semantickitti-0008"],
+  "evaluation_protocol": "unchanged frozen outdoor v4",
+  "automatic_transfer": false,
+  "requires_online_replay_parity_before_transfer": true
+}

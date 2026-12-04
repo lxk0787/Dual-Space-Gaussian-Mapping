@@ -1,0 +1,28 @@
+experiment:
+  name: scannet_gmmap_ovi
+  seed: 0
+  deterministic: true
+dataset:
+  name: scannet
+  root: /data/ScanNet
+  scenes: [scene0011_00, scene0011_01, scene0050_00, scene0050_01, scene0050_02, scene0084_00, scene0084_01, scene0084_02, scene0168_00, scene0168_01, scene0168_02, scene0231_00, scene0231_01, scene0231_02, scene0378_00, scene0378_01, scene0378_02, scene0518_00]
+  poses: ground_truth
+  label_set: scannet200
+inputs:
+  entity_masks: /data/ovi_cache/cropformer/scannet
+  geometric_segments: /data/ovi_cache/depth_segments/scannet
+mapping:
+  backend: gmmap_instance
+  common_surface_backend: tsdf
+  full_gmmap_surface: false
+  association_threshold: 0.20
+  mahalanobis_squared_threshold: 9.0
+  gaussian_instance_top_k: 4
+semantics:
+  model: google/siglip-large-patch16-384
+  selection: combined_view_coverage_and_visibility
+  feature_fusion: top8_visibility_weighted_average
+evaluation:
+  metrics: [miou, macc, ap25, ap50, ap75, ap_all]
+  resource_metrics: [map_bytes, peak_rss, peak_vram, fps, vlm_queries]
+  seeds: [0, 1, 2]

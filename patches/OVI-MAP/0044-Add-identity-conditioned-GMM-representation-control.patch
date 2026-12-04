@@ -1,0 +1,200 @@
+From a06f85c583fc4471d35e32143de9d14cdce62223 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 6 Aug 2026 14:05:52 +0000
+Subject: [PATCH] Add identity-conditioned GMM representation control
+
+---
+ scripts/backend_runtime.py            | 69 +++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py          | 36 ++++++++++++++
+ scripts/tests/test_backend_runtime.py | 21 ++++++++
+ 3 files changed, 126 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 61e7898..be345e6 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -149,6 +149,18 @@ class BackendRuntime:
+         gmmap_responsibility_split_max_sigma_m=0.08,
+         gmmap_responsibility_split_max_per_frame=32,
+         gmmap_responsibility_split_max_total=2048,
++        gmmap_identity_conditioned_lineage_gmm=False,
++        gmmap_lineage_gmm_coreset_voxel_m=0.01,
++        gmmap_lineage_gmm_component_budget=2048,
++        gmmap_lineage_gmm_covariance_floor_m=0.01,
++        gmmap_lineage_gmm_support_sigma=3.0,
++        gmmap_lineage_gmm_minimum_points_per_component=8,
++        gmmap_lineage_gmm_split_refinement_steps=3,
++        gmmap_lineage_gmm_size_exponent=0.5,
++        gmmap_lineage_gmm_candidate_components=2048,
++        gmmap_lineage_gmm_chunk_size=2048,
++        gmmap_lineage_gmm_workers=-1,
++        gmmap_preserve_ovi_semantic_raycast=False,
+         gmmap_track_first=False,
+         gmmap_track_first_assignment_threshold=None,
+         gmmap_track_first_window=5,
+@@ -251,6 +263,17 @@ class BackendRuntime:
+         if gmmap_association_source in ovi_association_sources and gmmap_condition != "common_surface":
+             raise ValueError("OVI shadow association is a common-surface control only")
+         self.gmmap_association_source = gmmap_association_source
++        if gmmap_preserve_ovi_semantic_raycast and not (
++            gmmap_identity_conditioned_lineage_gmm
++            and gmmap_association_source == "ovi_label_lineage"
++        ):
++            raise ValueError(
++                "OVI semantic raycast control requires identity-conditioned "
++                "lineage GMM with OVI label-lineage association"
++            )
++        self.gmmap_preserve_ovi_semantic_raycast = bool(
++            gmmap_preserve_ovi_semantic_raycast
++        )
+         self._ovi_to_internal_instance = {}
+         self._ovi_superpoint_parent = {}
+         self._ovi_label_to_global_instance = {}
+@@ -446,6 +469,32 @@ class BackendRuntime:
+                     responsibility_split_max_total=(
+                         gmmap_responsibility_split_max_total
+                     ),
++                    identity_conditioned_lineage_gmm=(
++                        gmmap_identity_conditioned_lineage_gmm
++                    ),
++                    lineage_gmm_coreset_voxel_m=(
++                        gmmap_lineage_gmm_coreset_voxel_m
++                    ),
++                    lineage_gmm_component_budget=(
++                        gmmap_lineage_gmm_component_budget
++                    ),
++                    lineage_gmm_covariance_floor_m=(
++                        gmmap_lineage_gmm_covariance_floor_m
++                    ),
++                    lineage_gmm_support_sigma=gmmap_lineage_gmm_support_sigma,
++                    lineage_gmm_minimum_points_per_component=(
++                        gmmap_lineage_gmm_minimum_points_per_component
++                    ),
++                    lineage_gmm_split_refinement_steps=(
++                        gmmap_lineage_gmm_split_refinement_steps
++                    ),
++                    lineage_gmm_size_exponent=gmmap_lineage_gmm_size_exponent,
++                    lineage_gmm_candidate_components=(
++                        gmmap_lineage_gmm_candidate_components
++                    ),
++                    lineage_gmm_chunk_size=gmmap_lineage_gmm_chunk_size,
++                    lineage_gmm_workers=gmmap_lineage_gmm_workers,
++                    lineage_gmm_device=("cuda:0" if gmmap_use_cuda else "cpu"),
+                     track_first_enabled=gmmap_track_first,
+                     track_first_assignment_threshold=(
+                         gmmap_track_first_assignment_threshold
+@@ -892,6 +941,26 @@ class BackendRuntime:
+         return result
+ 
+     def raycast_instances(self, frame):
++        if getattr(self, "gmmap_preserve_ovi_semantic_raycast", False):
++            # Controlled replacement only: preserve OVI's exact online
++            # view-selection/SigLIP input while final exported surface labels
++            # remain exclusively decoded by the lineage GMM bank.
++            ovi_labels = np.asarray(
++                self._surface_backend.raycast_instances(frame), dtype=np.uint32
++            )
++            result = np.zeros_like(ovi_labels, dtype=np.uint32)
++            for ovi_id in sorted(int(value) for value in np.unique(ovi_labels)):
++                if ovi_id <= 0:
++                    continue
++                internal = self._ovi_to_internal_instance.get(ovi_id)
++                if internal is None:
++                    raise RuntimeError(
++                        "OVI semantic raycast emitted unknown instance {}".format(
++                            ovi_id
++                        )
++                    )
++                result[ovi_labels == ovi_id] = int(internal)
++            return result
+         return self.backend.raycast_instances(frame)
+ 
+     def drain_instance_aliases(self):
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 0e8a35a..1b739ff9 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -212,6 +212,18 @@ def parse_args():
+     parse.add_argument("--gmmap_responsibility_split_max_sigma_m", type=float, default=.08)
+     parse.add_argument("--gmmap_responsibility_split_max_per_frame", type=int, default=32)
+     parse.add_argument("--gmmap_responsibility_split_max_total", type=int, default=2048)
++    parse.add_argument("--gmmap_identity_conditioned_lineage_gmm", action="store_true")
++    parse.add_argument("--gmmap_lineage_gmm_coreset_voxel_m", type=float, default=.01)
++    parse.add_argument("--gmmap_lineage_gmm_component_budget", type=int, default=2048)
++    parse.add_argument("--gmmap_lineage_gmm_covariance_floor_m", type=float, default=.01)
++    parse.add_argument("--gmmap_lineage_gmm_support_sigma", type=float, default=3.0)
++    parse.add_argument("--gmmap_lineage_gmm_minimum_points_per_component", type=int, default=8)
++    parse.add_argument("--gmmap_lineage_gmm_split_refinement_steps", type=int, default=3)
++    parse.add_argument("--gmmap_lineage_gmm_size_exponent", type=float, default=.5)
++    parse.add_argument("--gmmap_lineage_gmm_candidate_components", type=int, default=2048)
++    parse.add_argument("--gmmap_lineage_gmm_chunk_size", type=int, default=2048)
++    parse.add_argument("--gmmap_lineage_gmm_workers", type=int, default=-1)
++    parse.add_argument("--gmmap_preserve_ovi_semantic_raycast", action="store_true")
+     parse.add_argument("--gmmap_track_first", action="store_true")
+     parse.add_argument("--gmmap_track_first_assignment_threshold", type=float, default=None)
+     parse.add_argument("--gmmap_track_first_window", type=int, default=5)
+@@ -801,6 +813,30 @@ def main(args):
+         gmmap_responsibility_split_max_sigma_m=args.gmmap_responsibility_split_max_sigma_m,
+         gmmap_responsibility_split_max_per_frame=args.gmmap_responsibility_split_max_per_frame,
+         gmmap_responsibility_split_max_total=args.gmmap_responsibility_split_max_total,
++        gmmap_identity_conditioned_lineage_gmm=(
++            args.gmmap_identity_conditioned_lineage_gmm
++        ),
++        gmmap_lineage_gmm_coreset_voxel_m=args.gmmap_lineage_gmm_coreset_voxel_m,
++        gmmap_lineage_gmm_component_budget=args.gmmap_lineage_gmm_component_budget,
++        gmmap_lineage_gmm_covariance_floor_m=(
++            args.gmmap_lineage_gmm_covariance_floor_m
++        ),
++        gmmap_lineage_gmm_support_sigma=args.gmmap_lineage_gmm_support_sigma,
++        gmmap_lineage_gmm_minimum_points_per_component=(
++            args.gmmap_lineage_gmm_minimum_points_per_component
++        ),
++        gmmap_lineage_gmm_split_refinement_steps=(
++            args.gmmap_lineage_gmm_split_refinement_steps
++        ),
++        gmmap_lineage_gmm_size_exponent=args.gmmap_lineage_gmm_size_exponent,
++        gmmap_lineage_gmm_candidate_components=(
++            args.gmmap_lineage_gmm_candidate_components
++        ),
++        gmmap_lineage_gmm_chunk_size=args.gmmap_lineage_gmm_chunk_size,
++        gmmap_lineage_gmm_workers=args.gmmap_lineage_gmm_workers,
++        gmmap_preserve_ovi_semantic_raycast=(
++            args.gmmap_preserve_ovi_semantic_raycast
++        ),
+         gmmap_track_first=args.gmmap_track_first,
+         gmmap_track_first_assignment_threshold=(
+             args.gmmap_track_first_assignment_threshold
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 0e44990..d8ce270 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -264,6 +264,27 @@ def test_ovi_label_lineage_reassigns_one_superpoint_without_object_merge():
+     assert runtime._ovi_association_split_conflicts == 1
+ 
+ 
++def test_identity_gmm_semantic_control_remaps_ovi_raycast_without_backend_decode():
++    class SemanticShadow:
++        def raycast_instances(self, frame):
++            return np.asarray([[0, 12], [13, 12]], dtype=np.uint32)
++
++    class ForbiddenDecode:
++        def raycast_instances(self, frame):
++            raise AssertionError("online semantic control refitted the GMM bank")
++
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.gmmap_preserve_ovi_semantic_raycast = True
++    runtime._surface_backend = SemanticShadow()
++    runtime.backend = ForbiddenDecode()
++    runtime._ovi_to_internal_instance = {12: 3, 13: 9}
++
++    np.testing.assert_array_equal(
++        runtime.raycast_instances(object()),
++        np.asarray([[0, 3], [9, 3]], dtype=np.uint32),
++    )
++
++
+ def test_fixed_common_surface_skips_per_frame_control_integration(tmp_path):
+     cache_path = tmp_path / "fixed.ply"
+     cache_path.write_bytes(b"placeholder")
+-- 
+2.25.1

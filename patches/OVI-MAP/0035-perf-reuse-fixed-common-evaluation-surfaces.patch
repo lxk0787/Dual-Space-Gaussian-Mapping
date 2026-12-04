@@ -1,0 +1,256 @@
+From f72ad6caad1121c6186646d59585af52db195cb6 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Wed, 5 Aug 2026 09:55:40 +0000
+Subject: [PATCH] perf: reuse fixed common evaluation surfaces
+
+---
+ scripts/backend_runtime.py            | 67 +++++++++++++++++++++++----
+ scripts/panoptic_mapping_.py          |  9 +++-
+ scripts/tests/test_backend_runtime.py | 42 +++++++++++++++++
+ 3 files changed, 108 insertions(+), 10 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 1a5fd80..b8f4dd9 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -201,11 +201,24 @@ class BackendRuntime:
+         gmmap_graph_normal_cosine=0.85,
+         gmmap_graph_max_scale_ratio=4.0,
+         gmmap_graph_boundary_evidence=2.0,
++        gmmap_common_surface_cache=None,
+     ):
+         self.backend_name = backend_name
+         self.gmmap_condition = gmmap_condition
+         self.gsm_node = gsm_node
+         self.last_surface_path = None
++        self.common_surface_cache = (
++            None
++            if gmmap_common_surface_cache is None
++            else Path(gmmap_common_surface_cache).resolve()
++        )
++        if self.common_surface_cache is not None:
++            if backend_name != "gmmap_instance" or gmmap_condition != "common_surface":
++                raise ValueError(
++                    "a fixed common surface is valid only for GMMap common_surface"
++                )
++            if not self.common_surface_cache.is_file():
++                raise FileNotFoundError(self.common_surface_cache)
+         self._last_runtime_timing_us = {
+             "runtime_common_surface_us": 0,
+             "runtime_backend_geometry_us": 0,
+@@ -486,6 +499,7 @@ class BackendRuntime:
+         if (
+             self.backend_name == "gmmap_instance"
+             and self.gmmap_condition == "common_surface"
++            and getattr(self, "common_surface_cache", None) is None
+         ):
+             # Geometry-only common-surface control. The TSDF node receives the
+             # same segments, but no TSDF raycast/LabelVoxel value is ever read by
+@@ -529,7 +543,10 @@ class BackendRuntime:
+         if timings is None:
+             timings = self._last_runtime_timing_us = {}
+         timings["runtime_common_surface_us"] = 0
+-        if self.gmmap_condition == "common_surface":
++        if (
++            self.gmmap_condition == "common_surface"
++            and getattr(self, "common_surface_cache", None) is None
++        ):
+             # The common TSDF sees fused segment geometry, but its LabelVoxel is
+             # never read by GMMap association or structural segmentation.
+             started = time.perf_counter()
+@@ -562,7 +579,11 @@ class BackendRuntime:
+         return instance_color(int(instance_id))
+ 
+     def clear_temporary_memory(self):
+-        if self.backend_name == "ovi_tsdf" or self.gmmap_condition == "common_surface":
++        if (
++            self.backend_name == "ovi_tsdf"
++            or self.gmmap_condition == "common_surface"
++            and getattr(self, "common_surface_cache", None) is None
++        ):
+             self.gsm_node.clearTemporaryMemory()
+ 
+     def generate_instance_mesh(self, output_folder, frame_num):
+@@ -589,12 +610,15 @@ class BackendRuntime:
+         # Extract identical TSDF geometry via the label color scheme, then read
+         # positions/faces only. Persisted LabelVoxel labels and colors are
+         # intentionally ignored and cannot flow into the GMMap prediction.
+-        success = self.gsm_node.generateMesh(
+-            str(output_folder), str(frame_num), True, False, False
+-        )
+-        if not success:
+-            return False
+-        geometry_path = output_folder / "label_mesh_{}.ply".format(frame_num)
++        if getattr(self, "common_surface_cache", None) is None:
++            success = self.gsm_node.generateMesh(
++                str(output_folder), str(frame_num), True, False, False
++            )
++            if not success:
++                return False
++            geometry_path = output_folder / "label_mesh_{}.ply".format(frame_num)
++        else:
++            geometry_path = self.common_surface_cache
+         geometry = PlyData.read(str(geometry_path))
+         positions = np.stack(
+             [
+@@ -628,10 +652,19 @@ class BackendRuntime:
+             "condition": (
+                 "ovi_tsdf" if self.backend_name == "ovi_tsdf" else self.gmmap_condition
+             ),
++            "geometry_source": (
++                None
++                if getattr(self, "common_surface_cache", None) is None
++                else str(self.common_surface_cache)
++            ),
+         }
+ 
+     def log_surface_metadata(self, output_folder):
+-        if self.backend_name == "ovi_tsdf" or self.gmmap_condition == "common_surface":
++        if (
++            self.backend_name == "ovi_tsdf"
++            or self.gmmap_condition == "common_surface"
++            and getattr(self, "common_surface_cache", None) is None
++        ):
+             self.gsm_node.LogLabelInformation()
+             self.gsm_node.LogMeshColors(str(output_folder))
+ 
+@@ -643,6 +676,7 @@ class BackendRuntime:
+         if (
+             self.backend_name == "gmmap_instance"
+             and self.gmmap_condition == "common_surface"
++            and getattr(self, "common_surface_cache", None) is None
+         ):
+             surface = self._surface_backend.memory_breakdown()
+             result["common_surface_tsdf_control"] = surface
+@@ -663,6 +697,7 @@ class BackendRuntime:
+         if (
+             self.backend_name == "gmmap_instance"
+             and self.gmmap_condition == "common_surface"
++            and getattr(self, "common_surface_cache", None) is None
+         ):
+             for key, value in self._surface_backend.statistics().items():
+                 result["common_surface_tsdf_{}".format(key)] = value
+@@ -682,6 +717,7 @@ class BackendRuntime:
+             if (
+                 self.backend_name == "gmmap_instance"
+                 and self.gmmap_condition == "common_surface"
++                and getattr(self, "common_surface_cache", None) is None
+             ):
+                 surface_result = self._surface_backend.save_artifacts(
+                     str(Path(output_folder) / "common_surface_tsdf_control")
+@@ -691,5 +727,18 @@ class BackendRuntime:
+                     int(result["total_serialized"])
+                     + int(surface_result["total_serialized"])
+                 )
++            elif (
++                self.backend_name == "gmmap_instance"
++                and self.gmmap_condition == "common_surface"
++                and getattr(self, "common_surface_cache", None) is not None
++            ):
++                cache_bytes = self.common_surface_cache.stat().st_size
++                result["shared_common_surface_cache"] = {
++                    "path": str(self.common_surface_cache),
++                    "serialized_bytes": cache_bytes,
++                }
++                result["total_system_with_surface_control"] = (
++                    int(result["total_serialized"]) + cache_bytes
++                )
+             return result
+         return {}
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 647f7a0..feab2e3 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -230,6 +230,9 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_condition", choices=("common_surface", "full_gmmap"),
+         default="common_surface")
++    parse.add_argument(
++        "--gmmap_common_surface_cache", default=None,
++        help="read-only fixed PLY geometry; stored labels/colors are discarded")
+     parse.add_argument("--gmmap_cuda", action="store_true")
+     parse.add_argument("--gmmap_hellinger_occupied_scale", type=float, default=5.0)
+     parse.add_argument("--gmmap_hellinger_free", type=float, default=0.4)
+@@ -554,7 +557,10 @@ def main(args):
+ 
+     # ========================== initialized integrator ==========================
+     log_file = os.path.abspath(result_dirs['log'])
+-    uses_tsdf = args.map_backend == "ovi_tsdf" or args.gmmap_condition == "common_surface"
++    uses_tsdf = args.map_backend == "ovi_tsdf" or (
++        args.gmmap_condition == "common_surface"
++        and args.gmmap_common_surface_cache is None
++    )
+     if uses_tsdf:
+         gsm_node = consistent_gsm.GlobalSegmentMap_py(
+             log_file, task,
+@@ -785,6 +791,7 @@ def main(args):
+         gmmap_projection_sigma_margin=args.gmmap_projection_sigma_margin,
+         gmmap_raycast_frustum_margin_m=args.gmmap_raycast_frustum_margin_m,
+         gmmap_condition=args.gmmap_condition,
++        gmmap_common_surface_cache=args.gmmap_common_surface_cache,
+         gmmap_use_cuda=args.gmmap_cuda,
+         gmmap_hellinger_occupied_scale=args.gmmap_hellinger_occupied_scale,
+         gmmap_hellinger_free=args.gmmap_hellinger_free,
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 11b479a..3fa8b5c 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -59,6 +59,33 @@ def test_common_surface_discards_all_tsdf_labels(tmp_path):
+     assert not runtime.gsm_node.raycast_called
+ 
+ 
++def test_fixed_common_surface_skips_tsdf_and_discards_cached_labels(tmp_path):
++    cache_path = tmp_path / "fixed_geometry.ply"
++    _write_labeled_surface(
++        cache_path,
++        np.array(
++            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
++            dtype=np.float32,
++        ),
++        np.full((3, 3), 17, dtype=np.uint8),
++        np.full(3, 777, dtype=np.uint16),
++        np.array([[0, 1, 2]], dtype=np.int32),
++    )
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "common_surface"
++    runtime.common_surface_cache = cache_path
++    runtime.gsm_node = GeometryOnlyNode()
++    runtime.backend = PointLabelBackend()
++
++    assert runtime.generate_instance_mesh(tmp_path, "cached")
++    output = PlyData.read(
++        tmp_path / "instance_mesh_gmmap_common_surface_cached.ply"
++    )
++    np.testing.assert_array_equal(np.asarray(output["vertex"]["label"]), [3, 3, 0])
++    assert not runtime.gsm_node.raycast_called
++
++
+ class SplitGMMapBackend:
+     def __init__(self):
+         self.calls = []
+@@ -103,6 +130,21 @@ def test_split_integration_keeps_common_surface_out_of_structure_phase():
+     ]
+ 
+ 
++def test_fixed_common_surface_skips_per_frame_control_integration(tmp_path):
++    cache_path = tmp_path / "fixed.ply"
++    cache_path.write_bytes(b"placeholder")
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "common_surface"
++    runtime.common_surface_cache = cache_path
++    runtime.backend = SplitGMMapBackend()
++    runtime._surface_backend = GeometryControlBackend()
++
++    assert runtime.integrate_instance_evidence(object()) == "evidence-result"
++    assert runtime._surface_backend.frames == []
++    assert runtime._last_runtime_timing_us["runtime_common_surface_us"] == 0
++
++
+ class NoTsdfNode:
+     def integrateFrame(self):
+         raise AssertionError("full-GMMap condition touched TSDF geometry")
+-- 
+2.25.1
+

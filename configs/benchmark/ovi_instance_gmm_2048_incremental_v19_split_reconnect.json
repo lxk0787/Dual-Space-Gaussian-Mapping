@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v19_split_reconnect",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v18_root_partition.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "changes": {
+    "split_and_reconnect": true,
+    "directed_exact_or_adjacent_cell_support": 0.08,
+    "reconnect_runner_up_margin": 0.05,
+    "copy_parent_semantic_history_to_new_child": false
+  },
+  "rationale": "A detached lineage may be a fragment of another existing object, not a new object. v19 uses the occupied lineage coreset to reconnect it when at least 8% of its 4 cm cells have exact/one-cell support from one unambiguous alternative object. Otherwise it remains a reversible child and must acquire its own standard OVI object-level views before semantic publication.",
+  "scientific_boundary": {
+    "development_evidence": "office0 v18 child 28 was a small false fragment; its only non-parent spatial candidate was existing object 53",
+    "identity_signal": "low-dimensional occupied-surface coreset only",
+    "semantic_owner": "unchanged OVI object-level SigLIP",
+    "new_vlm_queries": 0,
+    "per_gaussian_language_features": false,
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "radseg_or_dense_semantic_frontend": false,
+    "not_tuned_on": ["room0", "office1", "Replica aggregate", "ScanNet aggregate"]
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "condition": "TartanGround outdoor semantic representation gate v1",
+  "status": "development-scene only; thresholds initialized from official GMMap outdoor example and RayFronts protocol",
+  "development_scene": "Downtown",
+  "sequence": "P0000",
+  "frames": {"start": 0, "end": 1100, "step": 11},
+  "input": {
+    "resolution": [480, 640],
+    "max_depth_m": 20.0,
+    "semantic_source": "naradio",
+    "semantic_stride": 2,
+    "ground_truth_use": "evaluation only",
+    "instance_metrics": "not available: TartanGround has semantic but no persistent 3D instance ground truth"
+  },
+  "segmentation": {
+    "model": "radio_v2.5-l",
+    "checkpoint_path": "/checkpoints/torch-hub/hub/checkpoints/radio-v2.5-l_half.pth.tar",
+    "language_adaptor": "siglip",
+    "prompt_denoising_threshold": 0.5,
+    "prediction_threshold": 0.1,
+    "dense_features_persisted_in_map": false
+  },
+  "evaluation": {
+    "voxel_m": 1.0,
+    "alignment": "RayFronts protocol: k=5 nearest prediction-surface labels to deterministic 1m GT voxel centers",
+    "knn_k": 5,
+    "metrics": ["mIoU", "mAcc", "accuracy", "unlabeled_fraction", "per-class IoU"]
+  },
+  "gmmap": {
+    "max_depth_m": 20.0,
+    "min_gaussian_length_m": 0.6,
+    "frame_max_scale": 4.0,
+    "fusion_max_scale": 10.0,
+    "hellinger_free_squared": 0.4,
+    "hellinger_occupied_scale": 5.0,
+    "hellinger_oversized_squared": 0.4,
+    "minimum_pixels": 200,
+    "minimum_lines": 8,
+    "adaptive_threshold_scale": 0.70,
+    "noise_threshold_m": 0.50,
+    "support_sigma": 3.0,
+    "candidate_components": 8,
+    "top_k_classes": 4,
+    "class_conditioned_spatial_moments": true,
+    "semantic_mode_min_relative_evidence": 0.2,
+    "surface_sample_spacing_m": 0.5,
+    "surface_extent_sigma": 2.0,
+    "surface_max_samples_per_mode": 49,
+    "free_gaussian_semantics": false,
+    "language_embeddings_per_gaussian": false
+  },
+  "controls": {
+    "semantic_voxel_m": 1.0,
+    "shared_prediction_cache": true,
+    "shared_rgb_depth_pose_frames_classes_and_evaluation": true
+  }
+}

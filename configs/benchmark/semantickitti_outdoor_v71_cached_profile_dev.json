@@ -1,0 +1,11 @@
+{
+  "extends": "semantickitti_outdoor_v71_shared_native_dev.json",
+  "condition": "v71 frozen scalar evidence mapping-only profile; no language-bank reconstruction",
+  "segmentation": {"feature_persistence": "none"},
+  "protocol": {
+    "scope": "seq08 registered dev; instrumentation only, not end-to-end latency or open-vocabulary retrieval",
+    "cache_source": "/runs/outdoor-shared-20260914/v71/seq08/seed-0/frozen_predictions",
+    "object_language_bank_rebuilt": false,
+    "thresholds_changed": false
+  }
+}

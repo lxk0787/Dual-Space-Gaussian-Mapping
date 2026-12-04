@@ -1,0 +1,107 @@
+From 72c1b11cb1da072866b05fce083183d2fb07622e Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 3 Sep 2026 03:07:40 +0000
+Subject: [PATCH] feat: expose causal boundary budget policies
+
+---
+ scripts/backend_runtime.py   | 12 ++++++++++++
+ scripts/panoptic_mapping_.py | 18 ++++++++++++++++++
+ 2 files changed, 30 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 45073e7..e5950e2 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -167,6 +167,7 @@ class BackendRuntime:
+         gmmap_lineage_gmm_effective_view_cap=8,
+         gmmap_lineage_gmm_budget_rebalance_interval=10,
+         gmmap_lineage_gmm_budget_maintenance_operations=16,
++        gmmap_lineage_gmm_budget_fill_updates=0,
+         gmmap_lineage_gmm_conflict_consensus_ratio=0.0,
+         gmmap_lineage_gmm_minimum_cell_views=1,
+         gmmap_lineage_gmm_minimum_cell_views_conflicts_only=False,
+@@ -180,6 +181,8 @@ class BackendRuntime:
+         gmmap_lineage_gmm_boundary_orientation_consistency=0.70,
+         gmmap_lineage_gmm_boundary_plane_side_epsilon_m=0.01,
+         gmmap_lineage_gmm_boundary_crossing_penalty=0.0,
++        gmmap_lineage_gmm_boundary_oriented_splits=False,
++        gmmap_lineage_gmm_boundary_soft_assignments=True,
+         gmmap_sparse_semantic_cache=None,
+         gmmap_sparse_semantic_voxel_m=0.04,
+         gmmap_sparse_semantic_minimum_confidence=0.25,
+@@ -692,6 +695,9 @@ class BackendRuntime:
+                     lineage_gmm_budget_maintenance_operations=(
+                         gmmap_lineage_gmm_budget_maintenance_operations
+                     ),
++                    lineage_gmm_budget_fill_updates=(
++                        gmmap_lineage_gmm_budget_fill_updates
++                    ),
+                     lineage_gmm_conflict_consensus_ratio=(
+                         gmmap_lineage_gmm_conflict_consensus_ratio
+                     ),
+@@ -731,6 +737,12 @@ class BackendRuntime:
+                     lineage_gmm_boundary_crossing_penalty=(
+                         gmmap_lineage_gmm_boundary_crossing_penalty
+                     ),
++                    lineage_gmm_boundary_oriented_splits=(
++                        gmmap_lineage_gmm_boundary_oriented_splits
++                    ),
++                    lineage_gmm_boundary_soft_assignments=(
++                        gmmap_lineage_gmm_boundary_soft_assignments
++                    ),
+                     sparse_semantic_modes=(
+                         gmmap_sparse_semantic_cache is not None
+                     ),
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 01672d6..96728dd 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -260,6 +260,9 @@ def parse_args():
+         "--gmmap_lineage_gmm_budget_maintenance_operations", type=int,
+         default=16,
+     )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_budget_fill_updates", type=int, default=0,
++    )
+     parse.add_argument(
+         "--gmmap_lineage_gmm_conflict_consensus_ratio", type=float,
+         default=0.0,
+@@ -304,6 +307,12 @@ def parse_args():
+         "--gmmap_lineage_gmm_boundary_crossing_penalty",
+         type=float, default=0.0,
+     )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_oriented_splits", action="store_true",
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_hard_assignments", action="store_true",
++    )
+     parse.add_argument("--gmmap_sparse_semantic_cache", default=None)
+     parse.add_argument("--gmmap_sparse_semantic_voxel_m", type=float, default=0.04)
+     parse.add_argument(
+@@ -1000,6 +1009,9 @@ def main(args):
+         gmmap_lineage_gmm_budget_maintenance_operations=(
+             args.gmmap_lineage_gmm_budget_maintenance_operations
+         ),
++        gmmap_lineage_gmm_budget_fill_updates=(
++            args.gmmap_lineage_gmm_budget_fill_updates
++        ),
+         gmmap_lineage_gmm_conflict_consensus_ratio=(
+             args.gmmap_lineage_gmm_conflict_consensus_ratio
+         ),
+@@ -1039,6 +1051,12 @@ def main(args):
+         gmmap_lineage_gmm_boundary_crossing_penalty=(
+             args.gmmap_lineage_gmm_boundary_crossing_penalty
+         ),
++        gmmap_lineage_gmm_boundary_oriented_splits=(
++            args.gmmap_lineage_gmm_boundary_oriented_splits
++        ),
++        gmmap_lineage_gmm_boundary_soft_assignments=(
++            not args.gmmap_lineage_gmm_boundary_hard_assignments
++        ),
+         gmmap_sparse_semantic_cache=args.gmmap_sparse_semantic_cache,
+         gmmap_sparse_semantic_voxel_m=args.gmmap_sparse_semantic_voxel_m,
+         gmmap_sparse_semantic_minimum_confidence=(
+-- 
+2.25.1
+

@@ -1,0 +1,10 @@
+{
+  "extends": "semantickitti_outdoor_v67_parent_domain_dev.json",
+  "condition": "v68 native-scale local crops instead of whole panorama resized to224 square",
+  "segmentation": {"lightweight": {"local_encoder_sliding": true}},
+  "protocol": {
+    "source": "NACLIP reference forward_slide uses crop224/stride112; locally batch8 independent crops, average overlapping logits; no PAMR, no new weights, same frozen confidence thresholds",
+    "cost": "Extra keyframe crops must be timed; do not call this real-time without end-to-end measurements",
+    "gate": "Same dev-only frontier; no heldout selection, no claim of complete official NACLIP reproduction"
+  }
+}

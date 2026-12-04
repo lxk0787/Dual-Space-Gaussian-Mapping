@@ -1,0 +1,102 @@
+From 4fa177940fdd6e2296d5c00db902558bf036c4c6 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Wed, 5 Aug 2026 11:20:47 +0000
+Subject: [PATCH] Expose TrackFirst visibility cascade controls
+
+---
+ scripts/backend_runtime.py   | 28 ++++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py | 28 ++++++++++++++++++++++++++++
+ 2 files changed, 56 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index b8f4dd9..536dc2e 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -152,6 +152,13 @@ class BackendRuntime:
+         gmmap_track_first_tentative_max_misses=10,
+         gmmap_track_first_group_source_observations=False,
+         gmmap_track_first_native_continuity_guard=False,
++        gmmap_track_first_confirmed_match_cascade=False,
++        gmmap_track_first_visibility_conditioned_affinity=False,
++        gmmap_track_first_visible_contradiction_gate=False,
++        gmmap_track_first_visible_contradiction_min_fraction=0.10,
++        gmmap_track_first_visible_contradiction_max_overlap=0.02,
++        gmmap_track_first_visible_contradiction_min_depth_consistency=0.50,
++        gmmap_track_first_retired_tentative_alias=False,
+         gmmap_observation_replay_dir=None,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+@@ -385,6 +392,27 @@ class BackendRuntime:
+                     track_first_native_continuity_guard=(
+                         gmmap_track_first_native_continuity_guard
+                     ),
++                    track_first_confirmed_match_cascade=(
++                        gmmap_track_first_confirmed_match_cascade
++                    ),
++                    track_first_visibility_conditioned_affinity=(
++                        gmmap_track_first_visibility_conditioned_affinity
++                    ),
++                    track_first_visible_contradiction_gate=(
++                        gmmap_track_first_visible_contradiction_gate
++                    ),
++                    track_first_visible_contradiction_min_fraction=(
++                        gmmap_track_first_visible_contradiction_min_fraction
++                    ),
++                    track_first_visible_contradiction_max_overlap=(
++                        gmmap_track_first_visible_contradiction_max_overlap
++                    ),
++                    track_first_visible_contradiction_min_depth_consistency=(
++                        gmmap_track_first_visible_contradiction_min_depth_consistency
++                    ),
++                    track_first_retired_tentative_alias=(
++                        gmmap_track_first_retired_tentative_alias
++                    ),
+                     observation_replay_dir=gmmap_observation_replay_dir,
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index feab2e3..10a96ab 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -214,6 +214,13 @@ def parse_args():
+     parse.add_argument("--gmmap_track_first_tentative_max_misses", type=int, default=10)
+     parse.add_argument("--gmmap_track_first_group_source_observations", action="store_true")
+     parse.add_argument("--gmmap_track_first_native_continuity_guard", action="store_true")
++    parse.add_argument("--gmmap_track_first_confirmed_match_cascade", action="store_true")
++    parse.add_argument("--gmmap_track_first_visibility_conditioned_affinity", action="store_true")
++    parse.add_argument("--gmmap_track_first_visible_contradiction_gate", action="store_true")
++    parse.add_argument("--gmmap_track_first_visible_contradiction_min_fraction", type=float, default=0.10)
++    parse.add_argument("--gmmap_track_first_visible_contradiction_max_overlap", type=float, default=0.02)
++    parse.add_argument("--gmmap_track_first_visible_contradiction_min_depth_consistency", type=float, default=0.50)
++    parse.add_argument("--gmmap_track_first_retired_tentative_alias", action="store_true")
+     parse.add_argument("--gmmap_observation_replay_dir", type=str, default=None)
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+@@ -775,6 +782,27 @@ def main(args):
+         gmmap_track_first_native_continuity_guard=(
+             args.gmmap_track_first_native_continuity_guard
+         ),
++        gmmap_track_first_confirmed_match_cascade=(
++            args.gmmap_track_first_confirmed_match_cascade
++        ),
++        gmmap_track_first_visibility_conditioned_affinity=(
++            args.gmmap_track_first_visibility_conditioned_affinity
++        ),
++        gmmap_track_first_visible_contradiction_gate=(
++            args.gmmap_track_first_visible_contradiction_gate
++        ),
++        gmmap_track_first_visible_contradiction_min_fraction=(
++            args.gmmap_track_first_visible_contradiction_min_fraction
++        ),
++        gmmap_track_first_visible_contradiction_max_overlap=(
++            args.gmmap_track_first_visible_contradiction_max_overlap
++        ),
++        gmmap_track_first_visible_contradiction_min_depth_consistency=(
++            args.gmmap_track_first_visible_contradiction_min_depth_consistency
++        ),
++        gmmap_track_first_retired_tentative_alias=(
++            args.gmmap_track_first_retired_tentative_alias
++        ),
+         gmmap_observation_replay_dir=args.gmmap_observation_replay_dir,
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(

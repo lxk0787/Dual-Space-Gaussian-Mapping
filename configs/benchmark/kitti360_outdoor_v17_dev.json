@@ -1,0 +1,22 @@
+{
+  "extends": "kitti360_outdoor_v17_transfer.json",
+  "condition": "KITTI-360 sequence-0000 v17 view-consistency plus query-scale instance decode",
+  "status": "selected on sequence 0000 development only; must be frozen before sequence 0002/0005",
+  "evaluation": {
+    "instance_radius_m": 1.5,
+    "instance_min_points": 5,
+    "instance_radius_by_label": {
+      "11": 2.0,
+      "26": 1.0
+    },
+    "instance_scale_rule": "query-class scale: building 2.0 m, car 1.0 m; selected from the registered sequence-0000 radius sweep"
+  },
+  "development_record": {
+    "sequence": 0,
+    "seed": 0,
+    "candidate_radii_m": [1.0, 1.25, 1.5, 1.75, 2.0],
+    "frozen_semantic_surface": "/runs/kitti360-v17-dev/transfer-fixed/seq0000/seed-0/raw_predictions/gmmap_official_surface.npz",
+    "sweep_summary": "/runs/kitti360-v17-dev/instance-radius-sweep/summary.json",
+    "selection": "building radius 2.0 m and car radius 1.0 m maximize per-query AP25/AP50 trade-off without changing map integration or semantics"
+  }
+}

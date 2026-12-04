@@ -1,0 +1,32 @@
+experiment:
+  name: replica_gmmap_ovi
+  seed: 0
+  deterministic: true
+dataset:
+  name: replica
+  root: /data/Replica
+  scenes: [office0, office1, office2, office3, office4, room0, room1, room2]
+  start: 0
+  end: 2000
+  step: 10
+  frames_per_scene: 200
+  poses: ground_truth
+  label_set: replica_51
+inputs:
+  entity_masks: /data/ovi_cache/cropformer/replica
+  geometric_segments: /data/ovi_cache/depth_segments/replica
+mapping:
+  backend: gmmap_instance
+  common_surface_backend: tsdf
+  full_gmmap_surface: false
+  association_threshold: 0.20
+  mahalanobis_squared_threshold: 9.0
+  gaussian_instance_top_k: 4
+semantics:
+  model: google/siglip-large-patch16-384
+  selection: combined_view_coverage_and_visibility
+  feature_fusion: top8_visibility_weighted_average
+evaluation:
+  metrics: [miou, macc, ap25, ap50, ap75, ap_all]
+  resource_metrics: [map_bytes, peak_rss, peak_vram, fps, vlm_queries]
+  seeds: [0, 1, 2]

@@ -1,0 +1,2281 @@
+{
+  "unit": "logical serialized bytes; decimal MB",
+  "scope": "Existing native readout inputs; no recompression. OVI TSDF/object/selected-view language/config, dense methods native map.pt, Ours native GMMap/field reader inputs/config including co-packaged history. Additional frozen hybrid publication input is reported separately for Ours, not a ground-truth or sensor input.",
+  "aggregation": "seed 0, equally weighted scenes, sample SD and 10000 scene bootstrap replicates",
+  "rows": [
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0000",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-fullscene-baselines-20260914/ovi-kitti360-runtime/serialized_map/map.ovi_tsdf",
+          "bytes": 2996957080
+        },
+        {
+          "path": "/runs/outdoor-fullscene-baselines-20260914/ovi-kitti360-runtime/serialized_map/object_table.npz",
+          "bytes": 123207094
+        },
+        {
+          "path": "/runs/outdoor-fullscene-baselines-20260914/ovi-kitti360-runtime/cropformer_inst/inst_sem_siglip-l-16-384_955_incre_combine.pkl",
+          "bytes": 26292261
+        },
+        {
+          "path": "/runs/outdoor-fullscene-baselines-20260914/ovi-kitti360-runtime/config.resolved.yaml",
+          "bytes": 21120
+        }
+      ],
+      "native_bytes": 3146477555,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/validation/ovi-confidence/manifest.json",
+      "receipt_sha256": "979bda4c987f16081d1c3228009504159c293085778d3495274b1f31110ed7b6"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0000",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-static-matched-export-v3-20260922/naclip-kitti360/map.pt",
+          "bytes": 3029290432
+        }
+      ],
+      "native_bytes": 3029290432,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0000-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "a6d77f7b3cffc1a372c64ace07a4c7d5947335cb09aa8e762c1750e628df2865"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0000",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-static-matched-export-v3-20260922/trident-kitti360/map.pt",
+          "bytes": 3029290432
+        }
+      ],
+      "native_bytes": 3029290432,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0000-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "958754991291c7e88b7a38801c238acfae86b856dabaa5ab8744bd5adcda8c8f"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0000",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-static-matched-export-v3-20260922/conceptfusion-kitti360/map.pt",
+          "bytes": 3029290432
+        }
+      ],
+      "native_bytes": 3029290432,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0000-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "44b398110569a86eaf29762a66f907163ba35806d802d2448b44147be9bb6828"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0000",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/online-kitti360-0000/a1/maps/gmmap/map.gmmap",
+          "bytes": 53560316
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/online-kitti360-0000/a1/field_map/field_resume.json",
+          "bytes": 117433320
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/online-kitti360-0000/a1/field_map/field_geometry.npz",
+          "bytes": 29110767
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/online-kitti360-0000/a1/field_map/field_language_bank.npz",
+          "bytes": 27723323
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0000-s0/resolved_config.json",
+          "bytes": 3414
+        }
+      ],
+      "native_bytes": 227831140,
+      "hybrid_extra_bytes": 18250304,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0000-s0/decode.json",
+      "receipt_sha256": "628bb514ca32aad27421f47e8aea64c5f60176771ad88bbb80a678afc86e98a4"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0008",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-fullscene-baselines-20260914/ovi-semantickitti-runtime/serialized_map/map.ovi_tsdf",
+          "bytes": 2234601640
+        },
+        {
+          "path": "/runs/outdoor-fullscene-baselines-20260914/ovi-semantickitti-runtime/serialized_map/object_table.npz",
+          "bytes": 479279334
+        },
+        {
+          "path": "/runs/outdoor-fullscene-baselines-20260914/ovi-semantickitti-runtime/cropformer_inst/inst_sem_siglip-l-16-384_4071_incre_combine.pkl",
+          "bytes": 36703128
+        },
+        {
+          "path": "/runs/outdoor-fullscene-baselines-20260914/ovi-semantickitti-runtime/config.resolved.yaml",
+          "bytes": 49136
+        }
+      ],
+      "native_bytes": 2750633238,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0008-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "f2b824081aa9bf62f432ab2dfae28bb6106bcbf65b9130a36c3cdccdcd9d6d8d"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0008",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/deadline-20260912-outdoor-baselines/naclip3d-public-full80m/seq08/rayfronts_map.pt",
+          "bytes": 2596673084
+        }
+      ],
+      "native_bytes": 2596673084,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0008-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "9698847e4351eed622eea4167c611849875de285ce49a4066d04d120dc6b9d7e"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0008",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/deadline-20260912-outdoor-baselines/trident-public-full80m/seq08/rayfronts_map.pt",
+          "bytes": 2596673084
+        }
+      ],
+      "native_bytes": 2596673084,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0008-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "a47444715b2cd0ed21c6f9ae81a6436067d6b41b290f07fc0008fceea049a6ed"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0008",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-static-matched-export-v3-20260922/conceptfusion-semantickitti/map.pt",
+          "bytes": 2596672960
+        }
+      ],
+      "native_bytes": 2596672960,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0008-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "076e92c42c3f179ace898771779b87b0e4f770601d91e47fb2d0751c366c0e15"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0008",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/online-semantickitti-0008/a1/maps/gmmap/map.gmmap",
+          "bytes": 61425781
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/online-semantickitti-0008/a1/field_map/field_resume.json",
+          "bytes": 43535585
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/online-semantickitti-0008/a1/field_map/field_geometry.npz",
+          "bytes": 18767118
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/online-semantickitti-0008/a1/field_map/field_language_bank.npz",
+          "bytes": 21986956
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0008-s0/resolved_config.json",
+          "bytes": 3430
+        }
+      ],
+      "native_bytes": 145718870,
+      "hybrid_extra_bytes": 11798164,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0008-s0/decode.json",
+      "receipt_sha256": "cdecbb9473b0e5e410049b2df828853ad82ec55cdce5d5675ddb263ab3a1811d"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0002",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 3293912200
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 80991294
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_1021_incre_combine.pkl",
+          "bytes": 20286245
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 21698
+        }
+      ],
+      "native_bytes": 3395211437,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "25ff05913afaa3322b2b15495247c32554d955865a6076e1a750501469b4a5ea"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0002",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 3385632256
+        }
+      ],
+      "native_bytes": 3385632256,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "e724ec6fe2e3cbcdb3a252a903d4a3a7925ae6625cd2991834efaefc48b1098c"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0002",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 3385632256
+        }
+      ],
+      "native_bytes": 3385632256,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "ea574af95bf9e0d3f978dba51682c09c313ad401b52fd819e2ad8fd227051abe"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0002",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 3385632256
+        }
+      ],
+      "native_bytes": 3385632256,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0002-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "b027ef37c8d0f0697cf3f5596b36ed3dbe5f3e22ec0f7e048bda45511d0be7b3"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0002",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0002-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 51939947
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0002-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 102559456
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0002-s0/a1/field_map/field_geometry.npz",
+          "bytes": 30366876
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0002-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 21380701
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0002-s0/resolved_config.json",
+          "bytes": 4146
+        }
+      ],
+      "native_bytes": 206251126,
+      "hybrid_extra_bytes": 18761955,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0002-s0/decode.json",
+      "receipt_sha256": "a58d4a4809536daba7bb559c1af395eeb42060c860f3d3274cdb6031fe528b17"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0003",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 860465800
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 7342674
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_90_incre_combine.pkl",
+          "bytes": 1131881
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 14235
+        }
+      ],
+      "native_bytes": 868954590,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "79a4ac473f5582e97e706349905984f5741d292c368019c43486109b795a0840"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0003",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 711032896
+        }
+      ],
+      "native_bytes": 711032896,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "097bbec44693a1634fa1323e17a1872047f932d78dd665cf45d7049f8d0aad56"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0003",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 711032896
+        }
+      ],
+      "native_bytes": 711032896,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "186dd0e59f8f34b74a614de86662577813e4c9b7a16d448d0efc4bbff0f123d8"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0003",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 711032896
+        }
+      ],
+      "native_bytes": 711032896,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0003-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "aa53d508ad82c35b47ac5341059b5653c2a379967ce95ea897a63271fb377b16"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0003",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0003-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 5762213
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0003-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 4616589
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0003-s0/a1/field_map/field_geometry.npz",
+          "bytes": 2838471
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0003-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 1580431
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0003-s0/resolved_config.json",
+          "bytes": 4142
+        }
+      ],
+      "native_bytes": 14801846,
+      "hybrid_extra_bytes": 1209639,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0003-s0/decode.json",
+      "receipt_sha256": "a8381a401a418cf9096650a797176f034f5973e1015b10dff6d61ebb5a58aedf"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0004",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 2855160040
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 74380374
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_739_incre_combine.pkl",
+          "bytes": 16406506
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 19419
+        }
+      ],
+      "native_bytes": 2945966339,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "1d7d8cab2c7d26c05a8e5c63e70361d8e83165e1b913f738e5173d3389a71dd3"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0004",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 2749766528
+        }
+      ],
+      "native_bytes": 2749766528,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "75995c61dcdc9a8f749330a395113803d8263b936929ef9606cc6411ee734706"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0004",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 2749766528
+        }
+      ],
+      "native_bytes": 2749766528,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "cf3564b37712bf22d742d7eef8fce7006583ee53dcbbcb4e71cb468710203bb5"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0004",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 2749766528
+        }
+      ],
+      "native_bytes": 2749766528,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0004-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "497b892f277159403bfec2d9c01ed2e90e3b7970a95d929d493f4f73d033f14f"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0004",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0004-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 40681528
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0004-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 73050182
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0004-s0/a1/field_map/field_geometry.npz",
+          "bytes": 23214941
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0004-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 17696723
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0004-s0/resolved_config.json",
+          "bytes": 4144
+        }
+      ],
+      "native_bytes": 154647518,
+      "hybrid_extra_bytes": 12230697,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0004-s0/decode.json",
+      "receipt_sha256": "8d74589682bf32dd2c14fbca30944c358b12ccef7aeb3ab1af3c1a0a096089e7"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0005",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 1533137800
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 50437454
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_561_incre_combine.pkl",
+          "bytes": 11919149
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 17995
+        }
+      ],
+      "native_bytes": 1595512398,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "43b178af82f479edb2c6dd6c17320badbdf7ee7c8ec5cf8b9d5dc39364659da0"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0005",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1499428032
+        }
+      ],
+      "native_bytes": 1499428032,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "561b2981821569983f0800621bcafcbdc1d7aa1db432a935f79e87fb657d48a2"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0005",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1499428032
+        }
+      ],
+      "native_bytes": 1499428032,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "bee9191a3063d21fc8dcb292f7cfdf0e3ba7d6bd1e87fd44a258ed92346c3449"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0005",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 1499428032
+        }
+      ],
+      "native_bytes": 1499428032,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0005-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "636b000b83c90d78db5f397557d5e770a0ae2b5f2c8f571dfa9fc53bcadca3ef"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0005",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0005-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 27718841
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0005-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 65916857
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0005-s0/a1/field_map/field_geometry.npz",
+          "bytes": 16213593
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0005-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 12774251
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0005-s0/resolved_config.json",
+          "bytes": 4144
+        }
+      ],
+      "native_bytes": 122627686,
+      "hybrid_extra_bytes": 10564757,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0005-s0/decode.json",
+      "receipt_sha256": "4e6808102f06345dd5b035562b6c92750b4f6c9a2763f9b4d4bbefaf81e8fe2f"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0006",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 2399942200
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 84853854
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_831_incre_combine.pkl",
+          "bytes": 19847154
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 20155
+        }
+      ],
+      "native_bytes": 2504663363,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "a6874e61f23fd1bb0596d8ab55f0c2692f86d344651627fac6378b7e093adde8"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0006",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 2429400128
+        }
+      ],
+      "native_bytes": 2429400128,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "2dd646639d39ed0343a33557d196d9c44d6fbf8a3a7da64f3a73e2467f3d866a"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0006",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 2429400128
+        }
+      ],
+      "native_bytes": 2429400128,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "067991e5d52369fa1cecbe110e5fa380e53f17548952063a7cd40bb46e6f94ef"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0006",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 2429400128
+        }
+      ],
+      "native_bytes": 2429400128,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0006-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "a941dd5ac3d15f6bb338c84599a667756e818dff2e63305002cbd63da940d006"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0006",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0006-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 42505417
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0006-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 88699691
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0006-s0/a1/field_map/field_geometry.npz",
+          "bytes": 25152774
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0006-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 20318163
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0006-s0/resolved_config.json",
+          "bytes": 4144
+        }
+      ],
+      "native_bytes": 176680189,
+      "hybrid_extra_bytes": 13919398,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0006-s0/decode.json",
+      "receipt_sha256": "38a89ab1150985186a088b8ba90e5131a1c2ed6530e807eb25747d88146fb27a"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0007",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 2547782200
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 16900034
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_242_incre_combine.pkl",
+          "bytes": 2372453
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 15443
+        }
+      ],
+      "native_bytes": 2567070130,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "af2add0cc519cf75b7e8b75d346d47de6f48dbbee5c0c376a93ed89c3d41e854"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0007",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 2162967488
+        }
+      ],
+      "native_bytes": 2162967488,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "3b201d297829d487b19bf0a5655d13b2f44ee642382895c8e9e4d892a1ffb904"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0007",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 2162967488
+        }
+      ],
+      "native_bytes": 2162967488,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "d0e6ffd2f3257259b60eac69558e8e5e636ae179ea6edf08682bcba7efc5cb71"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0007",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 2162967488
+        }
+      ],
+      "native_bytes": 2162967488,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0007-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "c72e67b8c87edb9e5e8f2b62aea91699bb1f9c3dc7481bfeedbb4c697306437d"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0007",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0007-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 17350769
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0007-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 12905758
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0007-s0/a1/field_map/field_geometry.npz",
+          "bytes": 8703998
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0007-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 4268782
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0007-s0/resolved_config.json",
+          "bytes": 4144
+        }
+      ],
+      "native_bytes": 43233451,
+      "hybrid_extra_bytes": 2650975,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0007-s0/decode.json",
+      "receipt_sha256": "4e4d285977283e39d4ccac76552eac4312b4f46c8e959c91909333ed005bee16"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0009",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 3275376760
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 145305394
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_1195_incre_combine.pkl",
+          "bytes": 28882698
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 23264
+        }
+      ],
+      "native_bytes": 3449588116,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "69d744481cdd1d0f3a3a04b0f8f4655b818ff745dadbedf35ee52d9ebc927d1a"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0009",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 3310463488
+        }
+      ],
+      "native_bytes": 3310463488,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "818798702c84ce45dc47b567ad437f82f93cd944b2733c067a320d9f1c432edd"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0009",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 3310463488
+        }
+      ],
+      "native_bytes": 3310463488,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "63429bd9439031c40ee12608a6ea15ceaf86c58c21d56679dc2435d1614b29fd"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0009",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 3310463488
+        }
+      ],
+      "native_bytes": 3310463488,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0009-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "acc823859c2cc4f0ab3e2232a32df17d3306da3f286298257a0a46b1d572ac6c"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0009",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0009-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 55567638
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0009-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 143077230
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0009-s0/a1/field_map/field_geometry.npz",
+          "bytes": 31034758
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0009-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 32790587
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0009-s0/resolved_config.json",
+          "bytes": 4146
+        }
+      ],
+      "native_bytes": 262474359,
+      "hybrid_extra_bytes": 20897190,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0009-s0/decode.json",
+      "receipt_sha256": "069164f287c47e1519f8f66ead3704b0b99faa068bd38023d8330db416b5ecfe"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0010",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 1971187720
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 55513254
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_255_incre_combine.pkl",
+          "bytes": 8126458
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 15547
+        }
+      ],
+      "native_bytes": 2034842979,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "6ec394c1576364b5d046e3472f36435bcb139f2c3d2bd94475088fdbe09afd38"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0010",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1649585792
+        }
+      ],
+      "native_bytes": 1649585792,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "e180f3b04cbab1cb362982bf865bbf677494488ce2ac43b5908c96a276ff0542"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0010",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1649585792
+        }
+      ],
+      "native_bytes": 1649585792,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "3839512321dfb3e48063d6676057defcf86291fe7e950da1560d04ff82f60409"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0010",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 1649585792
+        }
+      ],
+      "native_bytes": 1649585792,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/kitti360-0010-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "c519ed201cf74c4a45c19ea3227a50c16d1599d7863c8c238b5cec5241486ac2"
+    },
+    {
+      "dataset": "kitti360",
+      "scene": "kitti360-0010",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0010-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 16513475
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0010-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 16308149
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0010-s0/a1/field_map/field_geometry.npz",
+          "bytes": 8295497
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-kitti360-0010-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 7068472
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0010-s0/resolved_config.json",
+          "bytes": 4144
+        }
+      ],
+      "native_bytes": 48189737,
+      "hybrid_extra_bytes": 3428951,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/kitti360-0010-s0/decode.json",
+      "receipt_sha256": "f60d0b4572122dc451bc7222108eb8d3d5817d7632f64e24154248361234e7f0"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0000",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 1498247560
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 538935806
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_4541_incre_combine.pkl",
+          "bytes": 37182941
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 53393
+        }
+      ],
+      "native_bytes": 2074419700,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "209451ba9033a49180be7131389ec2510a0de369c3905e681aef0c7fa0e6d3db"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0000",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1826329216
+        }
+      ],
+      "native_bytes": 1826329216,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "0891d887f30179017fcdad50c6a4033a9e8547cf8bee55932124c7bb9a5a5318"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0000",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1826329216
+        }
+      ],
+      "native_bytes": 1826329216,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "fd5c3951d178f03005841cad4d3343abd826a8c37b4599e1041e7de5bc999a93"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0000",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 1826329216
+        }
+      ],
+      "native_bytes": 1826329216,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0000-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "912819e154b4218a3f4b370fa99f23f6d2b3219a068344904e9591a68fc2ca4a"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0000",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0000-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 41870371
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0000-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 50658673
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0000-s0/a1/field_map/field_geometry.npz",
+          "bytes": 14777023
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0000-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 29860255
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0000-s0/resolved_config.json",
+          "bytes": 4170
+        }
+      ],
+      "native_bytes": 137170492,
+      "hybrid_extra_bytes": 11503599,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0000-s0/decode.json",
+      "receipt_sha256": "c3f34d18933b319a8a511bafe4f205f42d337095f4d113fd1210d8492bc56460"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0001",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 1809358360
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 55132061
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_1101_incre_combine.pkl",
+          "bytes": 2823978
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 22433
+        }
+      ],
+      "native_bytes": 1867336832,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "9923bdae0bc3a848bf36633ebce2182f86b7cd16ae6dee327e0ff34c9fbc8f25"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0001",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1928883392
+        }
+      ],
+      "native_bytes": 1928883392,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "a4b8320d52a3b035bed59fea0dab7b99dede3d41e28525a10bc599fad8beff6e"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0001",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1928883392
+        }
+      ],
+      "native_bytes": 1928883392,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "a6f711a932317b21c2f254844b3ee873d47dc2fbfa4c30e802b9786cde7b0161"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0001",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 1928883392
+        }
+      ],
+      "native_bytes": 1928883392,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0001-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "1f3ac7647c814ba29359268f2b67d8086e84385031d3d36428624780c4efe877"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0001",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0001-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 41018714
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0001-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 14643732
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0001-s0/a1/field_map/field_geometry.npz",
+          "bytes": 15395580
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0001-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 7519727
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0001-s0/resolved_config.json",
+          "bytes": 4169
+        }
+      ],
+      "native_bytes": 78581922,
+      "hybrid_extra_bytes": 7099104,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0001-s0/decode.json",
+      "receipt_sha256": "1b64692d461019fc3221bec38d5adb3dae82e6a8ea0277c53cc927785f2c6025"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0002",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 2353649800
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 348057484
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_4661_incre_combine.pkl",
+          "bytes": 26616897
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 54473
+        }
+      ],
+      "native_bytes": 2728378654,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "39c720cb1f15c98f0fa3a932949a8d9c65933fb57b00a059cd8fbfc3a481fe83"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0002",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 3201966592
+        }
+      ],
+      "native_bytes": 3201966592,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "c611772659c15e9e2cfd7513f8fd31e5f88654b9579b8032174a6fdc1e8b4fe7"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0002",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 3201966592
+        }
+      ],
+      "native_bytes": 3201966592,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "3c0c8d82a9a66289b734726b98fb2c768a08caff81f668c64462e4be31d4a363"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0002",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 3201966592
+        }
+      ],
+      "native_bytes": 3201966592,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0002-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "d85c8232fa2c8d7a4870365beca4e75988dcc1cfb432ea23385728ac25cd62b9"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0002",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0002-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 63052669
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0002-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 49615691
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0002-s0/a1/field_map/field_geometry.npz",
+          "bytes": 26419162
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0002-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 20212663
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0002-s0/resolved_config.json",
+          "bytes": 4170
+        }
+      ],
+      "native_bytes": 159304355,
+      "hybrid_extra_bytes": 15336936,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0002-s0/decode.json",
+      "receipt_sha256": "5d0e85c16d58145cd41162f4b4e145cba52b301afcc07bde8d8fb217b6b05e53"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0003",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 440212120
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 54460682
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_801_incre_combine.pkl",
+          "bytes": 3086227
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 19927
+        }
+      ],
+      "native_bytes": 497778956,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "d7b4ffabacf0232874570023aec1b1507f675fb79f73ed68b9aff5ab7c110eaa"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0003",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 512394176
+        }
+      ],
+      "native_bytes": 512394176,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "ea441a066e21bbe8869d57354b5b1d5addf601006d8ea87a01a72e94a5c5a7d2"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0003",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 512394176
+        }
+      ],
+      "native_bytes": 512394176,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "4c23eba3266c876fe2f2f7eb0a4bfc8508a7cdb3284670040fb939956b0ae7dd"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0003",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 512394176
+        }
+      ],
+      "native_bytes": 512394176,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0003-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "b69afcf436bb7ac2e00d3e54ceb5a54119df958895b75901eb7787de0f6ecd98"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0003",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0003-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 11830077
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0003-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 5972082
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0003-s0/a1/field_map/field_geometry.npz",
+          "bytes": 3238509
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0003-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 2519404
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0003-s0/resolved_config.json",
+          "bytes": 4167
+        }
+      ],
+      "native_bytes": 23564239,
+      "hybrid_extra_bytes": 2314400,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0003-s0/decode.json",
+      "receipt_sha256": "0670fcbf9aac8182851a689280fe58ac4d9d6bc3ad7538555c6accd4e87125b9"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0004",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 314936200
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 28156130
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_271_incre_combine.pkl",
+          "bytes": 2433324
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 15690
+        }
+      ],
+      "native_bytes": 345541344,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "eac00518d651ce3d8c9e2b7bef5a50192a5f99d3086ddea16ed5186b6db458e8"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0004",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 371198528
+        }
+      ],
+      "native_bytes": 371198528,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "d7c26051eebcf4dcc29d5d3fd6643545334b0f3bc123927957436f647f42217f"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0004",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 371198528
+        }
+      ],
+      "native_bytes": 371198528,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "cb5cebd6ea45de2e405f7d960d49ec96f2208ccd0547d0e05c92c9d640463870"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0004",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 371198528
+        }
+      ],
+      "native_bytes": 371198528,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0004-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "46bf94d189697a4c7195181e67082cca4d200f67558500a5c7d89cb49f620168"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0004",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0004-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 5900543
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0004-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 3421880
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0004-s0/a1/field_map/field_geometry.npz",
+          "bytes": 1889520
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0004-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 2275820
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0004-s0/resolved_config.json",
+          "bytes": 4167
+        }
+      ],
+      "native_bytes": 13491930,
+      "hybrid_extra_bytes": 1481918,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0004-s0/decode.json",
+      "receipt_sha256": "5451189c21a2bc70b66660f15572d154712770bd32e3d944f9e9d58675964c00"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0005",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 978978040
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 314151344
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_2761_incre_combine.pkl",
+          "bytes": 17127475
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 37373
+        }
+      ],
+      "native_bytes": 1310294232,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "545ebb23713ac23eba1d8199b8cbc1193462bae4364c5e6f21ef16173090e60e"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0005",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1207466944
+        }
+      ],
+      "native_bytes": 1207466944,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "6184483ad92ab3c962322d1e14282525e91b5319ef953b6f7ecba9dc16f390c6"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0005",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1207466944
+        }
+      ],
+      "native_bytes": 1207466944,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "8c662a2e5f64a49194b12ec22a33156e4ff4cf7c9f665aafc8dd4da1e869d144"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0005",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 1207466944
+        }
+      ],
+      "native_bytes": 1207466944,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0005-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "cd0b99d0a18189fb3540c0c06df82375c2ed97459418c993d712a98d4b4faafc"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0005",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0005-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 26878579
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0005-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 31235729
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0005-s0/a1/field_map/field_geometry.npz",
+          "bytes": 9493158
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0005-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 15488092
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0005-s0/resolved_config.json",
+          "bytes": 4170
+        }
+      ],
+      "native_bytes": 83099728,
+      "hybrid_extra_bytes": 7712964,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0005-s0/decode.json",
+      "receipt_sha256": "5de29b01cbc47e47377936140c0ebb6237d1a98c0750dae1098f760e773212ac"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0006",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 536252680
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 292249454
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_1101_incre_combine.pkl",
+          "bytes": 8801162
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 22433
+        }
+      ],
+      "native_bytes": 837325729,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "d155388bddf92db03509b1d87d6f6673e707d65b1016ebc84bed44413b340bee"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0006",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 682112960
+        }
+      ],
+      "native_bytes": 682112960,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "0e71bdc1f7ac19910c31c0d5ec43cc2fe87c03e99215013f55be8a93842c1d95"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0006",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 682112960
+        }
+      ],
+      "native_bytes": 682112960,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "f7d5e3a7dc6ed1d0311ad9387d7a4c30af72e859dfee89e26df93adecee57499"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0006",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 682112960
+        }
+      ],
+      "native_bytes": 682112960,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0006-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "6616daae68229031e0bd4b19651cd91c801603cbd21a44f8b38fcb128012a705"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0006",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0006-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 20258826
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0006-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 18345011
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0006-s0/a1/field_map/field_geometry.npz",
+          "bytes": 4916096
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0006-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 8818612
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0006-s0/resolved_config.json",
+          "bytes": 4169
+        }
+      ],
+      "native_bytes": 52342714,
+      "hybrid_extra_bytes": 5061098,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0006-s0/decode.json",
+      "receipt_sha256": "c578da53d6adc059f8f11e9f9a695dc04b38f93e7adc9aba08b3bfcb43c2dbf2"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0007",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 400923640
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 124959140
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_1101_incre_combine.pkl",
+          "bytes": 10135215
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 22433
+        }
+      ],
+      "native_bytes": 536040428,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "ef41a64c90eb252f866470400d31be61e34301d112623f7457cc4fc0722683a9"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0007",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 476000192
+        }
+      ],
+      "native_bytes": 476000192,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "67d0924fe2c22479518c80c5fadab863fdd81b3314497b3b0bfcb0c6caac8d56"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0007",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 476000192
+        }
+      ],
+      "native_bytes": 476000192,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "5c52f643e8c04faa5492cebf021f73dd3df7ae89b2866b0e45761a5069fa56b5"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0007",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 476000192
+        }
+      ],
+      "native_bytes": 476000192,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0007-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "881e63aa23dd36c053eba4f42847a60d84ba8b9297449394e4e89386f49675be"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0007",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0007-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 8891386
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0007-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 11239117
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0007-s0/a1/field_map/field_geometry.npz",
+          "bytes": 2871616
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0007-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 6787892
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0007-s0/resolved_config.json",
+          "bytes": 4169
+        }
+      ],
+      "native_bytes": 29794180,
+      "hybrid_extra_bytes": 2702571,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0007-s0/decode.json",
+      "receipt_sha256": "eaa4a1409898dd2f271c121b79838f2b9c6498a1e0be7c185d6fc85bda4f6284"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0009",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 984965560
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 176197302
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_1591_incre_combine.pkl",
+          "bytes": 13415687
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 26843
+        }
+      ],
+      "native_bytes": 1174605392,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "24918da444676704ecf9068781d521835404a9b2354f2a34a6f0ed4d67de3b0e"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0009",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1226454400
+        }
+      ],
+      "native_bytes": 1226454400,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "2cf9006c6174e1019154ac3a7f7b8929e6bcefd7b7d0242db2569b6c86385f06"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0009",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 1226454400
+        }
+      ],
+      "native_bytes": 1226454400,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "9f1496ea7f6d54dcd7761dbe276799db74c4f89c5d74f8083641f5d92f68df20"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0009",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 1226454400
+        }
+      ],
+      "native_bytes": 1226454400,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0009-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "be1519fdca40e81781418df7f34095aa4bb848eed243640e902a8465119cfa51"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0009",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0009-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 23413598
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0009-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 15411870
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0009-s0/a1/field_map/field_geometry.npz",
+          "bytes": 7447690
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0009-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 9473515
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0009-s0/resolved_config.json",
+          "bytes": 4170
+        }
+      ],
+      "native_bytes": 55750843,
+      "hybrid_extra_bytes": 5418022,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0009-s0/decode.json",
+      "receipt_sha256": "19edc934e7e72eec4ce9e6242badc14eaae1eb03e404722c2a609bac0d75fc0c"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0010",
+      "method": "OVI",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-OVI-s0/attempt-1/native/serialized_map/map.ovi_tsdf",
+          "bytes": 462517480
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-OVI-s0/attempt-1/native/serialized_map/object_table.npz",
+          "bytes": 118416438
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-OVI-s0/attempt-1/native/cropformer_inst/inst_sem_siglip-l-16-384_1201_incre_combine.pkl",
+          "bytes": 9875647
+        },
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-OVI-s0/attempt-1/native/config.resolved.yaml",
+          "bytes": 23333
+        }
+      ],
+      "native_bytes": 590832898,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-OVI-s0/attempt-1/export/manifest.json",
+      "receipt_sha256": "bdf6ee59329a84a631ba20374b2c9d03d59ea5e4eb52cf52d82ea1433a1a0315"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0010",
+      "method": "NACLIP-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-NACLIP-3D-s0/attempt-1/native/map.pt",
+          "bytes": 558178112
+        }
+      ],
+      "native_bytes": 558178112,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-NACLIP-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "b0c00f369c8239a4e6e86f6ae84aa3ce404ed28e1754ebad8a996c31a2b20ec2"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0010",
+      "method": "Trident-3D",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-Trident-3D-s0/attempt-1/native/map.pt",
+          "bytes": 558178112
+        }
+      ],
+      "native_bytes": 558178112,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-Trident-3D-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "733a76c888fd5d973df459c1cc52d16bd04f4dab331a953332f9d68029a79d4e"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0010",
+      "method": "ConceptFusion",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-ConceptFusion-s0/attempt-1/native/map.pt",
+          "bytes": 558178112
+        }
+      ],
+      "native_bytes": 558178112,
+      "hybrid_extra_bytes": 0,
+      "receipt": "/runs/outdoor-baselines-full-v4-20260922/mapping/semantickitti-0010-ConceptFusion-s0/attempt-1/native/manifest.json",
+      "receipt_sha256": "6dac9d2b30e7bc61a62d9217667021c8a5b6bd5431a4853c65646dc207ed2315"
+    },
+    {
+      "dataset": "semantickitti",
+      "scene": "semantickitti-0010",
+      "method": "Ours",
+      "seed": 0,
+      "files": [
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0010-s0/a1/maps/gmmap/map.gmmap",
+          "bytes": 12305328
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0010-s0/checkpoint_adapter/field_resume.json",
+          "bytes": 8640624
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0010-s0/a1/field_map/field_geometry.npz",
+          "bytes": 4515420
+        },
+        {
+          "path": "/runs/outdoor-field-v1-full-20260929/attempts/map-semantickitti-0010-s0/a1/field_map/field_language_bank.npz",
+          "bytes": 5073435
+        },
+        {
+          "path": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0010-s0/resolved_config.json",
+          "bytes": 4167
+        }
+      ],
+      "native_bytes": 30538974,
+      "hybrid_extra_bytes": 2763281,
+      "receipt": "/runs/converged-full-evaluation-20261009/tasks/semantickitti-0010-s0/decode.json",
+      "receipt_sha256": "051f5929af7b65ce75b757c40d8132cb45597d587b8c345da283931e3502c78b"
+    }
+  ],
+  "aggregate": {
+    "kitti360": {
+      "OVI": {
+        "n": 9,
+        "mean_MB": 2500.9207674444447,
+        "sd_MB": 867.4121595615427,
+        "ci95_MB": [
+          1933.4830249027777,
+          2997.1535094083333
+        ]
+      },
+      "NACLIP-3D": {
+        "n": 9,
+        "mean_MB": 2325.2852266666664,
+        "sd_MB": 905.008778518038,
+        "ci95_MB": [
+          1745.4801898666665,
+          2860.9652037333335
+        ]
+      },
+      "Trident-3D": {
+        "n": 9,
+        "mean_MB": 2325.2852266666664,
+        "sd_MB": 905.008778518038,
+        "ci95_MB": [
+          1745.4801898666665,
+          2860.9652037333335
+        ]
+      },
+      "ConceptFusion": {
+        "n": 9,
+        "mean_MB": 2325.2852266666664,
+        "sd_MB": 905.008778518038,
+        "ci95_MB": [
+          1745.4801898666665,
+          2860.9652037333335
+        ]
+      },
+      "Ours": {
+        "n": 9,
+        "mean_MB": 139.6374502222222,
+        "sd_MB": 88.33993787227055,
+        "ci95_MB": [
+          85.02330648333333,
+          193.17480776111108
+        ]
+      },
+      "Ours_with_hybrid_input": {
+        "n": 9,
+        "mean_MB": 150.9612131111111,
+        "sd_MB": 95.73780140287681,
+        "ci95_MB": [
+          91.83686304166667,
+          208.9737346111111
+        ]
+      }
+    },
+    "semantickitti": {
+      "OVI": {
+        "n": 11,
+        "mean_MB": 1337.5624911818184,
+        "sd_MB": 890.0381098883395,
+        "ci95_MB": [
+          869.8362813386364,
+          1846.556134081818
+        ]
+      },
+      "NACLIP-3D": {
+        "n": 11,
+        "mean_MB": 1326.1506905454546,
+        "sd_MB": 952.4630462567432,
+        "ci95_MB": [
+          831.5455217363636,
+          1888.1450067454546
+        ]
+      },
+      "Trident-3D": {
+        "n": 11,
+        "mean_MB": 1326.1506905454546,
+        "sd_MB": 952.4630462567432,
+        "ci95_MB": [
+          831.5455217363636,
+          1888.1450067454546
+        ]
+      },
+      "ConceptFusion": {
+        "n": 11,
+        "mean_MB": 1326.1506792727273,
+        "sd_MB": 952.4630297159679,
+        "ci95_MB": [
+          831.5455214545455,
+          1888.1449949090907
+        ]
+      },
+      "Ours": {
+        "n": 11,
+        "mean_MB": 73.57802245454545,
+        "sd_MB": 52.30951948988927,
+        "ci95_MB": [
+          46.251328154545455,
+          103.7281059090909
+        ]
+      },
+      "Ours_with_hybrid_input": {
+        "n": 11,
+        "mean_MB": 80.23184581818181,
+        "sd_MB": 56.82477624763884,
+        "ci95_MB": [
+          50.56650508181818,
+          112.98842508636365
+        ]
+      }
+    }
+  }
+}

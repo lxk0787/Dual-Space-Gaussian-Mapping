@@ -1,0 +1,107 @@
+From 05bffccf386ca7942af93860b638a074e2db9f89 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Wed, 2 Sep 2026 03:10:09 +0000
+Subject: [PATCH] fix: preserve dataset depth calibration by default
+
+---
+ scripts/panoptic_mapping_.py       | 16 +++++++++-------
+ scripts/tests/test_data_loaders.py | 18 ++++++++++++++++++
+ scripts/utils/data_loaders.py      |  9 +++++++++
+ 3 files changed, 36 insertions(+), 7 deletions(-)
+ create mode 100644 scripts/tests/test_data_loaders.py
+
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index de65afe..3fa654a 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -14,7 +14,7 @@ import yaml
+ 
+ # self packages
+ from utils.common_utils import Segment, PointCloudProcessor
+-from utils.data_loaders import ScannetLoader, ReplicaLoader
++from utils.data_loaders import ReplicaLoader, ScannetLoader, resolve_depth_scale
+ from visualizations.vis_utils import vis_id_map
+ 
+ from vl_models import VLModel
+@@ -57,8 +57,9 @@ def parse_args():
+     parse.add_argument("--num_threads", type=int, default=-1, 
+         help="threads to use")
+     parse.add_argument(
+-        "--depth_scale", type=float, default=1000.0,
+-        help="encoded depth units per metre; historical ScanNet default is 1000",
++        "--depth_scale", type=float, default=None,
++        help=("explicit encoded depth units per metre; by default preserve "
++              "the dataset loader calibration"),
+     )
+     parse.add_argument(
+         "--raycast_max_depth_m", type=float, default=50.0,
+@@ -681,7 +682,6 @@ def main(args):
+             scene_folder, args.preload, args.preload)
+ 
+     if min(
+-        args.depth_scale,
+         args.raycast_max_depth_m,
+         args.tsdf_max_ray_length_m,
+         args.tsdf_voxel_size_m,
+@@ -690,9 +690,11 @@ def main(args):
+         raise ValueError("depth/raycast/TSDF/view-bbox parameters must be positive")
+     if args.visible_area_threshold_pixels <= 0:
+         raise ValueError("visible area threshold must be positive")
+-    # The loader retains its historical default, while adapted outdoor caches
+-    # can explicitly record a centimetre encoding without overflowing uint16.
+-    data_loader.depth_scale = float(args.depth_scale)
++    # Indoor datasets carry their own calibration (Replica is 6553.5 units/m,
++    # not ScanNet's 1000).  Adapted outdoor caches override it explicitly.
++    data_loader.depth_scale = resolve_depth_scale(
++        data_loader.depth_scale, args.depth_scale
++    )
+ 
+     H_depth = data_loader.depth_h
+     W_depth = data_loader.depth_w
+diff --git a/scripts/tests/test_data_loaders.py b/scripts/tests/test_data_loaders.py
+new file mode 100644
+index 0000000..f259ed2
+--- /dev/null
++++ b/scripts/tests/test_data_loaders.py
+@@ -0,0 +1,18 @@
++import pytest
++
++from utils.data_loaders import resolve_depth_scale
++
++
++def test_depth_scale_preserves_dataset_calibration_without_override():
++    assert resolve_depth_scale(6553.5) == pytest.approx(6553.5)
++    assert resolve_depth_scale(1000.0) == pytest.approx(1000.0)
++
++
++def test_depth_scale_accepts_explicit_outdoor_override():
++    assert resolve_depth_scale(6553.5, 100.0) == pytest.approx(100.0)
++
++
++@pytest.mark.parametrize("value", [0.0, -1.0, float("nan"), float("inf")])
++def test_depth_scale_rejects_invalid_calibration(value):
++    with pytest.raises(ValueError):
++        resolve_depth_scale(value)
+diff --git a/scripts/utils/data_loaders.py b/scripts/utils/data_loaders.py
+index 36e8fb4..025ca96 100644
+--- a/scripts/utils/data_loaders.py
++++ b/scripts/utils/data_loaders.py
+@@ -7,6 +7,15 @@ import cv2
+ from .common_utils import isPoseValid
+ 
+ 
++def resolve_depth_scale(loader_scale, requested_scale=None):
++    """Preserve dataset calibration unless an adapter explicitly overrides it."""
++    scale = loader_scale if requested_scale is None else requested_scale
++    scale = float(scale)
++    if not np.isfinite(scale) or scale <= 0.0:
++        raise ValueError("depth scale must be finite and positive")
++    return scale
++
++
+ class BaseLoader:
+     def __init__(self, dir, preload_img = False, preload_depth = False):
+         # whether to preload data into memory
+-- 
+2.25.1
+

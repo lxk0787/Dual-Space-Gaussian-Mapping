@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 13:17:55 +0000
+Subject: [PATCH 16/24] Integrate boundary-adaptive GMMap backend
+
+---
+ scripts/backend_runtime.py   | 35 +++++++++++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py | 34 ++++++++++++++++++++++++++++++++++
+ 2 files changed, 69 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 510958d..ed2918c 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -96,6 +96,20 @@ class BackendRuntime:
+         gmmap_preserve_details_far_objects=False,
+         gmmap_adaptive_threshold_scale=0.70,
+         gmmap_noise_threshold=0.2,
++        gmmap_boundary_adaptive=False,
++        gmmap_boundary_max_scale=3.0,
++        gmmap_boundary_hellinger_scale=0.25,
++        gmmap_instance_conflict_min_confidence=0.75,
++        gmmap_instance_conflict_min_weight=2.0,
++        gmmap_boundary_depth_absolute_m=0.04,
++        gmmap_boundary_depth_relative=0.02,
++        gmmap_boundary_normal_cosine=0.90,
++        gmmap_boundary_mark_radius_px=3,
++        gmmap_boundary_depth_tolerance_m=0.10,
++        gmmap_boundary_detail_voxel_m=0.12,
++        gmmap_boundary_detail_min_points=4,
++        gmmap_boundary_detail_max_components=512,
++        gmmap_boundary_detail_covariance_floor=4.0e-4,
+         gmmap_graph_iterations=0,
+         gmmap_graph_k_neighbors=8,
+         gmmap_graph_radius_scale=2.5,
+@@ -132,6 +146,13 @@ class BackendRuntime:
+                 preserve_details_far_objects=gmmap_preserve_details_far_objects,
+                 adaptive_threshold_scale=gmmap_adaptive_threshold_scale,
+                 noise_threshold=gmmap_noise_threshold,
++                boundary_adaptive=gmmap_boundary_adaptive,
++                boundary_max_scale=gmmap_boundary_max_scale,
++                boundary_hellinger_scale=gmmap_boundary_hellinger_scale,
++                instance_conflict_min_confidence=(
++                    gmmap_instance_conflict_min_confidence
++                ),
++                instance_conflict_min_weight=gmmap_instance_conflict_min_weight,
+                 config=AssociationConfig(
+                     top_k=top_k,
+                     lock_threshold=lock_threshold,
+@@ -143,6 +164,20 @@ class BackendRuntime:
+                     graph_normal_cosine=gmmap_graph_normal_cosine,
+                     graph_max_scale_ratio=gmmap_graph_max_scale_ratio,
+                     graph_boundary_evidence=gmmap_graph_boundary_evidence,
++                    boundary_adaptive=gmmap_boundary_adaptive,
++                    boundary_depth_absolute_m=gmmap_boundary_depth_absolute_m,
++                    boundary_depth_relative=gmmap_boundary_depth_relative,
++                    boundary_normal_cosine=gmmap_boundary_normal_cosine,
++                    boundary_mark_radius_px=gmmap_boundary_mark_radius_px,
++                    boundary_depth_tolerance_m=gmmap_boundary_depth_tolerance_m,
++                    boundary_detail_voxel_m=gmmap_boundary_detail_voxel_m,
++                    boundary_detail_min_points=gmmap_boundary_detail_min_points,
++                    boundary_detail_max_components=(
++                        gmmap_boundary_detail_max_components
++                    ),
++                    boundary_detail_covariance_floor=(
++                        gmmap_boundary_detail_covariance_floor
++                    ),
+                 ),
+             )
+         else:
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index e6ab725..f97f76a 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -138,6 +138,20 @@ def parse_args():
+     parse.add_argument("--gmmap_preserve_details_far_objects", action="store_true")
+     parse.add_argument("--gmmap_adaptive_threshold_scale", type=float, default=0.70)
+     parse.add_argument("--gmmap_noise_threshold", type=float, default=0.2)
++    parse.add_argument("--gmmap_boundary_adaptive", action="store_true")
++    parse.add_argument("--gmmap_boundary_max_scale", type=float, default=3.0)
++    parse.add_argument("--gmmap_boundary_hellinger_scale", type=float, default=0.25)
++    parse.add_argument("--gmmap_instance_conflict_min_confidence", type=float, default=0.75)
++    parse.add_argument("--gmmap_instance_conflict_min_weight", type=float, default=2.0)
++    parse.add_argument("--gmmap_boundary_depth_absolute_m", type=float, default=0.04)
++    parse.add_argument("--gmmap_boundary_depth_relative", type=float, default=0.02)
++    parse.add_argument("--gmmap_boundary_normal_cosine", type=float, default=0.90)
++    parse.add_argument("--gmmap_boundary_mark_radius_px", type=int, default=3)
++    parse.add_argument("--gmmap_boundary_depth_tolerance_m", type=float, default=0.10)
++    parse.add_argument("--gmmap_boundary_detail_voxel_m", type=float, default=0.12)
++    parse.add_argument("--gmmap_boundary_detail_min_points", type=int, default=4)
++    parse.add_argument("--gmmap_boundary_detail_max_components", type=int, default=512)
++    parse.add_argument("--gmmap_boundary_detail_covariance_floor", type=float, default=4.0e-4)
+     parse.add_argument("--gmmap_graph_iterations", type=int, default=0)
+     parse.add_argument("--gmmap_graph_k_neighbors", type=int, default=8)
+     parse.add_argument("--gmmap_graph_radius_scale", type=float, default=2.5)
+@@ -455,6 +469,26 @@ def main(args):
+         gmmap_preserve_details_far_objects=args.gmmap_preserve_details_far_objects,
+         gmmap_adaptive_threshold_scale=args.gmmap_adaptive_threshold_scale,
+         gmmap_noise_threshold=args.gmmap_noise_threshold,
++        gmmap_boundary_adaptive=args.gmmap_boundary_adaptive,
++        gmmap_boundary_max_scale=args.gmmap_boundary_max_scale,
++        gmmap_boundary_hellinger_scale=args.gmmap_boundary_hellinger_scale,
++        gmmap_instance_conflict_min_confidence=(
++            args.gmmap_instance_conflict_min_confidence
++        ),
++        gmmap_instance_conflict_min_weight=args.gmmap_instance_conflict_min_weight,
++        gmmap_boundary_depth_absolute_m=args.gmmap_boundary_depth_absolute_m,
++        gmmap_boundary_depth_relative=args.gmmap_boundary_depth_relative,
++        gmmap_boundary_normal_cosine=args.gmmap_boundary_normal_cosine,
++        gmmap_boundary_mark_radius_px=args.gmmap_boundary_mark_radius_px,
++        gmmap_boundary_depth_tolerance_m=args.gmmap_boundary_depth_tolerance_m,
++        gmmap_boundary_detail_voxel_m=args.gmmap_boundary_detail_voxel_m,
++        gmmap_boundary_detail_min_points=args.gmmap_boundary_detail_min_points,
++        gmmap_boundary_detail_max_components=(
++            args.gmmap_boundary_detail_max_components
++        ),
++        gmmap_boundary_detail_covariance_floor=(
++            args.gmmap_boundary_detail_covariance_floor
++        ),
+         gmmap_graph_iterations=args.gmmap_graph_iterations,
+         gmmap_graph_k_neighbors=args.gmmap_graph_k_neighbors,
+         gmmap_graph_radius_scale=args.gmmap_graph_radius_scale,

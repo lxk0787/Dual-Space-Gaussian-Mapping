@@ -1,0 +1,296 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 07:16:20 +0000
+Subject: [PATCH 06/24] feat: account and serialize OVI map state
+
+---
+ .../global_segment_map_py.h                   |   9 +-
+ .../src/global_segment_map_py.cpp             | 169 +++++++++++++++++-
+ scripts/backend_runtime.py                    |  42 ++++-
+ 3 files changed, 212 insertions(+), 8 deletions(-)
+
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
+index 4206311..c7bf676 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/include/consistent_mapping/global_segment_map_py.h
+@@ -9,6 +9,7 @@
+ #include "cvnp/cvnp.h"
+ 
+ #include <cmath>
++#include <fstream>
+ #include <memory>
+ #include <string>
+ #include <thread>
+@@ -168,6 +169,12 @@ pybind11::array_t<uint8_t> getInstanceColor(
+ 
+ void outputLog(std::string log_info);
+ 
++// Exact map accounting and a deterministic, versioned serialization used by
++// benchmark manifests. Unlike the legacy LabelVoxel protobuf specialization,
++// saveMapState also persists the complete top-3 label vote array.
++pybind11::dict mapStatistics();
++pybind11::dict saveMapState(const std::string& file_path);
++
+ void initializeCameraRayCaster(
+     pybind11::array &camera_K, 
+     int img_height, int img_width, 
+@@ -280,4 +287,4 @@ private:
+ 
+ };
+ 
+-#endif  // GLOBAL_SEGMENT_MAP_PY_H_
+\ No newline at end of file
++#endif  // GLOBAL_SEGMENT_MAP_PY_H_
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+index 1a2174c..f61725f 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+@@ -7,10 +7,13 @@
+ #include <Eigen/Core>
+ #include <Eigen/Dense>
+ 
++#include <algorithm>
+ #include <chrono>  // chrono::system_clock
++#include <cstdint>
+ #include <ctime>   // localtime
+ #include <iomanip> // put_time
+ #include <fstream>
++#include <stdexcept>
+ 
+ using namespace voxblox;
+ using namespace voxblox::voxblox_gsm;
+@@ -819,6 +822,166 @@ void GlobalSegmentMap_py::outputLog(std::string log_info)
+     LOG(INFO) << log_info;
+ }
+ 
++namespace {
++
++template <typename Scalar>
++void writeScalar(std::ofstream* stream, const Scalar& value) {
++    stream->write(reinterpret_cast<const char*>(&value), sizeof(Scalar));
++}
++
++template <typename VoxelType>
++BlockIndexList sortedBlockIndices(const Layer<VoxelType>& layer) {
++    BlockIndexList indices;
++    layer.getAllAllocatedBlocks(&indices);
++    std::sort(indices.begin(), indices.end(), [](const BlockIndex& lhs,
++                                                 const BlockIndex& rhs) {
++        if (lhs.x() != rhs.x()) return lhs.x() < rhs.x();
++        if (lhs.y() != rhs.y()) return lhs.y() < rhs.y();
++        return lhs.z() < rhs.z();
++    });
++    return indices;
++}
++
++uint64_t streamSize(std::ofstream* stream) {
++    const std::streampos position = stream->tellp();
++    if (position < std::streampos(0)) {
++        throw std::runtime_error("failed to determine serialized map size");
++    }
++    return static_cast<uint64_t>(static_cast<std::streamoff>(position));
++}
++
++}  // namespace
++
++pybind11::dict GlobalSegmentMap_py::mapStatistics() {
++    std::lock_guard<std::mutex> lock(label_tsdf_layers_mutex_);
++    const Layer<TsdfVoxel>& tsdf_layer = map_->getTsdfLayer();
++    const Layer<LabelVoxel>& label_layer = map_->getLabelLayer();
++    const uint64_t voxels_per_block =
++        static_cast<uint64_t>(tsdf_layer.voxels_per_side()) *
++        static_cast<uint64_t>(tsdf_layer.voxels_per_side()) *
++        static_cast<uint64_t>(tsdf_layer.voxels_per_side());
++
++    uint64_t observed_tsdf_voxels = 0u;
++    for (const BlockIndex& index : sortedBlockIndices(tsdf_layer)) {
++        const Block<TsdfVoxel>& block = tsdf_layer.getBlockByIndex(index);
++        for (size_t i = 0u; i < block.num_voxels(); ++i) {
++            if (block.getVoxelByLinearIndex(i).weight > 0.0f) {
++                ++observed_tsdf_voxels;
++            }
++        }
++    }
++
++    uint64_t labeled_voxels = 0u;
++    uint64_t nonzero_vote_slots = 0u;
++    for (const BlockIndex& index : sortedBlockIndices(label_layer)) {
++        const Block<LabelVoxel>& block = label_layer.getBlockByIndex(index);
++        for (size_t i = 0u; i < block.num_voxels(); ++i) {
++            const LabelVoxel& voxel = block.getVoxelByLinearIndex(i);
++            if (voxel.label != BackgroundLabel) ++labeled_voxels;
++            for (size_t vote = 0u; vote < VoxelLabelArrayLen; ++vote) {
++                if (voxel.label_count[vote].label != BackgroundLabel) {
++                    ++nonzero_vote_slots;
++                }
++            }
++        }
++    }
++
++    const uint64_t tsdf_blocks = tsdf_layer.getNumberOfAllocatedBlocks();
++    const uint64_t label_blocks = label_layer.getNumberOfAllocatedBlocks();
++    const uint64_t tsdf_memory = tsdf_layer.getMemorySize();
++    const uint64_t label_memory = label_layer.getMemorySize();
++    pybind11::dict result;
++    result["voxel_size_m"] = tsdf_layer.voxel_size();
++    result["voxels_per_side"] = tsdf_layer.voxels_per_side();
++    result["voxels_per_block"] = voxels_per_block;
++    result["tsdf_blocks"] = tsdf_blocks;
++    result["label_blocks"] = label_blocks;
++    result["allocated_tsdf_voxels"] = tsdf_blocks * voxels_per_block;
++    result["allocated_label_voxels"] = label_blocks * voxels_per_block;
++    result["observed_tsdf_voxels"] = observed_tsdf_voxels;
++    result["labeled_voxels"] = labeled_voxels;
++    result["nonzero_label_vote_slots"] = nonzero_vote_slots;
++    result["tsdf_layer_memory_bytes"] = tsdf_memory;
++    result["label_layer_memory_bytes"] = label_memory;
++    result["total_accounted_bytes"] = tsdf_memory + label_memory;
++    return result;
++}
++
++pybind11::dict GlobalSegmentMap_py::saveMapState(const std::string& file_path) {
++    std::lock_guard<std::mutex> lock(label_tsdf_layers_mutex_);
++    std::ofstream stream(file_path, std::ios::out | std::ios::binary |
++                                        std::ios::trunc);
++    if (!stream.is_open()) {
++        throw std::runtime_error("failed to open OVI map state: " + file_path);
++    }
++
++    // OVI map-state v1. Every field is emitted explicitly to avoid padding and
++    // to preserve LabelVoxel vote evidence omitted by upstream serialization.
++    const char magic[8] = {'O', 'V', 'I', 'T', 'S', 'M', 'A', 'P'};
++    stream.write(magic, sizeof(magic));
++    const uint32_t version = 1u;
++    writeScalar(&stream, version);
++    const Layer<TsdfVoxel>& tsdf_layer = map_->getTsdfLayer();
++    const Layer<LabelVoxel>& label_layer = map_->getLabelLayer();
++    const float voxel_size = tsdf_layer.voxel_size();
++    const uint64_t voxels_per_side = tsdf_layer.voxels_per_side();
++    writeScalar(&stream, voxel_size);
++    writeScalar(&stream, voxels_per_side);
++
++    const BlockIndexList tsdf_indices = sortedBlockIndices(tsdf_layer);
++    const uint64_t tsdf_blocks = tsdf_indices.size();
++    writeScalar(&stream, tsdf_blocks);
++    for (const BlockIndex& index : tsdf_indices) {
++        for (int axis = 0; axis < 3; ++axis) {
++            const int64_t coordinate = index(axis);
++            writeScalar(&stream, coordinate);
++        }
++        const Block<TsdfVoxel>& block = tsdf_layer.getBlockByIndex(index);
++        for (size_t i = 0u; i < block.num_voxels(); ++i) {
++            const TsdfVoxel& voxel = block.getVoxelByLinearIndex(i);
++            writeScalar(&stream, voxel.distance);
++            writeScalar(&stream, voxel.weight);
++            writeScalar(&stream, voxel.color.r);
++            writeScalar(&stream, voxel.color.g);
++            writeScalar(&stream, voxel.color.b);
++            writeScalar(&stream, voxel.color.a);
++        }
++    }
++
++    const BlockIndexList label_indices = sortedBlockIndices(label_layer);
++    const uint64_t label_blocks = label_indices.size();
++    writeScalar(&stream, label_blocks);
++    for (const BlockIndex& index : label_indices) {
++        for (int axis = 0; axis < 3; ++axis) {
++            const int64_t coordinate = index(axis);
++            writeScalar(&stream, coordinate);
++        }
++        const Block<LabelVoxel>& block = label_layer.getBlockByIndex(index);
++        for (size_t i = 0u; i < block.num_voxels(); ++i) {
++            const LabelVoxel& voxel = block.getVoxelByLinearIndex(i);
++            writeScalar(&stream, voxel.label);
++            writeScalar(&stream, voxel.label_confidence);
++            for (size_t vote = 0u; vote < VoxelLabelArrayLen; ++vote) {
++                writeScalar(&stream, voxel.label_count[vote].label);
++                writeScalar(&stream,
++                            voxel.label_count[vote].label_confidence);
++            }
++        }
++    }
++    stream.flush();
++    if (!stream.good()) {
++        throw std::runtime_error("failed to serialize OVI map state: " +
++                                 file_path);
++    }
++    const uint64_t bytes = streamSize(&stream);
++    stream.close();
++    pybind11::dict result;
++    result["map_state_path"] = file_path;
++    result["map_state_format"] = "ovi_tsdf_label_v1_full_votes";
++    result["map_state_bytes"] = bytes;
++    return result;
++}
++
+ 
+ 
+ 
+@@ -847,5 +1010,7 @@ PYBIND11_MODULE(consistent_gsm, m)
+         // .def("LogOpensetFeatureDistribution", &GlobalSegmentMap_py::LogOpensetFeatureDistribution)
+         .def("initializeCameraRayCaster", &GlobalSegmentMap_py::initializeCameraRayCaster)
+         .def("raycastInstancePredictions", &GlobalSegmentMap_py::raycastInstancePredictions)
+-        .def("raycastPanopticPredictions", &GlobalSegmentMap_py::raycastPanopticPredictions);
+-}
+\ No newline at end of file
++        .def("raycastPanopticPredictions", &GlobalSegmentMap_py::raycastPanopticPredictions)
++        .def("mapStatistics", &GlobalSegmentMap_py::mapStatistics)
++        .def("saveMapState", &GlobalSegmentMap_py::saveMapState);
++}
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 080a4f2..7ad117b 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -209,15 +209,47 @@ class BackendRuntime:
+ 
+     def memory_breakdown(self):
+         if hasattr(self.backend, "memory_breakdown"):
+-            return self.backend.memory_breakdown()
+-        return {"total_accounted": self.backend.memory_bytes()}
++            result = dict(self.backend.memory_breakdown())
++        else:
++            result = {"total_accounted": self.backend.memory_bytes()}
++        if (
++            self.backend_name == "gmmap_instance"
++            and self.gmmap_condition == "common_surface"
++        ):
++            surface = self._surface_backend.memory_breakdown()
++            result["common_surface_tsdf_control"] = surface
++            result["total_system_with_surface_control"] = (
++                int(result["total_accounted"]) + int(surface["total_accounted"])
++            )
++        return result
+ 
+     def statistics(self):
+         if hasattr(self.backend, "statistics"):
+-            return self.backend.statistics()
+-        return {}
++            result = dict(self.backend.statistics())
++        else:
++            result = {}
++        if (
++            self.backend_name == "gmmap_instance"
++            and self.gmmap_condition == "common_surface"
++        ):
++            for key, value in self._surface_backend.statistics().items():
++                result["common_surface_tsdf_{}".format(key)] = value
++        return result
+ 
+     def save_map_artifacts(self, output_folder):
+         if hasattr(self.backend, "save_artifacts"):
+-            return self.backend.save_artifacts(str(output_folder))
++            result = dict(self.backend.save_artifacts(str(output_folder)))
++            if (
++                self.backend_name == "gmmap_instance"
++                and self.gmmap_condition == "common_surface"
++            ):
++                surface_result = self._surface_backend.save_artifacts(
++                    str(Path(output_folder) / "common_surface_tsdf_control")
++                )
++                result["common_surface_tsdf_control"] = surface_result
++                result["total_system_with_surface_control"] = (
++                    int(result["total_serialized"])
++                    + int(surface_result["total_serialized"])
++                )
++            return result
+         return {}

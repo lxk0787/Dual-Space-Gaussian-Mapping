@@ -1,0 +1,17 @@
+{
+  "extends": "semantickitti_outdoor_v66_native_local_b16_dev.json",
+  "condition": "v67 separate stuff refinement domain from bounded foreground proposal support",
+  "segmentation": {"lightweight": {
+    "local_support_policy": "parent_taxonomy",
+    "local_parent_taxonomy": {
+      "trunk": ["vegetation"],
+      "parking": ["road", "sidewalk"],
+      "other ground": ["road", "sidewalk", "terrain"]
+    }
+  }},
+  "protocol": {
+    "rationale": "Class ontology supplies refinement domains, never GT pixels; a foreground proposal union is not a completeness mask for outdoor stuff",
+    "score": "Local model global top1/top2 gap frozen ln2; local probability times parent observation confidence >= frozen0.1. This product is a heuristic confidence, not a calibrated posterior.",
+    "scope": "No parent outside explicitly declared taxonomy, no thing overrides, unchanged identity, free space never labelled; retained negative v66 diagnostic"
+  }
+}

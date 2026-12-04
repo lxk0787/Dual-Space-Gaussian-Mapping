@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "status": "cross-frontend-office0-office1-development-candidate",
+  "method": "gmmap_ovi_instance_gmm_sparse_radseg",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v8_boundary_radseg",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v8_boundary.json",
+  "identity_owner": "official OVI online superpoint and global-instance fusion",
+  "geometry_owner": "native GMMap occupied/free geometry with complete RGB-D",
+  "semantic_evidence": "official RADSeg top-2 class IDs/confidence consumed after identity raycast",
+  "development_scenes": ["office0", "office1"],
+  "seed": 0,
+  "changes": {
+    "semantic_voxel_m": 0.04,
+    "semantic_minimum_confidence": 0.25,
+    "semantic_minimum_independent_views": 2,
+    "maximum_modes_per_object_class": 8,
+    "semantic_override_minimum_score": 0.55,
+    "semantic_override_margin": 0.15,
+    "cropformer_boundary_band_pixels": 3,
+    "cropformer_small_region_pixels": 5000
+  },
+  "scientific_boundary": {
+    "changes_identity_or_tracking": false,
+    "high_dimensional_language_per_gaussian": false,
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "dense_radseg_features_persisted": false,
+    "classification": "cross-frontend hybrid; not a same-input representation ablation",
+    "required_dense_control": "official RayFronts/RADSeg using the identical frame cache"
+  }
+}

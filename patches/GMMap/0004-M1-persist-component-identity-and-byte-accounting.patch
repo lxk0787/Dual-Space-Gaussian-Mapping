@@ -1,0 +1,524 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 06:38:31 +0000
+Subject: [PATCH 04/10] M1: persist component identity and byte accounting
+
+---
+ include/gmm_map/component_api.h  |   1 +
+ include/gmm_map/map.h            |  11 ++
+ src/gmm_map/component_api.cpp    |  27 +++
+ src/gmm_map/map_serialize.cpp    | 280 ++++++++++++++++++++++++++++++-
+ tests/map_component_api_test.cpp |  56 ++++++-
+ 5 files changed, 366 insertions(+), 9 deletions(-)
+
+diff --git a/include/gmm_map/component_api.h b/include/gmm_map/component_api.h
+index 8b45308..612f263 100644
+--- a/include/gmm_map/component_api.h
++++ b/include/gmm_map/component_api.h
+@@ -91,6 +91,7 @@ public:
+     const LineageEvent& recordRemove(ComponentId id, ComponentKind kind);
+ 
+     const std::vector<LineageEvent>& events() const noexcept;
++    void restore(std::vector<LineageEvent> events);
+     void clear() noexcept;
+ 
+ private:
+diff --git a/include/gmm_map/map.h b/include/gmm_map/map.h
+index 676386e..dc1f54e 100644
+--- a/include/gmm_map/map.h
++++ b/include/gmm_map/map.h
+@@ -29,6 +29,15 @@ namespace gmm {
+         std::size_t lineage_events = 0;
+     };
+ 
++    struct MapByteAccounting {
++        std::uint64_t occupied_component_objects = 0;
++        std::uint64_t free_component_objects = 0;
++        std::uint64_t sparse_instance_evidence = 0;
++        std::uint64_t lineage = 0;
++        std::uint64_t rtree_estimated = 0;
++        std::uint64_t serialized = 0;
++    };
++
+     // Objects used for visualization
+     struct map_visualization {
+         // Number of frames of updates already incorporated
+@@ -299,6 +308,8 @@ namespace gmm {
+             ComponentId component_id) const;
+         std::vector<LineageEvent> lineageEvents() const;
+         ComponentStatistics componentStatistics() const;
++        MapByteAccounting byteAccounting() const;
++        std::uint64_t serializedSizeBytes() const;
+ 
+ 	protected:
+         // Main data structure for storing the map
+diff --git a/src/gmm_map/component_api.cpp b/src/gmm_map/component_api.cpp
+index 5f26e2e..b62aa79 100644
+--- a/src/gmm_map/component_api.cpp
++++ b/src/gmm_map/component_api.cpp
+@@ -177,6 +177,33 @@ const std::vector<LineageEvent>& LineageJournal::events() const noexcept {
+     return events_;
+ }
+ 
++void LineageJournal::restore(std::vector<LineageEvent> events) {
++    std::uint64_t expected_sequence = 1;
++    for (const auto& event : events) {
++        if (event.sequence != expected_sequence++) {
++            throw std::invalid_argument(
++                "lineage event sequence must be contiguous and start at one");
++        }
++        if (event.operation == LineageOperation::kRemove) {
++            if (event.result_id != kInvalidComponentId ||
++                event.sources.size() != 1) {
++                throw std::invalid_argument("invalid remove lineage event");
++            }
++        } else {
++            requireValidId(event.result_id);
++        }
++        for (const auto& source : event.sources) {
++            requireValidId(source.component_id);
++            if (!std::isfinite(source.evidence_weight) ||
++                source.evidence_weight <= 0.0) {
++                throw std::invalid_argument("invalid lineage source weight");
++            }
++        }
++    }
++    events_ = std::move(events);
++    next_sequence_ = expected_sequence;
++}
++
+ void LineageJournal::clear() noexcept {
+     events_.clear();
+     next_sequence_ = 1;
+diff --git a/src/gmm_map/map_serialize.cpp b/src/gmm_map/map_serialize.cpp
+index 045f133..3855de9 100644
+--- a/src/gmm_map/map_serialize.cpp
++++ b/src/gmm_map/map_serialize.cpp
+@@ -4,29 +4,153 @@
+ // Defines serialization types for the maps
+ #include "gmm_map/map.h"
+ 
++#include <algorithm>
++#include <array>
++#include <cstring>
++#include <sstream>
++#include <stdexcept>
++#include <type_traits>
++
+ namespace gmm {
++    namespace {
++        constexpr std::array<char, 8> kMapMagic = {
++            'G', 'M', 'M', 'A', 'P', 'I', '2', '\0'};
++        constexpr std::uint32_t kMapFormatVersion = 2;
++
++        template <typename T>
++        void writePod(std::ostream& stream, const T& value) {
++            static_assert(std::is_trivially_copyable<T>::value,
++                          "binary field must be trivially copyable");
++            stream.write(reinterpret_cast<const char*>(&value), sizeof(T));
++            if (!stream) {
++                throw std::runtime_error("failed to write GMMap binary");
++            }
++        }
++
++        template <typename T>
++        T readPod(std::istream& stream) {
++            static_assert(std::is_trivially_copyable<T>::value,
++                          "binary field must be trivially copyable");
++            T value{};
++            stream.read(reinterpret_cast<char*>(&value), sizeof(T));
++            if (!stream) {
++                throw std::runtime_error("truncated GMMap binary");
++            }
++            return value;
++        }
++    }  // namespace
++
+     void GMMMap::save(std::ostream &stream) const {
+-        stream.write((char *) &num_free_clusters, sizeof(num_free_clusters));
+-        stream.write((char *) &num_obstacle_clusters, sizeof(num_obstacle_clusters));
+-        stream.write((char *) &mapParameters.track_color, sizeof(mapParameters.track_color));
++        const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++
++        stream.write(kMapMagic.data(), kMapMagic.size());
++        writePod(stream, kMapFormatVersion);
++        writePod(stream, num_free_clusters);
++        writePod(stream, num_obstacle_clusters);
++        writePod(stream, mapParameters.track_color);
++        writePod(stream, component_id_allocator_.next());
+ 
+         for (auto& cluster : free_clusters){
++            if (cluster->component_id == kInvalidComponentId) {
++                throw std::logic_error("cannot serialize an unidentified component");
++            }
++            writePod(stream, cluster->component_id);
+             cluster->save(stream);
+         }
+ 
+         for (auto& cluster : obstacle_clusters){
++            if (cluster->component_id == kInvalidComponentId) {
++                throw std::logic_error("cannot serialize an unidentified component");
++            }
++            writePod(stream, cluster->component_id);
+             cluster->save(stream);
+         }
+ 
++        std::vector<ComponentId> evidence_component_ids;
++        evidence_component_ids.reserve(occupied_instance_evidence_.size());
++        for (const auto& evidence : occupied_instance_evidence_) {
++            evidence_component_ids.push_back(evidence.first);
++        }
++        std::sort(evidence_component_ids.begin(),
++                  evidence_component_ids.end());
++        writePod(stream,
++                 static_cast<std::uint64_t>(evidence_component_ids.size()));
++        for (const auto component_id : evidence_component_ids) {
++            const auto& evidence =
++                occupied_instance_evidence_.at(component_id);
++            writePod(stream, component_id);
++            writePod(stream,
++                     static_cast<std::uint64_t>(evidence.maxEntries()));
++            writePod(stream,
++                     static_cast<std::uint64_t>(evidence.entries().size()));
++            for (const auto& entry : evidence.entries()) {
++                writePod(stream, entry.instance_id);
++                writePod(stream, entry.weight);
++                writePod(stream, entry.observations);
++            }
++        }
++
++        const auto& lineage = lineage_journal_.events();
++        writePod(stream, static_cast<std::uint64_t>(lineage.size()));
++        for (const auto& event : lineage) {
++            writePod(stream, event.sequence);
++            writePod(stream, static_cast<std::uint8_t>(event.operation));
++            writePod(stream, static_cast<std::uint8_t>(event.kind));
++            writePod(stream, event.result_id);
++            writePod(stream,
++                     static_cast<std::uint64_t>(event.sources.size()));
++            for (const auto& source : event.sources) {
++                writePod(stream, source.component_id);
++                writePod(stream, source.evidence_weight);
++            }
++        }
+     }
+ 
+     void GMMMap::load(std::istream &stream) {
+         this->clear();
+ 
+-        stream.read((char *) &num_free_clusters, sizeof(num_free_clusters));
+-        stream.read((char *) &num_obstacle_clusters, sizeof(num_obstacle_clusters));
+-        bool track_color;
+-        stream.read((char *) &track_color, sizeof(mapParameters.track_color));
++        const auto start_position = stream.tellg();
++        std::array<char, kMapMagic.size()> magic{};
++        stream.read(magic.data(), magic.size());
++        const bool versioned = stream && magic == kMapMagic;
++        if (!versioned) {
++            stream.clear();
++            if (start_position == std::istream::pos_type(-1)) {
++                throw std::runtime_error(
++                    "legacy GMMap loading requires a seekable stream");
++            }
++            stream.seekg(start_position);
++        }
++
++        ComponentId persisted_next_id = 1;
++        if (versioned) {
++            const auto version = readPod<std::uint32_t>(stream);
++            if (version != kMapFormatVersion) {
++                throw std::runtime_error("unsupported GMMap binary version");
++            }
++            num_free_clusters = readPod<int>(stream);
++            num_obstacle_clusters = readPod<int>(stream);
++        } else {
++            num_free_clusters = readPod<int>(stream);
++            num_obstacle_clusters = readPod<int>(stream);
++        }
++        if (num_free_clusters < 0 || num_obstacle_clusters < 0) {
++            throw std::runtime_error("invalid negative component count");
++        }
++
++        const bool track_color = readPod<bool>(stream);
++        if (versioned) {
++            persisted_next_id = readPod<ComponentId>(stream);
++            component_id_allocator_ =
++                ComponentIdAllocator(persisted_next_id);
++        } else {
++            component_id_allocator_ = ComponentIdAllocator();
++        }
++        lineage_journal_.clear();
++        component_index_.clear();
++        occupied_instance_evidence_.clear();
++
+         if (track_color != mapParameters.track_color){
+             throw std::invalid_argument(fmt::format("Loading inconsistent map binary. Change track_color to {}!", track_color));
+         }
+@@ -36,12 +160,30 @@ namespace gmm {
+ 
+         for (int i = 0; i < num_free_clusters; i++){
+             auto new_cluster = new GMMcluster_o();
++            new_cluster->component_id = versioned
++                                            ? readPod<ComponentId>(stream)
++                                            : component_id_allocator_.allocate();
++            if (new_cluster->component_id == kInvalidComponentId ||
++                (versioned &&
++                 new_cluster->component_id >= persisted_next_id)) {
++                delete new_cluster;
++                throw std::runtime_error("invalid persisted component ID");
++            }
+             new_cluster->load(stream);
+             new_cluster->is_free = true;
+             new_cluster->updateBBox(mapParameters.gau_rtree_bd);
+             free_clusters.push_back(new_cluster);
+             new_cluster->list_it = std::prev(free_clusters.end());
+             rtree.Insert(new_cluster->BBox, new_cluster);
++            if (!component_index_
++                     .emplace(new_cluster->component_id, new_cluster)
++                     .second) {
++                throw std::runtime_error("duplicate persisted component ID");
++            }
++            if (!versioned) {
++                lineage_journal_.recordAdd(new_cluster->component_id,
++                                           ComponentKind::kFree);
++            }
+ 
+             if (enable_visualization){
+                 // Assign visualization label
+@@ -62,12 +204,30 @@ namespace gmm {
+ 
+         for (int i = 0; i < num_obstacle_clusters; i++){
+             auto new_cluster = new GMMcluster_c(track_color);
++            new_cluster->component_id = versioned
++                                            ? readPod<ComponentId>(stream)
++                                            : component_id_allocator_.allocate();
++            if (new_cluster->component_id == kInvalidComponentId ||
++                (versioned &&
++                 new_cluster->component_id >= persisted_next_id)) {
++                delete new_cluster;
++                throw std::runtime_error("invalid persisted component ID");
++            }
+             new_cluster->load(stream);
+             new_cluster->is_free = false;
+             new_cluster->updateBBox(mapParameters.gau_rtree_bd);
+             obstacle_clusters.push_back(new_cluster);
+             new_cluster->list_it = std::prev(obstacle_clusters.end());
+             rtree.Insert(new_cluster->BBox, new_cluster);
++            if (!component_index_
++                     .emplace(new_cluster->component_id, new_cluster)
++                     .second) {
++                throw std::runtime_error("duplicate persisted component ID");
++            }
++            if (!versioned) {
++                lineage_journal_.recordAdd(new_cluster->component_id,
++                                           ComponentKind::kOccupied);
++            }
+ 
+             if (enable_visualization){
+                 // Assign visualization label
+@@ -81,10 +241,114 @@ namespace gmm {
+             }
+         }
+ 
++        if (versioned) {
++            const auto evidence_component_count =
++                readPod<std::uint64_t>(stream);
++            if (evidence_component_count >
++                static_cast<std::uint64_t>(num_obstacle_clusters)) {
++                throw std::runtime_error("invalid evidence component count");
++            }
++            for (std::uint64_t i = 0; i < evidence_component_count; ++i) {
++                const auto component_id = readPod<ComponentId>(stream);
++                const auto top_k = readPod<std::uint64_t>(stream);
++                const auto entry_count = readPod<std::uint64_t>(stream);
++                const auto component = component_index_.find(component_id);
++                if (component == component_index_.end() ||
++                    component->second->componentKind() !=
++                        ComponentKind::kOccupied ||
++                    top_k == 0 || entry_count > top_k) {
++                    throw std::runtime_error(
++                        "invalid occupied instance evidence record");
++                }
++                SparseInstanceEvidence evidence(
++                    ComponentKind::kOccupied,
++                    static_cast<std::size_t>(top_k));
++                for (std::uint64_t j = 0; j < entry_count; ++j) {
++                    const auto instance_id = readPod<InstanceId>(stream);
++                    const auto weight = readPod<double>(stream);
++                    const auto observations =
++                        readPod<std::uint64_t>(stream);
++                    evidence.add(instance_id, weight, observations);
++                }
++                if (!occupied_instance_evidence_
++                         .emplace(component_id, std::move(evidence))
++                         .second) {
++                    throw std::runtime_error(
++                        "duplicate occupied evidence component ID");
++                }
++            }
++
++            const auto lineage_count = readPod<std::uint64_t>(stream);
++            std::vector<LineageEvent> lineage;
++            lineage.reserve(static_cast<std::size_t>(lineage_count));
++            for (std::uint64_t i = 0; i < lineage_count; ++i) {
++                LineageEvent event;
++                event.sequence = readPod<std::uint64_t>(stream);
++                const auto operation = readPod<std::uint8_t>(stream);
++                const auto kind = readPod<std::uint8_t>(stream);
++                if (operation >
++                        static_cast<std::uint8_t>(LineageOperation::kRemove) ||
++                    kind > static_cast<std::uint8_t>(ComponentKind::kFree)) {
++                    throw std::runtime_error("invalid persisted lineage enum");
++                }
++                event.operation = static_cast<LineageOperation>(operation);
++                event.kind = static_cast<ComponentKind>(kind);
++                event.result_id = readPod<ComponentId>(stream);
++                const auto source_count = readPod<std::uint64_t>(stream);
++                event.sources.reserve(static_cast<std::size_t>(source_count));
++                for (std::uint64_t j = 0; j < source_count; ++j) {
++                    event.sources.push_back(
++                        {readPod<ComponentId>(stream),
++                         readPod<double>(stream)});
++                }
++                lineage.push_back(std::move(event));
++            }
++            lineage_journal_.restore(std::move(lineage));
++        }
++
+         // Update throughput statistics
+         total_processed_frames++;
+     }
+ 
++    std::uint64_t GMMMap::serializedSizeBytes() const {
++        std::ostringstream stream(std::ios::binary);
++        save(stream);
++        return static_cast<std::uint64_t>(stream.str().size());
++    }
++
++    MapByteAccounting GMMMap::byteAccounting() const {
++        MapByteAccounting accounting;
++        accounting.serialized = serializedSizeBytes();
++
++        const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        accounting.occupied_component_objects =
++            static_cast<std::uint64_t>(obstacle_clusters.size()) *
++            sizeof(GMMcluster_c);
++        accounting.free_component_objects =
++            static_cast<std::uint64_t>(free_clusters.size()) *
++            sizeof(GMMcluster_o);
++        for (const auto& evidence : occupied_instance_evidence_) {
++            accounting.sparse_instance_evidence +=
++                sizeof(evidence) +
++                static_cast<std::uint64_t>(
++                    evidence.second.entries().capacity()) *
++                    sizeof(InstanceEvidence);
++        }
++        accounting.lineage =
++            static_cast<std::uint64_t>(lineage_journal_.events().capacity()) *
++            sizeof(LineageEvent);
++        for (const auto& event : lineage_journal_.events()) {
++            accounting.lineage +=
++                static_cast<std::uint64_t>(event.sources.capacity()) *
++                sizeof(LineageSource);
++        }
++        accounting.rtree_estimated =
++            static_cast<std::uint64_t>(rtree.CountAllNodes()) *
++            GMMRtree::Node::sizeInBytes();
++        return accounting;
++    }
++
+     void GMMMap::firstClusters(std::list<GMMcluster_o *>::iterator &free_cluster_it,
+                                std::list<GMMcluster_o *>::iterator &obstacle_cluster_it) {
+         free_cluster_it = free_clusters.begin();
+@@ -137,4 +401,4 @@ namespace gmm {
+             return false;
+         }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/tests/map_component_api_test.cpp b/tests/map_component_api_test.cpp
+index df9be51..d848ff2 100644
+--- a/tests/map_component_api_test.cpp
++++ b/tests/map_component_api_test.cpp
+@@ -3,17 +3,23 @@
+ #include <atomic>
+ #include <cmath>
+ #include <cstdlib>
++#include <iostream>
+ #include <list>
++#include <sstream>
+ #include <stdexcept>
+ 
+ namespace {
+ 
+-void require(bool condition) {
++void requireImpl(bool condition, const char* expression, int line) {
+     if (!condition) {
++        std::cerr << "requirement failed at line " << line << ": "
++                  << expression << '\n';
+         std::abort();
+     }
+ }
+ 
++#define require(condition) requireImpl((condition), #condition, __LINE__)
++
+ gmm::GMMcluster_o* makeOccupied(float x) {
+     // GMMap's occupied path stores GMMcluster_c even when color tracking is
+     // disabled; the public list type is the common GMMcluster_o base.
+@@ -139,5 +145,53 @@ int main() {
+         }
+     }
+     require(saw_fusion);
++
++    std::ostringstream saved_stream(std::ios::binary);
++    map.save(saved_stream);
++    const std::string saved_bytes = saved_stream.str();
++    require(!saved_bytes.empty());
++    require(map.serializedSizeBytes() == saved_bytes.size());
++
++    const auto byte_accounting = map.byteAccounting();
++    require(byte_accounting.serialized == saved_bytes.size());
++    require(byte_accounting.occupied_component_objects > 0);
++    require(byte_accounting.free_component_objects > 0);
++    require(byte_accounting.sparse_instance_evidence > 0);
++    require(byte_accounting.lineage > 0);
++    require(byte_accounting.rtree_estimated > 0);
++
++    std::atomic<bool> loaded_update_occupied{true};
++    std::atomic<bool> loaded_update_free{true};
++    std::atomic<bool> loaded_fuse_across_frames{false};
++    gmm::GMMMap loaded(makeParameters(), &loaded_update_occupied,
++                       &loaded_update_free, &loaded_fuse_across_frames);
++    std::istringstream saved_input(saved_bytes, std::ios::binary);
++    loaded.load(saved_input);
++
++    const auto loaded_occupied = loaded.queryComponents(
++        query_bounds, gmm::ComponentKind::kOccupied);
++    const auto loaded_free = loaded.queryComponents(
++        query_bounds, gmm::ComponentKind::kFree);
++    require(loaded_occupied.size() == 1);
++    require(loaded_free.size() == 1);
++    require(loaded_occupied.front().component_id ==
++            occupied.front().component_id);
++    require(loaded_free.front().component_id ==
++            free_components.front().component_id);
++    require(loaded_occupied.front().instance_evidence.size() == 3);
++    require(loaded.lineageEvents().size() == lineage.size());
++    require(loaded.serializedSizeBytes() == saved_bytes.size());
++
++    // The persisted allocator must not recycle an ID after a round trip.
++    std::list<gmm::GMMcluster_o*> third_observation{makeOccupied(0.5f)};
++    third_observation.front()->list_it = third_observation.begin();
++    std::list<gmm::GMMcluster_o*> no_loaded_free;
++    loaded.insertGMMsIntoCurrentMap(gmm::Isometry3::Identity(),
++                                    no_loaded_free, third_observation, 0);
++    const auto post_load_occupied = loaded.queryComponents(
++        query_bounds, gmm::ComponentKind::kOccupied);
++    require(post_load_occupied.size() == 1);
++    require(post_load_occupied.front().component_id >
++            loaded_occupied.front().component_id);
+     return EXIT_SUCCESS;
+ }

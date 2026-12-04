@@ -1,0 +1,22 @@
+{
+  "extends": "semantickitti_outdoor_v34_object_language_bank_mask_support_dev.json",
+  "condition": "v35 same-space taxonomy evidence competition and content-bound occupied object query support",
+  "segmentation": {
+    "lightweight": {
+      "retain_region_class_scores": true,
+      "fusion_policy": "taxonomy_likelihood_ratio",
+      "minimum_log_likelihood_ratio": 0.6931471805599453
+    }
+  },
+  "object_language_bank": {
+    "publish_occupied_support": true
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "development_frames": "0:100:1",
+    "no_test_aggregate_selection": true,
+    "frame_evidence": "same eSAM, SegFormer-B0 and OpenCLIP; logits recomputed after routing change",
+    "identity_language_join": "causal track to native occupied ID, not final geometric instance ID",
+    "performance_changes": "arithmetic-preserving temporary geometry caches and occupied-only lineage transfer"
+  }
+}

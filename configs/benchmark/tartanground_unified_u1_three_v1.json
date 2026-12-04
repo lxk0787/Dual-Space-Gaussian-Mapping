@@ -1,0 +1,19 @@
+{
+  "candidate": "U1",
+  "base_config": "outdoor_unified_u1_v1.json",
+  "selection_reason": "Pre-existing complete sensor trajectories spanning urban street, construction site, and abandoned industrial infrastructure; no score-based selection",
+  "seed": 0,
+  "start": 0,
+  "step": 11,
+  "max_depth_m": 100.0,
+  "knn_k": 5,
+  "voxel_m": 1.0,
+  "persistent_instance_gt": false,
+  "scenes": {
+    "Downtown": {"end": 1125, "expected_frames": 103, "reuse": "/runs/outdoor-unified-20260915/full-tartanground"},
+    "ConstructionSite": {"end": 621, "expected_frames": 57},
+    "AbandonedCable": {"end": 1587, "expected_frames": 145}
+  },
+  "baseline_rule": "New scene RayFronts runs use released tartanair_naradio config with frame_skip=10. Existing frame_skip=11 results cannot be reused as identical-input controls.",
+  "frozen_algorithm": "Same model checkpoints, global name-based routing, GMMap geometry/evidence/tracking/surface decoder as existing U1; only sensor scene and evaluation taxonomy adapter changes"
+}

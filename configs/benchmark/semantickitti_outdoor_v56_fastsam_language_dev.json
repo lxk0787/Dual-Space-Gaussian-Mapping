@@ -1,0 +1,10 @@
+{
+  "extends": "semantickitti_outdoor_v52_verified_language_dev.json",
+  "condition": "v56 FastSAM-s proposals with original B0/OpenCLIP and object language bank",
+  "segmentation": {"class_agnostic_regions": "FastSAM-s via pinned ultralytics 8.3.40"},
+  "protocol": {
+    "instance_proposal_cache_required": "/runs/deadline-20260912-outdoor-dev/fastsam-s/seq08",
+    "change": "Regenerate original lightweight semantic injection from new masks; retain real proposal confidence and all original geometry/identity thresholds",
+    "status": "seq08 development only; no new semantic model or target-GT training"
+  }
+}

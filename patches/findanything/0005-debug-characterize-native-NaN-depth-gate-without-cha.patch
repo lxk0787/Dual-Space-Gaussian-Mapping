@@ -1,0 +1,117 @@
+From c6915a28c4d8a95a8c8fa03e426b49749e66cd4f Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 11 Sep 2026 13:43:56 +0000
+Subject: [PATCH] debug: characterize native NaN depth gate without changing
+ mapping
+
+---
+ okvis_apps/src/findanything_gt_rgbd.cpp | 52 +++++++++++++++++++++++--
+ 1 file changed, 49 insertions(+), 3 deletions(-)
+
+diff --git a/okvis_apps/src/findanything_gt_rgbd.cpp b/okvis_apps/src/findanything_gt_rgbd.cpp
+index 1e749bd..e5b6ecc 100644
+--- a/okvis_apps/src/findanything_gt_rgbd.cpp
++++ b/okvis_apps/src/findanything_gt_rgbd.cpp
+@@ -36,18 +36,29 @@ size_t liveObjects(okvis::SubmappingInterface& mapping) {
+ // Read-only diagnostics in the adapter, not a change to ObjectMap filtering.
+ // Registered depth means these use the same native pixel grid; the actual
+ // warped-depth/raycast/matching decisions remain entirely in upstream code.
+-void auditMasks(std::ostream& stream, int frameId, const okvis::CameraMeasurement& m,
++void auditMasks(std::ostream& stream, const fs::path& output, int frameId,
++                const okvis::CameraMeasurement& m, const cv::Mat& warped,
+                 float nearPlane, float farPlane) {
+   const auto& masks=m.measurement.deep_learning_data.at("sam_masks");
+   const auto& features=m.measurement.deep_learning_data.at("language_features");
+   const auto& depth=m.measurement.depthImage;
+   const cv::Mat invalid=(depth<nearPlane)|(depth>farPlane);
++  // This reproduces the official comparisons for DIAGNOSIS ONLY. NaN fails
++  // both comparisons and is consequently admitted by the native gate.
++  const cv::Mat nativeInvalid=(warped<nearPlane)|(warped>farPlane);
++  const cv::Mat finiteValid=(warped>=nearPlane)&(warped<=farPlane);
++  const cv::Mat nanPixels=warped!=warped;
++  cv::Mat rawUnion=cv::Mat::zeros(depth.size(),CV_8UC1);
++  cv::Mat nativeUnion=rawUnion.clone(), finiteUnion=rawUnion.clone();
+   const int minimum=int(0.00049*depth.cols*depth.rows);
+   stream << "{\"frame_id\":" << frameId << ",\"mask_shape\":[";
+   for (size_t i=0;i<masks.shape.size();++i) stream << (i?",":"") << masks.shape[i];
+   stream << "],\"feature_shape\":[";
+   for (size_t i=0;i<features.shape.size();++i) stream << (i?",":"") << features.shape[i];
+   stream << "],\"registered_valid_depth_pixels\":" << cv::countNonZero(~invalid)
++         << ",\"warped_nan_pixels\":" << cv::countNonZero(nanPixels)
++         << ",\"warped_finite_valid_pixels\":" << cv::countNonZero(finiteValid)
++         << ",\"native_gate_admitted_nan_pixels\":" << cv::countNonZero(nanPixels & ~nativeInvalid)
+          << ",\"minimum_mask_pixels\":" << minimum;
+   // The verified official TorchScript returns N,H,W,1 (trailing singleton),
+   // which ObjectMap reads with the same H*W stride as a three-axis N,H,W view.
+@@ -67,16 +78,34 @@ void auditMasks(std::ostream& stream, int frameId, const okvis::CameraMeasuremen
+     const int raw=cv::countNonZero(original);
+     cv::Mat local; original.convertTo(local,CV_8UC1);
+     if (local.size()!=depth.size()) cv::resize(local,local,depth.size());
++    cv::Mat nativeMask=local.clone(), finiteMask=local.clone();
++    rawUnion.setTo(255,local);
++    nativeMask.setTo(0,nativeInvalid); finiteMask.setTo(0,~finiteValid);
++    nativeUnion.setTo(255,nativeMask); finiteUnion.setTo(255,finiteMask);
++    const int nativePixels=cv::countNonZero(nativeMask), finitePixels=cv::countNonZero(finiteMask);
+     local.setTo(cv::Scalar(0),invalid);
+     const int valid=cv::countNonZero(local);
+     const float ratio=raw?float(valid)/raw:0.f;
+     const bool passes=raw>0 && !(valid<minimum || (ratio<.9f && valid<10*minimum));
+     stream << (i?",":"") << "{\"mask_index\":" << i << ",\"raw_pixels\":" << raw
+            << ",\"valid_registered_pixels\":" << valid
+-           << ",\"passes_registered_depth_gate\":" << (passes?"true":"false") << '}';
++           << ",\"passes_registered_depth_gate\":" << (passes?"true":"false")
++           << ",\"native_gate_pixels\":" << nativePixels
++           << ",\"finite_warped_pixels\":" << finitePixels
++           << ",\"passes_native_depth_gate\":"
++           << (raw>0 && !(nativePixels<minimum || (float(nativePixels)/raw<.9f && nativePixels<10*minimum))?"true":"false")
++           << ",\"passes_finite_depth_gate\":"
++           << (raw>0 && !(finitePixels<minimum || (float(finitePixels)/raw<.9f && finitePixels<10*minimum))?"true":"false") << '}';
+   }
+   stream << "]}\n";
+   if (!stream) throw std::runtime_error("Could not write native mask audit");
++  // Lossless diagnostic masks only; these never enter the object map.
++  const auto prefix=(output/("frame-"+std::to_string(frameId)+"-")).string();
++  if (!cv::imwrite(prefix+"sam-union.png",rawUnion) ||
++      !cv::imwrite(prefix+"native-gate-union.png",nativeUnion) ||
++      !cv::imwrite(prefix+"finite-gate-union.png",finiteUnion) ||
++      !cv::imwrite(prefix+"warped-finite-valid.png",finiteValid))
++    throw std::runtime_error("Could not save diagnostic masks");
+ }
+ 
+ okvis::CameraMeasurement load(const Observation& o, size_t camera, int width, int height) {
+@@ -164,6 +193,18 @@ int main(int argc, char** argv) {
+       if (observations.size() != 2) throw std::runtime_error("CPU contract test requires exactly 2 frames");
+       okvis::SubmappingInterface mapping(mapConfig, dataConfig, submapConfig, parameters);
+       mapping.setT_BS(okvis::kinematics::Transformation::Identity());
++      // Characterize the native zero -> NaN registration contract on CPU.
++      // A regression test for source fidelity, NOT a proposed algorithm fix.
++      auto empty=load(observations.front(),cameraId,width,height);
++      empty.measurement.depthImage=cv::Mat::zeros(height,width,CV_32FC1);
++      const auto isolated=std::make_pair(Eigen::Isometry3f::Identity(),empty);
++      cv::Mat emptyWarp(height,width,CV_32FC1);
++      if (!mapping.warpDepthImageToColor(isolated,isolated,cameraId,cameraId,emptyWarp))
++        throw std::runtime_error("CPU invalid-depth warp failed");
++      const cv::Mat emptyNativeInvalid=(emptyWarp<submapConfig.near_plane)|(emptyWarp>submapConfig.far_plane);
++      if (cv::countNonZero(emptyWarp!=emptyWarp)!=width*height || cv::countNonZero(emptyNativeInvalid)!=0)
++        throw std::runtime_error("Native invalid-depth semantics changed; re-audit baseline");
++      std::cout << "CPU invalid-depth audit: zero input warps to NaN; native range gate admits all NaNs\n";
+       uint32_t count = 0;
+       for (const auto& o : observations) {
+         auto m = load(o,cameraId,width,height);
+@@ -239,7 +280,12 @@ int main(int argc, char** argv) {
+       const auto integrated = mapping.integrateKnownPoseRgbd(o.id,
+           okvis::kinematics::Transformation(o.T_WC), enriched);
+       const auto stop=Clock::now();
+-      auditMasks(maskAudit,o.frameId,enriched,submapConfig.near_plane,submapConfig.far_plane);
++      const auto diagnosticFrame=std::make_pair(Eigen::Isometry3f(o.T_WC.cast<float>()),enriched);
++      cv::Mat diagnosticWarp(height,width,CV_32FC1);
++      if (!mapping.warpDepthImageToColor(diagnosticFrame,diagnosticFrame,cameraId,cameraId,diagnosticWarp))
++        throw std::runtime_error("Read-only diagnostic warp failed");
++      auditMasks(maskAudit,argv[4],o.frameId,enriched,diagnosticWarp,
++                 submapConfig.near_plane,submapConfig.far_plane);
+       const auto afterAudit=Clock::now();
+       auto seconds=[](auto a, auto b){ return std::chrono::duration<double>(b-a).count(); };
+       timing << std::setprecision(10) << o.frameId << ',' << seconds(start,afterNetwork) << ','
+-- 
+2.25.1
+

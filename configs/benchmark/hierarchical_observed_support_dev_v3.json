@@ -1,0 +1,14 @@
+{
+  "schema": "hierarchical_observed_support_dev_v3",
+  "reference_commit": "868ead7",
+  "default_enabled": false,
+  "scenes": ["office0", "kitti360-0000"],
+  "seed": 0,
+  "geometry_tracker_and_query": "frozen v2",
+  "semantic_policy": "two_pose_separated_streams_veto_v2_overrides",
+  "view_split": {"translation_m": 0.1, "rotation_degrees": 3.0, "journal_frames": 8},
+  "minimum_cosine_margin": 0.03,
+  "receipt_storage": "packed_keys",
+  "rationale": "require repeated cross-view evidence rather than add class rules; exact integer-key encoding rather than discard receipts",
+  "limits": ["pose separation is not statistical independence", "two prototypes per object/region, never per Gaussian", "no new models or GT fitting", "do not change frozen defaults or evaluation"]
+}

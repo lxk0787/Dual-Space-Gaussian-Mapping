@@ -1,0 +1,580 @@
+From aa3a63de0de42b63b5261c3d91e9c511a54215aa Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 7 Aug 2026 13:58:02 +0000
+Subject: [PATCH] Gate incremental GMM publication by observed lineage support
+
+---
+ scripts/backend_runtime.py            | 176 +++++++++++++++++++++-----
+ scripts/causal_lineage_commit.py      | 154 ++++++++++++++++++++++
+ scripts/panoptic_mapping_.py          |  12 ++
+ scripts/tests/test_backend_runtime.py |  61 ++++++++-
+ 4 files changed, 365 insertions(+), 38 deletions(-)
+ create mode 100644 scripts/causal_lineage_commit.py
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 7053037..01c1274 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -20,6 +20,7 @@ from gmmapro.backends import (  # noqa: E402
+     OviTsdfBackend,
+ )
+ from gmmapro.contracts import FrameInput, LiftedEntity  # noqa: E402
++from causal_lineage_commit import CausalLineageCommit  # noqa: E402
+ 
+ 
+ class FullGmmapRuntimeNode:
+@@ -170,6 +171,8 @@ class BackendRuntime:
+         gmmap_online_ovi_surface_min_stable_frames=3,
+         gmmap_online_ovi_surface_fit_interval=50,
+         gmmap_online_ovi_surface_incremental=False,
++        gmmap_online_ovi_surface_causal_commit=False,
++        gmmap_online_ovi_surface_min_observed_points=16,
+         gmmap_online_ovi_surface_validity_threshold=0.1,
+         gmmap_track_first=False,
+         gmmap_track_first_assignment_threshold=None,
+@@ -310,6 +313,13 @@ class BackendRuntime:
+             raise ValueError("online OVI surface fit interval must be positive")
+         if gmmap_online_ovi_surface_incremental and not gmmap_online_ovi_surface_gmm:
+             raise ValueError("incremental OVI surface GMM requires online surface mode")
++        if (
++            gmmap_online_ovi_surface_causal_commit
++            and not gmmap_online_ovi_surface_incremental
++        ):
++            raise ValueError("causal lineage commit requires incremental surface GMM")
++        if gmmap_online_ovi_surface_min_observed_points <= 0:
++            raise ValueError("causal lineage support must be positive")
+         if gmmap_online_ovi_surface_validity_threshold < 0.0:
+             raise ValueError("OVI surface validity threshold must be non-negative")
+         self.gmmap_online_ovi_surface_gmm = bool(gmmap_online_ovi_surface_gmm)
+@@ -322,6 +332,12 @@ class BackendRuntime:
+         self.gmmap_online_ovi_surface_incremental = bool(
+             gmmap_online_ovi_surface_incremental
+         )
++        self.gmmap_online_ovi_surface_causal_commit = bool(
++            gmmap_online_ovi_surface_causal_commit
++        )
++        self.gmmap_online_ovi_surface_min_observed_points = int(
++            gmmap_online_ovi_surface_min_observed_points
++        )
+         self.gmmap_online_ovi_surface_validity_threshold = float(
+             gmmap_online_ovi_surface_validity_threshold
+         )
+@@ -331,6 +347,10 @@ class BackendRuntime:
+         self._ovi_online_surface_validity_commits = 0
+         self._ovi_online_surface_validity_withdrawals = 0
+         self._ovi_online_surface_validity_reactivations = 0
++        self._ovi_online_surface_official_valid_labels = 0
++        self._ovi_online_surface_pending_valid_labels = 0
++        self._ovi_online_surface_lineage_migrations = 0
++        self._ovi_online_surface_identity_resets = 0
+         self._ovi_online_surface_frames = 0
+         self._ovi_online_surface_points = 0
+         self._ovi_online_surface_accepted_points = 0
+@@ -803,6 +823,16 @@ class BackendRuntime:
+             points_camera @ pose[:3, :3].T + pose[:3, 3], dtype=np.float32
+         )
+ 
++    def _causal_lineage_committer(self):
++        committer = getattr(self, "_ovi_online_surface_committer", None)
++        if committer is None:
++            committer = CausalLineageCommit(
++                self.gmmap_online_ovi_surface_min_stable_frames,
++                self.gmmap_online_ovi_surface_min_observed_points,
++            )
++            self._ovi_online_surface_committer = committer
++        return committer
++
+     def integrate(self, frame):
+         timings = getattr(self, "_last_runtime_timing_us", None)
+         if timings is None:
+@@ -847,11 +877,17 @@ class BackendRuntime:
+                     current = following
+                 return parent
+ 
++            root_merges = []
+             for source, target in superpoint_merges:
+                 source_root = resolve_superpoint(source)
+                 target_root = resolve_superpoint(target)
+                 if source_root != target_root:
+                     self._ovi_superpoint_parent[source_root] = target_root
++                    root_merges.append((source_root, target_root))
++            if getattr(self, "gmmap_online_ovi_surface_causal_commit", False):
++                committer = self._causal_lineage_committer()
++                for source_root, target_root in root_merges:
++                    committer.migrate(source_root, target_root)
+             split_conflicts = list(packet.get("instance_split_conflicts", ()))
+             normalized_split_conflicts = [
+                 {
+@@ -973,41 +1009,46 @@ class BackendRuntime:
+                             internal = self.backend.allocate_external_instance()
+                             self._ovi_to_internal_instance[ovi_id] = internal
+                         valid_assignments[int(label)] = int(internal)
+-                    current_valid = set(valid_assignments)
+-                    previous_valid = set(getattr(
+-                        self, "_ovi_online_surface_valid_labels", set()
+-                    ))
+-                    ever_valid = set(getattr(
+-                        self, "_ovi_online_surface_ever_valid_labels", set()
+-                    ))
+-                    self._ovi_online_surface_validity_commits += len(
+-                        current_valid.difference(ever_valid)
++                    # Official validity is necessary but no longer sufficient:
++                    # publication is decided after querying which lineages are
++                    # actually observed in the current depth surface.
++                    self._ovi_online_surface_official_assignments = (
++                        valid_assignments
+                     )
+-                    self._ovi_online_surface_validity_withdrawals += len(
+-                        previous_valid.difference(current_valid)
+-                    )
+-                    self._ovi_online_surface_validity_reactivations += len(
+-                        current_valid.intersection(ever_valid).difference(
+-                            previous_valid
++                    if not getattr(
++                        self, "gmmap_online_ovi_surface_causal_commit", False
++                    ):
++                        current_valid = set(valid_assignments)
++                        previous_valid = set(getattr(
++                            self, "_ovi_online_surface_valid_labels", set()
++                        ))
++                        ever_valid = set(getattr(
++                            self, "_ovi_online_surface_ever_valid_labels", set()
++                        ))
++                        self._ovi_online_surface_validity_commits += len(
++                            current_valid.difference(ever_valid)
++                        )
++                        self._ovi_online_surface_validity_withdrawals += len(
++                            previous_valid.difference(current_valid)
++                        )
++                        self._ovi_online_surface_validity_reactivations += len(
++                            current_valid.intersection(ever_valid).difference(
++                                previous_valid
++                            )
++                        )
++                        self._ovi_online_surface_valid_labels = current_valid
++                        self._ovi_online_surface_ever_valid_labels = (
++                            ever_valid.union(current_valid)
++                        )
++                        valid_label_to_internal = {}
++                        for label in sorted(known_labels):
++                            root = resolve_superpoint(label)
++                            internal = valid_assignments.get(root)
++                            if internal is not None:
++                                valid_label_to_internal[int(label)] = int(internal)
++                        self.backend.set_identity_gmm_valid_label_map(
++                            valid_label_to_internal
+                         )
+-                    )
+-                    self._ovi_online_surface_valid_labels = current_valid
+-                    self._ovi_online_surface_ever_valid_labels = (
+-                        ever_valid.union(current_valid)
+-                    )
+-                    # Expand valid roots back to every known historical
+-                    # lineage key.  Raw sufficient statistics intentionally
+-                    # keep their original key, so an OVI superpoint merge must
+-                    # migrate publication without rewriting those arrays.
+-                    valid_label_to_internal = {}
+-                    for label in sorted(known_labels):
+-                        root = resolve_superpoint(label)
+-                        internal = valid_assignments.get(root)
+-                        if internal is not None:
+-                            valid_label_to_internal[int(label)] = int(internal)
+-                    self.backend.set_identity_gmm_valid_label_map(
+-                        valid_label_to_internal
+-                    )
+                 next_stability = {}
+                 for label, ovi_id in sorted(assignments.items()):
+                     previous = getattr(
+@@ -1076,6 +1117,7 @@ class BackendRuntime:
+                 if len(raw_labels) != len(points_world):
+                     raise RuntimeError("OVI superpoint query changed point count")
+                 resolved_labels = np.zeros(len(raw_labels), np.uint32)
++                observed_support = {}
+                 for raw_label in sorted(int(value) for value in np.unique(raw_labels)):
+                     if raw_label <= 0:
+                         continue
+@@ -1087,6 +1129,11 @@ class BackendRuntime:
+                         # causal validity resolver controls publication, not
+                         # destructive admission into the history coreset.
+                         accepted_root = root in assignments
++                        if accepted_root:
++                            observed_support[root] = (
++                                observed_support.get(root, 0)
++                                + int(np.count_nonzero(raw_labels == raw_label))
++                            )
+                     else:
+                         stable = self._ovi_lineage_stability.get(root)
+                         accepted_root = bool(
+@@ -1097,6 +1144,57 @@ class BackendRuntime:
+                         )
+                     if accepted_root:
+                         resolved_labels[raw_labels == raw_label] = root
++                if getattr(
++                    self, "gmmap_online_ovi_surface_causal_commit", False
++                ):
++                    assignment_to_internal = {
++                        int(root): int(self._ovi_to_internal_instance[ovi_id])
++                        for root, ovi_id in assignments.items()
++                    }
++                    official_assignments = getattr(
++                        self, "_ovi_online_surface_official_assignments", {}
++                    )
++                    committer = self._causal_lineage_committer()
++                    committed_roots = committer.update(
++                        assignment_to_internal,
++                        official_assignments,
++                        observed_support,
++                    )
++                    # Expand committed roots back to every known historical
++                    # lineage key. Raw sufficient statistics keep their
++                    # original key across reversible OVI superpoint merges.
++                    committed_label_to_internal = {}
++                    for label in sorted(known_labels):
++                        root = resolve_superpoint(label)
++                        internal = committed_roots.get(root)
++                        if internal is not None:
++                            committed_label_to_internal[int(label)] = int(internal)
++                    self.backend.set_identity_gmm_valid_label_map(
++                        committed_label_to_internal
++                    )
++                    self._ovi_online_surface_valid_labels = set(committed_roots)
++                    self._ovi_online_surface_ever_valid_labels.update(
++                        committed_roots
++                    )
++                    self._ovi_online_surface_validity_commits = committer.commits
++                    self._ovi_online_surface_validity_withdrawals = (
++                        committer.withdrawals
++                    )
++                    self._ovi_online_surface_validity_reactivations = (
++                        committer.reactivations
++                    )
++                    self._ovi_online_surface_official_valid_labels = len(
++                        official_assignments
++                    )
++                    self._ovi_online_surface_pending_valid_labels = (
++                        committer.pending_count
++                    )
++                    self._ovi_online_surface_lineage_migrations = (
++                        committer.lineage_migrations
++                    )
++                    self._ovi_online_surface_identity_resets = (
++                        committer.identity_resets
++                    )
+                 accepted = resolved_labels > 0
+                 cells = 0
+                 if np.any(accepted):
+@@ -1460,6 +1558,18 @@ class BackendRuntime:
+                 "ovi_online_surface_validity_reactivations": getattr(
+                     self, "_ovi_online_surface_validity_reactivations", 0
+                 ),
++                "ovi_online_surface_official_valid_labels": getattr(
++                    self, "_ovi_online_surface_official_valid_labels", 0
++                ),
++                "ovi_online_surface_pending_valid_labels": getattr(
++                    self, "_ovi_online_surface_pending_valid_labels", 0
++                ),
++                "ovi_online_surface_lineage_migrations": getattr(
++                    self, "_ovi_online_surface_lineage_migrations", 0
++                ),
++                "ovi_online_surface_identity_resets": getattr(
++                    self, "_ovi_online_surface_identity_resets", 0
++                ),
+             })
+         if (
+             self.backend_name == "gmmap_instance"
+diff --git a/scripts/causal_lineage_commit.py b/scripts/causal_lineage_commit.py
+new file mode 100644
+index 0000000..55bd14c
+--- /dev/null
++++ b/scripts/causal_lineage_commit.py
+@@ -0,0 +1,154 @@
++"""Deterministic causal publication gate for OVI surface lineages.
++
++OVI remains the sole owner of object identity.  This helper only decides when
++an OVI-valid lineage has accumulated enough independent, actually observed
++surface views to publish its reversible GMM support.  Missing observations are
++treated as occlusion rather than negative evidence; an explicit OVI validity
++withdrawal resets the confirmation count.
++"""
++
++from __future__ import annotations
++
++
++class CausalLineageCommit:
++    def __init__(self, minimum_observations=3, minimum_support_points=1):
++        minimum_observations = int(minimum_observations)
++        if minimum_observations <= 0:
++            raise ValueError("minimum lineage observations must be positive")
++        minimum_support_points = int(minimum_support_points)
++        if minimum_support_points <= 0:
++            raise ValueError("minimum lineage support must be positive")
++        self.minimum_observations = minimum_observations
++        self.minimum_support_points = minimum_support_points
++        self._evidence = {}
++        self._committed = {}
++        self._ever_committed = set()
++        self.commits = 0
++        self.withdrawals = 0
++        self.reactivations = 0
++        self.identity_resets = 0
++        self.lineage_migrations = 0
++
++    def migrate(self, source, target):
++        """Move causal evidence across one deterministic OVI lineage merge."""
++        source = int(source)
++        target = int(target)
++        if source <= 0 or target <= 0 or source == target:
++            return
++        source_evidence = self._evidence.pop(source, None)
++        target_evidence = self._evidence.get(target)
++        if source_evidence is not None:
++            if target_evidence is None:
++                self._evidence[target] = source_evidence
++            elif int(source_evidence[0]) == int(target_evidence[0]):
++                # Both histories may contain the same selected frames; max is
++                # the conservative deterministic transfer, unlike summation.
++                self._evidence[target] = (
++                    int(target_evidence[0]),
++                    max(int(source_evidence[1]), int(target_evidence[1])),
++                )
++        source_committed = self._committed.pop(source, None)
++        target_committed = self._committed.get(target)
++        if source_committed is not None and (
++            target_committed is None or int(target_committed) == int(source_committed)
++        ):
++            self._committed[target] = int(source_committed)
++        migrated_ever = {
++            identity for root, identity in self._ever_committed if root == source
++        }
++        if migrated_ever:
++            self._ever_committed.difference_update(
++                {(source, identity) for identity in migrated_ever}
++            )
++            self._ever_committed.update(
++                {(target, identity) for identity in migrated_ever}
++            )
++        self.lineage_migrations += 1
++
++    def update(self, assignments, official_valid, observed_support):
++        """Return the lineage->instance resolver safe to publish this frame."""
++        assignments = {
++            int(root): int(identity)
++            for root, identity in assignments.items()
++            if int(root) > 0 and int(identity) > 0
++        }
++        official_valid = {
++            int(root): int(identity)
++            for root, identity in official_valid.items()
++            if int(root) > 0 and int(identity) > 0
++        }
++        observed_support = {
++            int(root): int(count)
++            for root, count in observed_support.items()
++            if (
++                int(root) > 0 and int(root) in assignments
++                and int(count) >= self.minimum_support_points
++            )
++        }
++
++        # Identity changes are hard resets.  OVI chooses the new owner; no
++        # previous spatial confidence is allowed to confirm it implicitly.
++        for root in sorted(set(self._evidence).union(assignments)):
++            identity = assignments.get(root)
++            previous = self._evidence.get(root)
++            if identity is None:
++                self._evidence.pop(root, None)
++                continue
++            if previous is None:
++                self._evidence[root] = (identity, 0)
++            elif int(previous[0]) != identity:
++                self._evidence[root] = (identity, 0)
++                self.identity_resets += 1
++
++        for root in sorted(observed_support):
++            identity = assignments[root]
++            previous = self._evidence.get(root, (identity, 0))
++            self._evidence[root] = (identity, int(previous[1]) + 1)
++
++        previous_committed = dict(self._committed)
++        next_committed = {}
++        for root, identity in sorted(official_valid.items()):
++            if assignments.get(root) != identity:
++                raise RuntimeError("official OVI validity disagrees with identity")
++            evidence_identity, count = self._evidence.get(root, (identity, 0))
++            if evidence_identity != identity:
++                continue
++            if (
++                previous_committed.get(root) == identity
++                or count >= self.minimum_observations
++            ):
++                next_committed[root] = identity
++
++        previous_pairs = set(previous_committed.items())
++        next_pairs = set(next_committed.items())
++        entered = next_pairs.difference(previous_pairs)
++        exited = previous_pairs.difference(next_pairs)
++        for pair in entered:
++            if pair in self._ever_committed:
++                self.reactivations += 1
++            else:
++                self.commits += 1
++                self._ever_committed.add(pair)
++        self.withdrawals += len(exited)
++
++        # An explicit invalidation is negative evidence.  It withdraws the
++        # published support and requires fresh observed views for reactivation.
++        invalidated = set(assignments).difference(official_valid)
++        for root in sorted(invalidated):
++            identity = assignments[root]
++            if root in self._evidence:
++                self._evidence[root] = (identity, 0)
++
++        self._committed = next_committed
++        return dict(next_committed)
++
++    @property
++    def committed_count(self):
++        return len(self._committed)
++
++    @property
++    def pending_count(self):
++        return sum(
++            int(count) > 0 and root not in self._committed
++            for root, (_, count) in self._evidence.items()
++        )
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 57a4eef..0e5a420 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -241,6 +241,12 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_online_ovi_surface_incremental", action="store_true"
+     )
++    parse.add_argument(
++        "--gmmap_online_ovi_surface_causal_commit", action="store_true"
++    )
++    parse.add_argument(
++        "--gmmap_online_ovi_surface_min_observed_points", type=int, default=16
++    )
+     parse.add_argument(
+         "--gmmap_online_ovi_surface_validity_threshold", type=float, default=0.1
+     )
+@@ -882,6 +888,12 @@ def main(args):
+         gmmap_online_ovi_surface_incremental=(
+             args.gmmap_online_ovi_surface_incremental
+         ),
++        gmmap_online_ovi_surface_causal_commit=(
++            args.gmmap_online_ovi_surface_causal_commit
++        ),
++        gmmap_online_ovi_surface_min_observed_points=(
++            args.gmmap_online_ovi_surface_min_observed_points
++        ),
+         gmmap_online_ovi_surface_validity_threshold=(
+             args.gmmap_online_ovi_surface_validity_threshold
+         ),
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 2926d78..2e7364b 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -4,6 +4,7 @@ import numpy as np
+ from plyfile import PlyData
+ 
+ from backend_runtime import BackendRuntime, _write_labeled_surface
++from causal_lineage_commit import CausalLineageCommit
+ 
+ 
+ class GeometryOnlyNode:
+@@ -377,7 +378,10 @@ def test_incremental_online_surface_uses_reversible_ovi_validity_each_frame():
+             pass
+ 
+         def frame_instance_associations(self):
+-            valid = ([(101, 12)], [], [(101, 12)])[self.index]
++            valid = (
++                [(101, 12)], [(101, 12)], [(101, 12)], [],
++                [(101, 12)], [(101, 12)], [(101, 12)],
++            )[self.index]
+             self.index += 1
+             return {
+                 "schema_version": 2,
+@@ -427,6 +431,8 @@ def test_incremental_online_surface_uses_reversible_ovi_validity_each_frame():
+     runtime._last_runtime_timing_us = {}
+     runtime.gmmap_online_ovi_surface_gmm = True
+     runtime.gmmap_online_ovi_surface_incremental = True
++    runtime.gmmap_online_ovi_surface_causal_commit = True
++    runtime.gmmap_online_ovi_surface_min_observed_points = 1
+     runtime.gmmap_online_ovi_surface_min_stable_frames = 3
+     runtime.gmmap_online_ovi_surface_fit_interval = 50
+     runtime._ovi_online_surface_valid_labels = set()
+@@ -450,20 +456,65 @@ def test_incremental_online_surface_uses_reversible_ovi_validity_each_frame():
+         world_from_camera=np.eye(4, dtype=np.float32),
+     )
+ 
+-    for frame_id in range(3):
++    for frame_id in range(7):
+         frame.frame_id = frame_id
+         runtime.integrate(frame)
+ 
+     validity = [call[1] for call in runtime.backend.calls if call[0] == "validity"]
+-    assert validity == [{101: 1}, {}, {101: 1}]
++    assert validity == [{}, {}, {101: 1}, {}, {}, {}, {101: 1}]
+     # Invalid publication does not erase ingestion of the current raw lineage.
+-    assert len([call for call in runtime.backend.calls if call[0] == "surface"]) == 3
+-    assert [call[1] for call in runtime.backend.calls if call[0] == "update"] == [1, 2, 3]
++    assert len([call for call in runtime.backend.calls if call[0] == "surface"]) == 7
++    assert [call[1] for call in runtime.backend.calls if call[0] == "update"] == [
++        1, 2, 3, 4, 5, 6, 7,
++    ]
+     assert runtime._ovi_online_surface_validity_commits == 1
+     assert runtime._ovi_online_surface_validity_withdrawals == 1
+     assert runtime._ovi_online_surface_validity_reactivations == 1
+ 
+ 
++def test_causal_lineage_commit_treats_missing_view_as_occlusion():
++    gate = CausalLineageCommit(minimum_observations=3)
++    assignments = {101: 7}
++    valid = {101: 7}
++    assert gate.update(assignments, valid, {101: 20}) == {}
++    assert gate.update(assignments, valid, {}) == {}
++    assert gate.update(assignments, valid, {101: 20}) == {}
++    assert gate.update(assignments, valid, {101: 20}) == {101: 7}
++    # Once committed, an occluded but still officially valid lineage remains.
++    assert gate.update(assignments, valid, {}) == {101: 7}
++
++
++def test_causal_lineage_commit_resets_on_identity_change_and_withdrawal():
++    gate = CausalLineageCommit(minimum_observations=2)
++    assert gate.update({101: 7}, {101: 7}, {101: 20}) == {}
++    assert gate.update({101: 7}, {101: 7}, {101: 20}) == {101: 7}
++    assert gate.update({101: 9}, {101: 9}, {101: 20}) == {}
++    assert gate.identity_resets == 1
++    assert gate.update({101: 9}, {101: 9}, {101: 20}) == {101: 9}
++    assert gate.update({101: 9}, {}, {101: 20}) == {}
++    assert gate.update({101: 9}, {101: 9}, {101: 20}) == {}
++    assert gate.update({101: 9}, {101: 9}, {101: 20}) == {101: 9}
++
++
++def test_causal_lineage_commit_migrates_same_identity_without_double_counting():
++    gate = CausalLineageCommit(minimum_observations=3)
++    gate.update({101: 7}, {101: 7}, {101: 20})
++    gate.update({101: 7}, {101: 7}, {101: 20})
++    gate.migrate(101, 102)
++    assert gate.update({102: 7}, {102: 7}, {102: 20}) == {102: 7}
++    assert gate.lineage_migrations == 1
++
++
++def test_causal_lineage_commit_rejects_single_pixel_surface_noise():
++    gate = CausalLineageCommit(
++        minimum_observations=2, minimum_support_points=16
++    )
++    for _ in range(4):
++        assert gate.update({101: 7}, {101: 7}, {101: 1}) == {}
++    assert gate.update({101: 7}, {101: 7}, {101: 16}) == {}
++    assert gate.update({101: 7}, {101: 7}, {101: 16}) == {101: 7}
++
++
+ def test_identity_gmm_semantic_control_remaps_ovi_raycast_without_backend_decode():
+     class SemanticShadow:
+         def raycast_instances(self, frame):
+-- 
+2.25.1
+

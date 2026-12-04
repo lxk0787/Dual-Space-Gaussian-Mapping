@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 13:25:03 +0000
+Subject: [PATCH 17/24] Bound boundary detail Gaussian growth
+
+---
+ scripts/backend_runtime.py   | 4 ++++
+ scripts/panoptic_mapping_.py | 4 ++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index ed2918c..51de590 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -109,6 +109,7 @@ class BackendRuntime:
+         gmmap_boundary_detail_voxel_m=0.12,
+         gmmap_boundary_detail_min_points=4,
+         gmmap_boundary_detail_max_components=512,
++        gmmap_boundary_detail_max_total_components=4096,
+         gmmap_boundary_detail_covariance_floor=4.0e-4,
+         gmmap_graph_iterations=0,
+         gmmap_graph_k_neighbors=8,
+@@ -175,6 +176,9 @@ class BackendRuntime:
+                     boundary_detail_max_components=(
+                         gmmap_boundary_detail_max_components
+                     ),
++                    boundary_detail_max_total_components=(
++                        gmmap_boundary_detail_max_total_components
++                    ),
+                     boundary_detail_covariance_floor=(
+                         gmmap_boundary_detail_covariance_floor
+                     ),
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index f97f76a..5883c80 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -151,6 +151,7 @@ def parse_args():
+     parse.add_argument("--gmmap_boundary_detail_voxel_m", type=float, default=0.12)
+     parse.add_argument("--gmmap_boundary_detail_min_points", type=int, default=4)
+     parse.add_argument("--gmmap_boundary_detail_max_components", type=int, default=512)
++    parse.add_argument("--gmmap_boundary_detail_max_total_components", type=int, default=4096)
+     parse.add_argument("--gmmap_boundary_detail_covariance_floor", type=float, default=4.0e-4)
+     parse.add_argument("--gmmap_graph_iterations", type=int, default=0)
+     parse.add_argument("--gmmap_graph_k_neighbors", type=int, default=8)
+@@ -486,6 +487,9 @@ def main(args):
+         gmmap_boundary_detail_max_components=(
+             args.gmmap_boundary_detail_max_components
+         ),
++        gmmap_boundary_detail_max_total_components=(
++            args.gmmap_boundary_detail_max_total_components
++        ),
+         gmmap_boundary_detail_covariance_floor=(
+             args.gmmap_boundary_detail_covariance_floor
+         ),

@@ -1,0 +1,13 @@
+{
+  "extends": "kitti360_outdoor_v17_semantic_selected.json",
+  "condition": "KITTI-360 sequence-0000 development: context label with native occupied-parent dominant surface support",
+  "status": "sequence 0000 development only; surface-export consistency gate before combination or held-out runs",
+  "gmmap": {
+    "surface_dominant_support": "native_parent"
+  },
+  "development_record": {
+    "single_mechanism_change": "dominant refined class uses the parent occupied Gaussian tangent ellipse; persistent minority modes remain local",
+    "acceptance": "increase official semantic coverage/mIoU without AP25 or AP50 regression above 0.01 and without changing native geometry or evidence",
+    "reference_run": "/runs/kitti360-v17-dev/semantic-ablation-v1/strong/seq0000/seed-0"
+  }
+}

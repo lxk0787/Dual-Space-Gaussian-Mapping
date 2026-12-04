@@ -1,0 +1,1281 @@
+From 1d87f4a377e3f0d481e0e7f71e627e70d5805153 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Sat, 12 Sep 2026 07:31:54 +0000
+Subject: [PATCH] fix: validate rotated covariance factorization and add
+ bounded native diagnostics
+
+---
+ CMakeLists.txt                       |   6 +
+ include/gmm_map/cluster.h            |  41 +++-
+ include/gmm_map/map.h                |  52 +++-
+ src/gmm_map/SPGFExtended.cpp         |  15 +-
+ src/gmm_map/cluster_ops.cpp          | 148 ++++++++++--
+ src/gmm_map/map.cpp                  | 209 ++++++++++++++--
+ src/python/bindings.cpp              |  98 ++++++++
+ tests/covariance_diagnostic_test.cpp | 340 +++++++++++++++++++++++++++
+ 8 files changed, 867 insertions(+), 42 deletions(-)
+ create mode 100644 tests/covariance_diagnostic_test.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 13511c8..61759c0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -82,6 +82,12 @@ if (GMMAP_BUILD_TESTS)
+     add_executable(gmm_map_component_api_test tests/map_component_api_test.cpp)
+     target_link_libraries(gmm_map_component_api_test PRIVATE gmm_map)
+     add_test(NAME gmm_map_component_api_test COMMAND gmm_map_component_api_test)
++
++    add_executable(gmm_covariance_diagnostic_test
++                   tests/covariance_diagnostic_test.cpp)
++    target_link_libraries(gmm_covariance_diagnostic_test PRIVATE gmm_map)
++    add_test(NAME gmm_covariance_diagnostic_test
++             COMMAND gmm_covariance_diagnostic_test)
+ endif()
+ 
+ # Define visualization sources
+diff --git a/include/gmm_map/cluster.h b/include/gmm_map/cluster.h
+index 426ee38..44063b5 100644
+--- a/include/gmm_map/cluster.h
++++ b/include/gmm_map/cluster.h
+@@ -12,6 +12,20 @@
+ #endif
+ 
+ namespace gmm {
++    struct CovarianceComputation {
++        bool is_free = false;
++        int measurement_count = 0;
++        FP mixture_weight = 0;
++        V sufficient_sum = V::Zero();
++        M sufficient_outer_sum = M::Zero();
++        M covariance_before_factorization = M::Zero();
++        M covariance_after_factorization = M::Zero();
++        bool factorization_succeeded_initially = false;
++        bool factorization_succeeded_finally = false;
++        int regularization_steps = 0;
++        FP regularization_added = 0;
++    };
++
+     // GMM Cluster information
+ #ifdef TRACK_MEM_USAGE_GMM
+     struct GMMcluster_o : public virtual mutil::objTracker {
+@@ -85,7 +99,10 @@ namespace gmm {
+ 
+         //void updateInvCov();
+ 
+-        void updateMeanAndCovFromIntermediateParams(bool free, const V& S, const M& J, bool avoid_degeneracy = false);
++        void updateMeanAndCovFromIntermediateParams(
++            bool free, const V& S, const M& J,
++            bool avoid_degeneracy = false,
++            CovarianceComputation* diagnostic = nullptr);
+ 
+         void computeIntermediateParams(bool free, V& S, M& J) const;
+ 
+@@ -99,7 +116,8 @@ namespace gmm {
+ 
+         FP evalGaussian(const V& x) const;
+ 
+-        void fuseCluster(GMMcluster_o const* cluster, const FP& std);
++        void fuseCluster(GMMcluster_o const* cluster, const FP& std,
++                         CovarianceComputation* diagnostic = nullptr);
+ 
+         // Static functions for memory tracking
+         static unsigned long long freeGaussianSizeInBytes();
+@@ -141,9 +159,13 @@ namespace gmm {
+         }
+ 
+         // Virtual functions
+-        virtual void transformMeanAndCov(const Isometry3& pose);
++        virtual void transformMeanAndCov(
++            const Isometry3& pose,
++            CovarianceComputation* diagnostic = nullptr);
+ 
+-        virtual void transform(const Isometry3& pose, const FP& gau_bd_scale);
++        virtual void transform(
++            const Isometry3& pose, const FP& gau_bd_scale,
++            CovarianceComputation* diagnostic = nullptr);
+ 
+         virtual void save(std::ostream& stream) const;
+ 
+@@ -177,11 +199,16 @@ namespace gmm {
+ 
+         void computeIntermediateParamsC(bool free, V& S_c_eff, M_c_eff& J_c_eff) const;
+ 
+-        void transformMeanAndCov(const Isometry3& pose);
++        void transformMeanAndCov(
++            const Isometry3& pose,
++            CovarianceComputation* diagnostic = nullptr);
+ 
+-        void transform(const Isometry3& pose, const FP& gau_bd_scale);
++        void transform(
++            const Isometry3& pose, const FP& gau_bd_scale,
++            CovarianceComputation* diagnostic = nullptr);
+ 
+-        void fuseCluster(GMMcluster_c const* cluster, const FP& std);
++        void fuseCluster(GMMcluster_c const* cluster, const FP& std,
++                         CovarianceComputation* diagnostic = nullptr);
+ 
+         // Color and intensity computation
+         V estColor(const V& point) const;
+diff --git a/include/gmm_map/map.h b/include/gmm_map/map.h
+index 6342e2e..93d3bf9 100644
+--- a/include/gmm_map/map.h
++++ b/include/gmm_map/map.h
+@@ -5,6 +5,7 @@
+ #include "cluster.h"
+ #include "RTree/RTree.h"
+ #include <mutex>
++#include <string>
+ #include <unordered_map>
+ 
+ namespace gmm {
+@@ -23,6 +24,30 @@ namespace gmm {
+         FP boundary_strength = 0;
+     };
+ 
++    enum class CovarianceDiagnosticOperation : std::uint8_t {
++        kBirth = 0,
++        kFusion = 1,
++        kTransform = 2,
++    };
++
++    struct CovarianceDiagnosticEvent {
++        std::uint64_t sequence = 0;
++        std::uint64_t frame_index = 0;
++        CovarianceDiagnosticOperation operation =
++            CovarianceDiagnosticOperation::kBirth;
++        ComponentSnapshot result;
++        std::vector<ComponentSnapshot> sources;
++        CovarianceComputation computation;
++        bool has_computation = false;
++        bool result_is_pre_transform = false;
++        std::string depth_source;
++    };
++
++    struct CovarianceDiagnosticDrain {
++        std::vector<CovarianceDiagnosticEvent> events;
++        std::uint64_t dropped_events = 0;
++    };
++
+     struct ComponentStatistics {
+         std::size_t occupied_components = 0;
+         std::size_t free_components = 0;
+@@ -195,7 +220,10 @@ namespace gmm {
+         // Decision to fuse clusters
+         bool clusterFusionDecision(GMMcluster_o* new_cluster, GMMcluster_o* existing_cluster);
+         bool clusterFusionDecision(GMMcluster_o* new_cluster, GMMcluster_o* existing_cluster, GMMcluster_o* fused_cluster);
+-        bool clusterFusionDecisionOpt(const Isometry3& pose, GMMcluster_o* new_cluster, GMMcluster_o* existing_cluster, GMMcluster_o* fused_cluster);
++        bool clusterFusionDecisionOpt(
++            const Isometry3& pose, GMMcluster_o* new_cluster,
++            GMMcluster_o* existing_cluster, GMMcluster_o* fused_cluster,
++            CovarianceComputation* diagnostic = nullptr);
+         // Compute occupancy
+         FP computeOccupancy(const V& pt, FP unexplored_evidence) const;
+         void computeOccupancyAndVariance(const V& pt, FP& occupancy, FP& variance,
+@@ -343,6 +371,11 @@ namespace gmm {
+         ComponentStatistics componentStatistics() const;
+         MapByteAccounting byteAccounting() const;
+         std::uint64_t serializedSizeBytes() const;
++        void configureCovarianceDiagnostics(
++            bool enabled, ComponentId target_component_id = kInvalidComponentId,
++            FP minimum_axis_2sigma = 0, std::size_t maximum_events = 1024,
++            const std::string& depth_source = "");
++        CovarianceDiagnosticDrain drainCovarianceDiagnostics();
+ 
+ 	protected:
+         // Main data structure for storing the map
+@@ -364,6 +397,13 @@ namespace gmm {
+         void retireComponentIdentity(GMMcluster_o* cluster);
+         ComponentSnapshot makeComponentSnapshot(
+             const GMMcluster_o* cluster) const;
++        bool covarianceDiagnosticMatches(const GMMcluster_o* cluster) const;
++        void recordCovarianceDiagnostic(
++            CovarianceDiagnosticOperation operation,
++            const GMMcluster_o* result,
++            const std::vector<GMMcluster_o*>& sources = {},
++            const CovarianceComputation* computation = nullptr,
++            bool result_is_pre_transform = false);
+         bool hasStrongInstanceConflict(const GMMcluster_o* first,
+                                        const GMMcluster_o* second) const;
+         FP componentBoundaryStrength(const GMMcluster_o* cluster) const;
+@@ -376,6 +416,16 @@ namespace gmm {
+         std::unordered_map<ComponentId, FP> occupied_boundary_strength_;
+         std::uint64_t boundary_fusion_rejections_ = 0;
+         std::uint64_t instance_conflict_fusion_rejections_ = 0;
++        bool covariance_diagnostics_enabled_ = false;
++        ComponentId covariance_diagnostic_target_ = kInvalidComponentId;
++        FP covariance_diagnostic_minimum_axis_2sigma_ = 0;
++        std::size_t covariance_diagnostic_maximum_events_ = 1024;
++        std::uint64_t covariance_diagnostic_sequence_ = 1;
++        std::uint64_t covariance_diagnostic_dropped_events_ = 0;
++        std::string covariance_diagnostic_depth_source_;
++        std::vector<CovarianceDiagnosticEvent> covariance_diagnostics_;
++        std::unordered_map<const GMMcluster_o*, CovarianceComputation>
++            pending_birth_covariance_diagnostics_;
+         mutable std::mutex component_api_lock_;
+ 	};
+ }
+diff --git a/src/gmm_map/SPGFExtended.cpp b/src/gmm_map/SPGFExtended.cpp
+index ae5cc77..234f23f 100644
+--- a/src/gmm_map/SPGFExtended.cpp
++++ b/src/gmm_map/SPGFExtended.cpp
+@@ -5,6 +5,7 @@
+ #include "gmm_map/map.h"
+ #include <iostream>
+ #include <chrono>
++#include <optional>
+ #include <Eigen/Eigenvalues>
+ //#include "dataset_utils/dataset_utils.h"
+ #ifdef TRACK_MEM_USAGE
+@@ -708,7 +709,19 @@ namespace gmm {
+                 new_cluster->track_color = this->mapParameters.track_color;
+                 new_cluster->N = obs_cluster_it->N;
+                 new_cluster->W = obs_cluster_it->W;
+-                new_cluster->updateMeanAndCovFromIntermediateParams(false, obs_cluster_it->S, obs_cluster_it->J, true);
++                std::optional<CovarianceComputation> birth_diagnostic;
++                if (covariance_diagnostics_enabled_) {
++                    birth_diagnostic.emplace();
++                }
++                auto* birth_diagnostic_ptr = birth_diagnostic
++                    ? &*birth_diagnostic : nullptr;
++                new_cluster->updateMeanAndCovFromIntermediateParams(
++                    false, obs_cluster_it->S, obs_cluster_it->J, true,
++                    birth_diagnostic_ptr);
++                if (birth_diagnostic_ptr != nullptr) {
++                    pending_birth_covariance_diagnostics_.emplace(
++                        new_cluster, *birth_diagnostic);
++                }
+                 if (mapParameters.track_color){
+                     new_cluster->updateMeanAndCovFromIntermediateParamsC(false, *obs_cluster_it->S_c_eff, *obs_cluster_it->J_c_eff);
+                 }
+diff --git a/src/gmm_map/cluster_ops.cpp b/src/gmm_map/cluster_ops.cpp
+index c8a4bb2..364afe6 100644
+--- a/src/gmm_map/cluster_ops.cpp
++++ b/src/gmm_map/cluster_ops.cpp
+@@ -4,6 +4,21 @@
+ #include <Eigen/Cholesky>
+ 
+ namespace gmm {
++    namespace {
++        constexpr int kMaximumCovarianceRegularizationSteps = 16;
++
++        void requireFiniteCovarianceFactorization(
++                const M& covariance, const Eigen::LLT<M>& factorization,
++                int regularization_steps) {
++            if (!covariance.allFinite() ||
++                factorization.info() != Eigen::Success ||
++                regularization_steps > kMaximumCovarianceRegularizationSteps) {
++                throw std::runtime_error(
++                    "unable to compute a finite positive-definite covariance");
++            }
++        }
++    }
++
+ 	V mean(const std::list<const V*>& l) {
+ 		if (l.empty()) throw std::invalid_argument("cannot compute mean of empty collection");
+ 		auto it = l.begin();
+@@ -453,38 +468,97 @@ namespace gmm {
+     }
+     */
+ 
+-    void GMMcluster_o::updateMeanAndCovFromIntermediateParams(bool free, const V& S, const M& J, bool avoid_degeneracy) {
++    void GMMcluster_o::updateMeanAndCovFromIntermediateParams(
++            bool free, const V& S, const M& J, bool avoid_degeneracy,
++            CovarianceComputation* diagnostic) {
+         // Note: It is very important to add the identity matrix to avoid degenerate Gaussian that leads to singular covariance matrix.
+         // This is more evidence when we decrease the precision from double to float
+         // Note: Eigen's Cholesky decomposition between intel and arm cpu might produce slightly different results.
+         // Since our covariance matrices are computed from results from Cholesky decomposition, the resulting map between intel and arm cpu might be slightly different.
++        M covariance;
+         if (free){
+             // Use W instead of N so that gaussian fusion achieves desired results
+             mean = S / W;
+-            M covariance = J / W  - mean * mean.transpose();
++            covariance = J / W  - mean * mean.transpose();
++            if (diagnostic != nullptr) {
++                diagnostic->is_free = true;
++                diagnostic->measurement_count = N;
++                diagnostic->mixture_weight = W;
++                diagnostic->sufficient_sum = S;
++                diagnostic->sufficient_outer_sum = J;
++                diagnostic->covariance_before_factorization = covariance;
++            }
+             cov_llt.compute(covariance);
++            if (diagnostic != nullptr) {
++                diagnostic->factorization_succeeded_initially =
++                    cov_llt.info() == Eigen::Success;
++            }
+             // Check and eliminate degeneracy!
+             M small_I = (1e-5f)*M::Identity();
++            int regularization_steps = 0;
+             while (cov_llt.info() == Eigen::NumericalIssue){
++                if (regularization_steps >=
++                    kMaximumCovarianceRegularizationSteps) {
++                    requireFiniteCovarianceFactorization(
++                        covariance, cov_llt, regularization_steps + 1);
++                }
+                 covariance += small_I;
++                regularization_steps++;
++                if (diagnostic != nullptr) {
++                    diagnostic->regularization_added += small_I(0, 0);
++                    diagnostic->regularization_steps++;
++                }
+                 cov_llt.compute(covariance);
+                 small_I = 10.0f * small_I;
+             }
++            requireFiniteCovarianceFactorization(
++                covariance, cov_llt, regularization_steps);
+         } else {
+             mean = S / (FP) N;
+-            M covariance = (J - (S * S.transpose() / (FP) N)) / ((FP) N - 1.0f);
++            covariance = (J - (S * S.transpose() / (FP) N)) / ((FP) N - 1.0f);
++            if (diagnostic != nullptr) {
++                diagnostic->is_free = false;
++                diagnostic->measurement_count = N;
++                diagnostic->mixture_weight = W;
++                diagnostic->sufficient_sum = S;
++                diagnostic->sufficient_outer_sum = J;
++                diagnostic->covariance_before_factorization = covariance;
++            }
+             cov_llt.compute(covariance);
++            if (diagnostic != nullptr) {
++                diagnostic->factorization_succeeded_initially =
++                    cov_llt.info() == Eigen::Success;
++            }
+             // Check and eliminate degeneracy!
+             M small_I = (1e-5f)*M::Identity();
++            int regularization_steps = 0;
+             while (cov_llt.info() == Eigen::NumericalIssue){
++                if (regularization_steps >=
++                    kMaximumCovarianceRegularizationSteps) {
++                    requireFiniteCovarianceFactorization(
++                        covariance, cov_llt, regularization_steps + 1);
++                }
+                 covariance += small_I;
++                regularization_steps++;
++                if (diagnostic != nullptr) {
++                    diagnostic->regularization_added += small_I(0, 0);
++                    diagnostic->regularization_steps++;
++                }
+                 cov_llt.compute(covariance);
+                 small_I = 10.0f * small_I;
+             }
++            requireFiniteCovarianceFactorization(
++                covariance, cov_llt, regularization_steps);
++        }
++        if (diagnostic != nullptr) {
++            diagnostic->covariance_after_factorization = Cov();
++            diagnostic->factorization_succeeded_finally =
++                cov_llt.info() == Eigen::Success;
+         }
+     }
+ 
+-    void GMMcluster_o::transformMeanAndCov(const Isometry3& pose) {
++    void GMMcluster_o::transformMeanAndCov(
++            const Isometry3& pose, CovarianceComputation* diagnostic) {
+         //std::cout.precision(10);
+         //Eigen::IOFormat CleanFmt(Eigen::StreamPrecision, 0, ", ", "\n", "[","]");
+         //std::cout << "Before transformation: " << std::endl;
+@@ -495,9 +569,43 @@ namespace gmm {
+         //std::cout << "Rotation matrix (during transform): " << std::endl;
+         //std::cout << pose.rotation().format(CleanFmt) << std::endl;
+         M covariance = pose.rotation() * Cov() * pose.rotation().transpose();
++        if (diagnostic != nullptr) {
++            diagnostic->is_free = is_free;
++            diagnostic->measurement_count = N;
++            diagnostic->mixture_weight = W;
++            diagnostic->covariance_before_factorization = covariance;
++        }
+         //std::cout << "Covariance after transformation: " << std::endl;
+         //std::cout << covariance.format(CleanFmt) << std::endl;
+         cov_llt.compute(covariance);
++        if (diagnostic != nullptr) {
++            diagnostic->factorization_succeeded_initially =
++                cov_llt.info() == Eigen::Success;
++        }
++        M small_I = (1e-5f) * M::Identity();
++        int regularization_steps = 0;
++        while (cov_llt.info() == Eigen::NumericalIssue) {
++            if (regularization_steps >=
++                kMaximumCovarianceRegularizationSteps) {
++                requireFiniteCovarianceFactorization(
++                    covariance, cov_llt, regularization_steps + 1);
++            }
++            covariance += small_I;
++            regularization_steps++;
++            if (diagnostic != nullptr) {
++                diagnostic->regularization_added += small_I(0, 0);
++                diagnostic->regularization_steps++;
++            }
++            cov_llt.compute(covariance);
++            small_I = 10.0f * small_I;
++        }
++        requireFiniteCovarianceFactorization(
++            covariance, cov_llt, regularization_steps);
++        if (diagnostic != nullptr) {
++            diagnostic->covariance_after_factorization = Cov();
++            diagnostic->factorization_succeeded_finally =
++                cov_llt.info() == Eigen::Success;
++        }
+         //std::cout << "After LLT Computation: " << std::endl;
+         //printInfo();
+     }
+@@ -555,15 +663,18 @@ namespace gmm {
+         return evalGaussianExp(x)/RT_2_PI_3;
+     }
+ 
+-    void GMMcluster_o::transform(const Isometry3& pose, const FP& gau_bd_scale) {
++    void GMMcluster_o::transform(
++            const Isometry3& pose, const FP& gau_bd_scale,
++            CovarianceComputation* diagnostic) {
+         // Recompute mean and covariance
+-        transformMeanAndCov(pose);
++        transformMeanAndCov(pose, diagnostic);
+ 
+         // Update bounding box
+         updateBBox(gau_bd_scale);
+     }
+ 
+-    void GMMcluster_o::fuseCluster(GMMcluster_o const* cluster, const FP& std){
++    void GMMcluster_o::fuseCluster(GMMcluster_o const* cluster, const FP& std,
++                                   CovarianceComputation* diagnostic){
+         // Compute intermediate parameters for fusion
+         V S_cur, S_new;
+         M J_cur, J_new;
+@@ -574,7 +685,8 @@ namespace gmm {
+         N += cluster->N;
+         W += cluster->W; // Actual weight in terms of ray length
+         near_obs = near_obs | cluster->near_obs;
+-        updateMeanAndCovFromIntermediateParams(is_free, S_cur + S_new, J_cur + J_new, false);
++        updateMeanAndCovFromIntermediateParams(
++            is_free, S_cur + S_new, J_cur + J_new, false, diagnostic);
+         updateBBox(std);
+     }
+ 
+@@ -707,15 +819,17 @@ namespace gmm {
+         }
+     }
+ 
+-    void GMMcluster_c::transformMeanAndCov(const Isometry3& pose) {
+-        GMMcluster_o::transformMeanAndCov(pose);
++    void GMMcluster_c::transformMeanAndCov(
++            const Isometry3& pose, CovarianceComputation* diagnostic) {
++        GMMcluster_o::transformMeanAndCov(pose, diagnostic);
+         // Implemented for color transformations
+         if (track_color){
+             Covariance_c_eff->bottomLeftCorner<3,3>() = Covariance_c_eff->bottomLeftCorner<3,3>() * pose.rotation().transpose();
+         }
+     }
+ 
+-    void GMMcluster_c::fuseCluster(GMMcluster_c const* cluster, const FP& std){
++    void GMMcluster_c::fuseCluster(GMMcluster_c const* cluster, const FP& std,
++                                   CovarianceComputation* diagnostic){
+         // Fuse occupancy and color information
+         if (track_color && cluster->track_color){
+             //std::cout << "Color fusion is performed!" << std::endl;
+@@ -725,17 +839,19 @@ namespace gmm {
+             cluster->computeIntermediateParamsC(is_free, S_new, J_new);
+             computeIntermediateParamsC(is_free, S_cur, J_cur);
+ 
+-            GMMcluster_o::fuseCluster(cluster, std);
++            GMMcluster_o::fuseCluster(cluster, std, diagnostic);
+             updateMeanAndCovFromIntermediateParamsC(is_free, S_cur + S_new, J_cur + J_new);
+         } else {
+             //std::cout << "color not updated!" << std::endl;
+-            GMMcluster_o::fuseCluster(cluster, std);
++            GMMcluster_o::fuseCluster(cluster, std, diagnostic);
+         }
+     }
+ 
+-    void GMMcluster_c::transform(const Isometry3& pose, const FP& gau_bd_scale) {
++    void GMMcluster_c::transform(
++            const Isometry3& pose, const FP& gau_bd_scale,
++            CovarianceComputation* diagnostic) {
+         // Recompute mean and covariance
+-        transformMeanAndCov(pose);
++        transformMeanAndCov(pose, diagnostic);
+ 
+         // Update bounding box
+         updateBBox(gau_bd_scale);
+@@ -1069,4 +1185,4 @@ namespace gmm {
+         static std::string freeBasisName = "FreeBasis";
+         return freeBasisName;
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/gmm_map/map.cpp b/src/gmm_map/map.cpp
+index a9f4d43..f625906 100644
+--- a/src/gmm_map/map.cpp
++++ b/src/gmm_map/map.cpp
+@@ -2,6 +2,7 @@
+ //#include "dataset_utils/dataset_utils.h"
+ #include <chrono>
+ #include <mutex>
++#include <optional>
+ #include <atomic>
+ #include <queue>
+ #include <tuple>
+@@ -91,6 +92,23 @@ namespace gmm {
+              second.boundary_fusion_rejections_);
+         swap(first.instance_conflict_fusion_rejections_,
+              second.instance_conflict_fusion_rejections_);
++        swap(first.covariance_diagnostics_enabled_,
++             second.covariance_diagnostics_enabled_);
++        swap(first.covariance_diagnostic_target_,
++             second.covariance_diagnostic_target_);
++        swap(first.covariance_diagnostic_minimum_axis_2sigma_,
++             second.covariance_diagnostic_minimum_axis_2sigma_);
++        swap(first.covariance_diagnostic_maximum_events_,
++             second.covariance_diagnostic_maximum_events_);
++        swap(first.covariance_diagnostic_sequence_,
++             second.covariance_diagnostic_sequence_);
++        swap(first.covariance_diagnostic_dropped_events_,
++             second.covariance_diagnostic_dropped_events_);
++        swap(first.covariance_diagnostic_depth_source_,
++             second.covariance_diagnostic_depth_source_);
++        swap(first.covariance_diagnostics_, second.covariance_diagnostics_);
++        swap(first.pending_birth_covariance_diagnostics_,
++             second.pending_birth_covariance_diagnostics_);
+ 
+         // All objects will be heap allocated
+         swap(first.free_clusters, second.free_clusters);
+@@ -133,6 +151,18 @@ namespace gmm {
+         boundary_fusion_rejections_ = map.boundary_fusion_rejections_;
+         instance_conflict_fusion_rejections_ =
+             map.instance_conflict_fusion_rejections_;
++        covariance_diagnostics_enabled_ = map.covariance_diagnostics_enabled_;
++        covariance_diagnostic_target_ = map.covariance_diagnostic_target_;
++        covariance_diagnostic_minimum_axis_2sigma_ =
++            map.covariance_diagnostic_minimum_axis_2sigma_;
++        covariance_diagnostic_maximum_events_ =
++            map.covariance_diagnostic_maximum_events_;
++        covariance_diagnostic_sequence_ = map.covariance_diagnostic_sequence_;
++        covariance_diagnostic_dropped_events_ =
++            map.covariance_diagnostic_dropped_events_;
++        covariance_diagnostic_depth_source_ =
++            map.covariance_diagnostic_depth_source_;
++        covariance_diagnostics_ = map.covariance_diagnostics_;
+ 
+         // Copy clusters and construct the rtree
+         // TODO: Properly copy the RTree so that the tree is exactly the same
+@@ -381,7 +411,12 @@ namespace gmm {
+         std::cout << pose.matrix().format(CleanFmt) << std::endl;
+         std::cout << "Rotation Matrix: " << std::endl;
+         std::cout << pose.rotation().format(CleanFmt) << std::endl;
+-         */
++        */
++        std::vector<std::pair<GMMcluster_o*, CovarianceComputation>>
++            occupied_transform_diagnostics;
++        if (covariance_diagnostics_enabled_) {
++            occupied_transform_diagnostics.reserve(new_obs_clusters.size());
++        }
+         // Transform obstacles and free clusters into the global frame and create rtrees
+         #pragma omp parallel sections num_threads(mapParameters.num_threads)
+         {
+@@ -404,7 +439,18 @@ namespace gmm {
+             {
+                 for (auto &new_cluster: new_obs_clusters) {
+                     // Transform and insert into the map
+-                    new_cluster->transform(pose, mapParameters.gau_rtree_bd);
++                    std::optional<CovarianceComputation> computation;
++                    if (covariance_diagnostics_enabled_) {
++                        computation.emplace();
++                    }
++                    auto* computation_ptr = computation
++                        ? &*computation : nullptr;
++                    new_cluster->transform(
++                        pose, mapParameters.gau_rtree_bd, computation_ptr);
++                    if (computation_ptr != nullptr) {
++                        occupied_transform_diagnostics.emplace_back(
++                            new_cluster, *computation);
++                    }
+                     if (mapParameters.gau_rtree_bd != mapParameters.gau_fusion_bd) {
+                         Rect BBox;
+                         new_cluster->computeBBox(BBox, mapParameters.gau_fusion_bd);
+@@ -415,6 +461,11 @@ namespace gmm {
+                 }
+             }
+         }
++        for (const auto& diagnostic : occupied_transform_diagnostics) {
++            recordCovarianceDiagnostic(
++                CovarianceDiagnosticOperation::kTransform,
++                diagnostic.first, {}, &diagnostic.second, false);
++        }
+     }
+ 
+     void GMMMap::extractFusionCandidates(const Rect& BBox,
+@@ -493,22 +544,39 @@ namespace gmm {
+                 }
+ 
+                 // First check if the existing cluster is similar to (unfused) new cluster.
++                std::optional<CovarianceComputation> covariance_diagnostic;
++                if (covariance_diagnostics_enabled_) {
++                    covariance_diagnostic.emplace();
++                }
++                CovarianceComputation* covariance_diagnostic_ptr =
++                    covariance_diagnostic ? &*covariance_diagnostic : nullptr;
+                 if (fused_cluster == nullptr){
+                     // Check if the existing cluster can be fused with the candidate
+-                    mergeCluster = clusterFusionDecisionOpt(pose, new_cluster_candidate, existing_cluster, fused_cluster_candidate);
++                    mergeCluster = clusterFusionDecisionOpt(
++                        pose, new_cluster_candidate, existing_cluster,
++                        fused_cluster_candidate, covariance_diagnostic_ptr);
+                 } else {
+                     // Check if the existing cluster can be fused with the fused_cluster
+-                    mergeCluster = clusterFusionDecisionOpt(pose, fused_cluster, new_cluster_candidate,fused_cluster_candidate);
++                    mergeCluster = clusterFusionDecisionOpt(
++                        pose, fused_cluster, new_cluster_candidate,
++                        fused_cluster_candidate, covariance_diagnostic_ptr);
+                 }
+ 
+                 if (mergeCluster){
+-                    finalizeFusionIdentity(
+-                        fused_cluster_candidate,
++                    const auto fusion_sources =
+                         fused_cluster == nullptr
+                             ? std::vector<GMMcluster_o*>{new_cluster_candidate,
+                                                          existing_cluster}
+                             : std::vector<GMMcluster_o*>{fused_cluster,
+-                                                         new_cluster_candidate});
++                                                         new_cluster_candidate};
++                    finalizeFusionIdentity(
++                        fused_cluster_candidate, fusion_sources);
++                    if (covariance_diagnostics_enabled_) {
++                        recordCovarianceDiagnostic(
++                            CovarianceDiagnosticOperation::kFusion,
++                            fused_cluster_candidate, fusion_sources,
++                            covariance_diagnostic_ptr);
++                    }
+                     // Remove from the local rtree
+                     if (mapParameters.gau_fusion_bd != mapParameters.gau_rtree_bd){
+                         new_cluster_candidate->computeBBox(BBox, mapParameters.gau_fusion_bd);
+@@ -810,11 +878,16 @@ namespace gmm {
+         }
+     }
+ 
+-    bool GMMMap::clusterFusionDecisionOpt(const Isometry3& pose, GMMcluster_o *new_cluster, GMMcluster_o *existing_cluster, GMMcluster_o* fused_cluster) {
++    bool GMMMap::clusterFusionDecisionOpt(
++            const Isometry3& pose, GMMcluster_o *new_cluster,
++            GMMcluster_o *existing_cluster, GMMcluster_o* fused_cluster,
++            CovarianceComputation* diagnostic) {
+         // Fuse the clusters and see if the fused cluster can well represent both clusters!
+         if (existing_cluster->is_free || new_cluster->is_free){
+             *fused_cluster = *new_cluster;
+-            fused_cluster->fuseCluster(existing_cluster, mapParameters.gmm_frame_param.gau_bd_scale);
++            fused_cluster->fuseCluster(
++                existing_cluster, mapParameters.gmm_frame_param.gau_bd_scale,
++                diagnostic);
+             /*
+             if (mapParameters.cur_debug_frame){
+                 std::cout << "Attempt to fuse the following two clusters:" << std::endl;
+@@ -824,7 +897,9 @@ namespace gmm {
+              */
+         } else {
+             *reinterpret_cast<GMMcluster_c *>(fused_cluster) = *reinterpret_cast<GMMcluster_c *>(new_cluster);
+-            reinterpret_cast<GMMcluster_c *>(fused_cluster)->fuseCluster(reinterpret_cast<GMMcluster_c *>(existing_cluster), mapParameters.gmm_frame_param.gau_bd_scale);
++            reinterpret_cast<GMMcluster_c *>(fused_cluster)->fuseCluster(
++                reinterpret_cast<GMMcluster_c *>(existing_cluster),
++                mapParameters.gmm_frame_param.gau_bd_scale, diagnostic);
+         }
+ 
+         Rect new_bbox, existing_bbox, fused_bbox;
+@@ -1399,13 +1474,29 @@ namespace gmm {
+         if (cluster == nullptr) {
+             throw std::invalid_argument("cannot assign identity to null component");
+         }
+-        const std::lock_guard<std::mutex> component_lock(component_api_lock_);
+-        if (cluster->component_id == kInvalidComponentId) {
+-            cluster->component_id = component_id_allocator_.allocate();
+-            lineage_journal_.recordAdd(cluster->component_id,
+-                                       cluster->componentKind());
+-        } else {
+-            component_id_allocator_.observe(cluster->component_id);
++        bool added = false;
++        {
++            const std::lock_guard<std::mutex> component_lock(component_api_lock_);
++            if (cluster->component_id == kInvalidComponentId) {
++                cluster->component_id = component_id_allocator_.allocate();
++                lineage_journal_.recordAdd(cluster->component_id,
++                                           cluster->componentKind());
++                added = true;
++            } else {
++                component_id_allocator_.observe(cluster->component_id);
++            }
++        }
++        if (added && covariance_diagnostics_enabled_) {
++            const auto pending =
++                pending_birth_covariance_diagnostics_.find(cluster);
++            recordCovarianceDiagnostic(
++                CovarianceDiagnosticOperation::kBirth, cluster, {},
++                pending == pending_birth_covariance_diagnostics_.end()
++                    ? nullptr : &pending->second,
++                true);
++            if (pending != pending_birth_covariance_diagnostics_.end()) {
++                pending_birth_covariance_diagnostics_.erase(pending);
++            }
+         }
+         return cluster->component_id;
+     }
+@@ -1510,6 +1601,90 @@ namespace gmm {
+         return snapshot;
+     }
+ 
++    bool GMMMap::covarianceDiagnosticMatches(
++            const GMMcluster_o* cluster) const {
++        if (!covariance_diagnostics_enabled_ || cluster == nullptr ||
++            cluster->componentKind() != ComponentKind::kOccupied) {
++            return false;
++        }
++        if (covariance_diagnostic_target_ != kInvalidComponentId) {
++            return cluster->component_id == covariance_diagnostic_target_;
++        }
++        if (covariance_diagnostic_minimum_axis_2sigma_ <= 0) {
++            return true;
++        }
++        Eigen::SelfAdjointEigenSolver<M> solver(cluster->Cov());
++        if (solver.info() != Eigen::Success) {
++            return true;
++        }
++        const FP largest = std::max(solver.eigenvalues().maxCoeff(), FP(0));
++        return 2 * std::sqrt(largest) >=
++               covariance_diagnostic_minimum_axis_2sigma_;
++    }
++
++    void GMMMap::recordCovarianceDiagnostic(
++            CovarianceDiagnosticOperation operation,
++            const GMMcluster_o* result,
++            const std::vector<GMMcluster_o*>& sources,
++            const CovarianceComputation* computation,
++            bool result_is_pre_transform) {
++        if (!covarianceDiagnosticMatches(result)) {
++            return;
++        }
++        if (covariance_diagnostics_.size() >=
++            covariance_diagnostic_maximum_events_) {
++            covariance_diagnostic_dropped_events_++;
++            return;
++        }
++        CovarianceDiagnosticEvent event;
++        event.sequence = covariance_diagnostic_sequence_++;
++        event.frame_index = static_cast<std::uint64_t>(total_processed_frames);
++        event.operation = operation;
++        event.result_is_pre_transform = result_is_pre_transform;
++        event.depth_source = covariance_diagnostic_depth_source_;
++        event.result = makeComponentSnapshot(result);
++        event.sources.reserve(sources.size());
++        for (const auto* source : sources) {
++            event.sources.push_back(makeComponentSnapshot(source));
++        }
++        if (computation != nullptr) {
++            event.computation = *computation;
++            event.has_computation = true;
++        }
++        covariance_diagnostics_.push_back(std::move(event));
++    }
++
++    void GMMMap::configureCovarianceDiagnostics(
++            bool enabled, ComponentId target_component_id,
++            FP minimum_axis_2sigma, std::size_t maximum_events,
++            const std::string& depth_source) {
++        if (!std::isfinite(minimum_axis_2sigma) || minimum_axis_2sigma < 0) {
++            throw std::invalid_argument(
++                "covariance diagnostic axis threshold must be finite and nonnegative");
++        }
++        const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
++        covariance_diagnostics_enabled_ = enabled;
++        covariance_diagnostic_target_ = target_component_id;
++        covariance_diagnostic_minimum_axis_2sigma_ = minimum_axis_2sigma;
++        covariance_diagnostic_maximum_events_ = maximum_events;
++        covariance_diagnostic_sequence_ = 1;
++        covariance_diagnostic_dropped_events_ = 0;
++        covariance_diagnostic_depth_source_ = depth_source;
++        covariance_diagnostics_.clear();
++        pending_birth_covariance_diagnostics_.clear();
++    }
++
++    CovarianceDiagnosticDrain
++    GMMMap::drainCovarianceDiagnostics() {
++        const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
++        CovarianceDiagnosticDrain result;
++        result.events = std::move(covariance_diagnostics_);
++        result.dropped_events = covariance_diagnostic_dropped_events_;
++        covariance_diagnostics_.clear();
++        covariance_diagnostic_dropped_events_ = 0;
++        return result;
++    }
++
+     std::vector<ComponentSnapshot> GMMMap::queryComponents(
+         const Rect& bounds, ComponentKind kind) const {
+         const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 38bbd16..a698daf 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -212,6 +212,75 @@ py::dict snapshotToPython(const gmm::ComponentSnapshot& snapshot) {
+     return result;
+ }
+ 
++py::array_t<float> vectorToPython(const gmm::V& vector) {
++    py::array_t<float> result(3);
++    auto view = result.mutable_unchecked<1>();
++    for (py::ssize_t row = 0; row < 3; ++row) view(row) = vector(row);
++    return result;
++}
++
++py::array_t<float> matrixToPython(const gmm::M& matrix) {
++    py::array_t<float> result({3, 3});
++    auto view = result.mutable_unchecked<2>();
++    for (py::ssize_t row = 0; row < 3; ++row) {
++        for (py::ssize_t column = 0; column < 3; ++column) {
++            view(row, column) = matrix(row, column);
++        }
++    }
++    return result;
++}
++
++py::dict covarianceComputationToPython(
++        const gmm::CovarianceComputation& computation) {
++    py::dict result;
++    result["is_free"] = computation.is_free;
++    result["measurement_count"] = computation.measurement_count;
++    result["mixture_weight"] = computation.mixture_weight;
++    result["sufficient_sum"] = vectorToPython(computation.sufficient_sum);
++    result["sufficient_outer_sum"] =
++        matrixToPython(computation.sufficient_outer_sum);
++    result["covariance_before_factorization"] =
++        matrixToPython(computation.covariance_before_factorization);
++    result["covariance_after_factorization"] =
++        matrixToPython(computation.covariance_after_factorization);
++    result["factorization_succeeded_initially"] =
++        computation.factorization_succeeded_initially;
++    result["factorization_succeeded_finally"] =
++        computation.factorization_succeeded_finally;
++    result["regularization_steps"] = computation.regularization_steps;
++    result["regularization_added"] = computation.regularization_added;
++    return result;
++}
++
++py::dict covarianceDiagnosticToPython(
++        const gmm::CovarianceDiagnosticEvent& event) {
++    py::dict result;
++    result["sequence"] = event.sequence;
++    result["frame_index"] = event.frame_index;
++    result["native_insert_index"] = event.frame_index;
++    const char* operation = "transform";
++    if (event.operation == gmm::CovarianceDiagnosticOperation::kBirth) {
++        operation = "birth";
++    } else if (event.operation ==
++               gmm::CovarianceDiagnosticOperation::kFusion) {
++        operation = "fusion";
++    }
++    result["operation"] = operation;
++    result["result"] = snapshotToPython(event.result);
++    py::list sources;
++    for (const auto& source : event.sources) {
++        sources.append(snapshotToPython(source));
++    }
++    result["sources"] = std::move(sources);
++    result["computation"] = event.has_computation
++        ? py::object(covarianceComputationToPython(event.computation))
++        : py::none();
++    result["result_coordinate_frame"] =
++        event.result_is_pre_transform ? "input_camera_pre_transform" : "world";
++    result["depth_source"] = event.depth_source;
++    return result;
++}
++
+ class InstanceMap {
+ public:
+     explicit InstanceMap(const MapConfig& config)
+@@ -596,6 +665,27 @@ public:
+         return result;
+     }
+ 
++    void configureCovarianceDiagnostics(
++            bool enabled, std::uint64_t target_component_id,
++            float minimum_axis_2sigma, std::size_t maximum_events,
++            const std::string& depth_source) {
++        map_->configureCovarianceDiagnostics(
++            enabled, target_component_id, minimum_axis_2sigma,
++            maximum_events, depth_source);
++    }
++
++    py::dict drainCovarianceDiagnostics() {
++        auto drained = map_->drainCovarianceDiagnostics();
++        py::dict result;
++        py::list events;
++        for (const auto& event : drained.events) {
++            events.append(covarianceDiagnosticToPython(event));
++        }
++        result["events"] = std::move(events);
++        result["dropped_events"] = drained.dropped_events;
++        return result;
++    }
++
+     py::list lineageEvents() const {
+         py::list result;
+         for (const auto& event : map_->lineageEvents()) {
+@@ -776,6 +866,14 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+              py::arg("observations"), py::arg("top_k") = 4)
+         .def("component_statistics", &InstanceMap::componentStatistics)
+         .def("byte_accounting", &InstanceMap::byteAccounting)
++        .def("configure_covariance_diagnostics",
++             &InstanceMap::configureCovarianceDiagnostics,
++             py::arg("enabled"), py::arg("target_component_id") = 0,
++             py::arg("minimum_axis_2sigma") = 0.0f,
++             py::arg("maximum_events") = 1024,
++             py::arg("depth_source") = "")
++        .def("drain_covariance_diagnostics",
++             &InstanceMap::drainCovarianceDiagnostics)
+         .def("lineage_events", &InstanceMap::lineageEvents)
+         .def("drain_lineage_events", &InstanceMap::drainLineageEvents)
+         .def("drain_occupied_lineage_events", &InstanceMap::drainOccupiedLineageEvents)
+diff --git a/tests/covariance_diagnostic_test.cpp b/tests/covariance_diagnostic_test.cpp
+new file mode 100644
+index 0000000..a2c17be
+--- /dev/null
++++ b/tests/covariance_diagnostic_test.cpp
+@@ -0,0 +1,340 @@
++#include "gmm_map/map.h"
++
++#include <atomic>
++#include <cmath>
++#include <cstdlib>
++#include <cstring>
++#include <iostream>
++#include <list>
++#include <limits>
++#include <vector>
++
++namespace {
++
++void requireImpl(bool condition, const char* expression, int line) {
++    if (!condition) {
++        std::cerr << "requirement failed at line " << line << ": "
++                  << expression << '\n';
++        std::abort();
++    }
++}
++
++#define require(condition) requireImpl((condition), #condition, __LINE__)
++
++gmm::map_param makeParameters() {
++    gmm::map_param parameters;
++    parameters.num_threads = 1;
++    parameters.track_color = false;
++    parameters.track_intensity = false;
++    parameters.cur_debug_frame = false;
++    parameters.gau_fusion_bd = 2.0f;
++    parameters.gau_rtree_bd = 2.0f;
++    parameters.max_bbox_len = 10.0f;
++    parameters.hell_thresh_squard_oversized_gau = 1.0f;
++    parameters.hell_thresh_squard_free = 1.0f;
++    parameters.hell_thresh_squard_obs = 1.0f;
++    parameters.hell_thresh_squard_min = 1.0f;
++    parameters.gmm_frame_param.gau_bd_scale = 2.0f;
++    return parameters;
++}
++
++gmm::GMMcluster_o* makeOccupied(float x) {
++    auto* cluster = new gmm::GMMcluster_c(false);
++    cluster->is_free = false;
++    cluster->N = 20;
++    cluster->W = 20.0f;
++    cluster->mean << x, 0.0f, 1.0f;
++    cluster->cov_llt.compute(gmm::M::Identity() * 0.01f);
++    cluster->updateBBox(2.0f);
++    return cluster;
++}
++
++void insertOccupied(gmm::GMMMap& map, float x) {
++    std::list<gmm::GMMcluster_o*> free_clusters;
++    std::list<gmm::GMMcluster_o*> occupied_clusters{makeOccupied(x)};
++    occupied_clusters.front()->list_it = occupied_clusters.begin();
++    map.insertGMMsIntoCurrentMap(gmm::Isometry3::Identity(), free_clusters,
++                                 occupied_clusters, 0);
++}
++
++struct MapOwner {
++    std::atomic<bool> update_occupied{true};
++    std::atomic<bool> update_free{true};
++    std::atomic<bool> fuse_across_frames{true};
++    gmm::GMMMap map;
++
++    MapOwner()
++        : map(makeParameters(), &update_occupied, &update_free,
++              &fuse_across_frames) {}
++};
++
++std::vector<gmm::ComponentSnapshot> allOccupied(const gmm::GMMMap& map) {
++    return map.queryComponents(
++        gmm::Rect(gmm::V(-100.0f, -100.0f, -100.0f),
++                  gmm::V(100.0f, 100.0f, 100.0f)),
++        gmm::ComponentKind::kOccupied);
++}
++
++void requireExactSnapshot(const gmm::ComponentSnapshot& first,
++                          const gmm::ComponentSnapshot& second) {
++    require(first.component_id == second.component_id);
++    require(first.kind == second.kind);
++    require(first.measurement_count == second.measurement_count);
++    require(first.mixture_weight == second.mixture_weight);
++    require(std::memcmp(first.mean.data(), second.mean.data(),
++                        sizeof(float) * 3) == 0);
++    require(std::memcmp(first.covariance.data(), second.covariance.data(),
++                        sizeof(float) * 9) == 0);
++}
++
++void requireExactLineage(const gmm::GMMMap& first,
++                         const gmm::GMMMap& second) {
++    const auto first_events = first.lineageEvents();
++    const auto second_events = second.lineageEvents();
++    require(first_events.size() == second_events.size());
++    for (std::size_t index = 0; index < first_events.size(); ++index) {
++        const auto& left = first_events[index];
++        const auto& right = second_events[index];
++        require(left.sequence == right.sequence);
++        require(left.operation == right.operation);
++        require(left.kind == right.kind);
++        require(left.result_id == right.result_id);
++        require(left.sources.size() == right.sources.size());
++        for (std::size_t source = 0; source < left.sources.size(); ++source) {
++            require(left.sources[source].component_id ==
++                    right.sources[source].component_id);
++            require(left.sources[source].evidence_weight ==
++                    right.sources[source].evidence_weight);
++        }
++    }
++}
++
++void testOptInTracePreservesMapAndIdentity() {
++    MapOwner reference;
++    MapOwner traced;
++    traced.map.configureCovarianceDiagnostics(
++        true, gmm::kInvalidComponentId, 0.0f, 8,
++        "synthetic_depth/no_measurement_variance");
++
++    insertOccupied(reference.map, 0.0f);
++    insertOccupied(traced.map, 0.0f);
++    insertOccupied(reference.map, 0.0f);
++    insertOccupied(traced.map, 0.0f);
++
++    const auto reference_components = allOccupied(reference.map);
++    const auto traced_components = allOccupied(traced.map);
++    require(reference_components.size() == 1);
++    require(traced_components.size() == 1);
++    requireExactSnapshot(reference_components.front(), traced_components.front());
++    requireExactLineage(reference.map, traced.map);
++
++    const auto reference_drain =
++        reference.map.drainCovarianceDiagnostics();
++    require(reference_drain.events.empty());
++    require(reference_drain.dropped_events == 0);
++
++    const auto trace = traced.map.drainCovarianceDiagnostics();
++    require(trace.dropped_events == 0);
++    require(trace.events.size() == 5);
++    require(trace.events[0].operation ==
++            gmm::CovarianceDiagnosticOperation::kBirth);
++    require(trace.events[1].operation ==
++            gmm::CovarianceDiagnosticOperation::kTransform);
++    require(trace.events[2].operation ==
++            gmm::CovarianceDiagnosticOperation::kBirth);
++    require(trace.events[3].operation ==
++            gmm::CovarianceDiagnosticOperation::kTransform);
++    require(trace.events[4].operation ==
++            gmm::CovarianceDiagnosticOperation::kFusion);
++    require(trace.events[0].result.component_id == 1);
++    require(trace.events[1].result.component_id == 1);
++    require(trace.events[2].result.component_id == 2);
++    require(trace.events[3].result.component_id == 2);
++    require(trace.events[4].result.component_id == 3);
++    require(trace.events[4].sources.size() == 2);
++    require(trace.events[4].sources[0].component_id == 2);
++    require(trace.events[4].sources[1].component_id == 1);
++    require(trace.events[4].has_computation);
++    require(trace.events[4].computation.measurement_count == 40);
++    require(trace.events[4].computation.regularization_steps == 0);
++    require(trace.events[4].depth_source ==
++            "synthetic_depth/no_measurement_variance");
++    require(trace.events[0].result_is_pre_transform);
++    require(!trace.events[4].result_is_pre_transform);
++    require(traced.map.drainCovarianceDiagnostics().events.empty());
++}
++
++void testTraceCapacityIsBoundedAndReportsDrops() {
++    MapOwner traced;
++    traced.map.configureCovarianceDiagnostics(true, 0, 0.0f, 1, "bounded");
++    insertOccupied(traced.map, 0.0f);
++    insertOccupied(traced.map, 0.0f);
++    const auto trace = traced.map.drainCovarianceDiagnostics();
++    require(trace.events.size() == 1);
++    require(trace.dropped_events == 4);
++    require(trace.events.front().sequence == 1);
++}
++
++void testTargetFilterAndValidation() {
++    MapOwner traced;
++    bool rejected = false;
++    try {
++        traced.map.configureCovarianceDiagnostics(
++            true, 0, std::nanf(""), 1, "invalid");
++    } catch (const std::invalid_argument&) {
++        rejected = true;
++    }
++    require(rejected);
++
++    traced.map.configureCovarianceDiagnostics(true, 3, 0.0f, 4, "target");
++    insertOccupied(traced.map, 0.0f);
++    insertOccupied(traced.map, 0.0f);
++    const auto trace = traced.map.drainCovarianceDiagnostics();
++    require(trace.events.size() == 1);
++    require(trace.events.front().result.component_id == 3);
++    require(trace.events.front().operation ==
++            gmm::CovarianceDiagnosticOperation::kFusion);
++}
++
++void testLargeCoordinateFloatMomentFailureIsObservable() {
++    // A deliberately ill-conditioned, supported-point example. It demonstrates
++    // the existing float raw-moment cancellation mechanism; it is not a claim
++    // that the outdoor tail has this coordinate scale.
++    gmm::V sum = gmm::V::Zero();
++    gmm::M outer_sum = gmm::M::Zero();
++    for (int index = 0; index < 14; ++index) {
++        const float t = static_cast<float>(index) - 6.5f;
++        gmm::V point;
++        point << 10000.0f + 0.001f * t,
++                 10000.0f + 0.001f * (std::fmod(t * 3.0f, 7.0f) - 3.0f),
++                 10000.0f + 0.001f * (std::fmod(t * 5.0f, 11.0f) - 5.0f);
++        sum += point;
++        outer_sum += point * point.transpose();
++    }
++    gmm::GMMcluster_o cluster;
++    cluster.is_free = false;
++    cluster.N = 14;
++    cluster.W = 14.0f;
++    gmm::CovarianceComputation computation;
++    cluster.updateMeanAndCovFromIntermediateParams(
++        false, sum, outer_sum, false, &computation);
++    require(computation.measurement_count == 14);
++    require(computation.sufficient_sum == sum);
++    require(computation.sufficient_outer_sum == outer_sum);
++    require(computation.covariance_before_factorization.allFinite());
++    require(computation.covariance_after_factorization.allFinite());
++    require(computation.regularization_steps > 0);
++    require(computation.regularization_added > 1.0f);
++    require(cluster.Cov() == computation.covariance_after_factorization);
++}
++
++void testRotationNumericalIssueIsRegularized() {
++    gmm::M covariance;
++    covariance <<
++        196.88870239257812f, 18.349536895751953f, 210.13027954101562f,
++        18.349536895751953f, 1.7105768918991089f, 19.588655471801758f,
++        210.13027954101562f, 19.588655471801758f, 224.31935119628906f;
++    const std::vector<gmm::M> rotations = {
++        (gmm::M() <<
++            0.1881828606f, 0.0515557863f, -0.9807800055f,
++            0.0019194048f, 0.9986004233f, 0.0528608263f,
++            0.9821324944f, -0.0118299909f, 0.1878198534f).finished(),
++        (gmm::M() <<
++            -0.9807800055f, 0.0515557863f, -0.1881828606f,
++            0.0528608263f, 0.9986004233f, -0.0019194048f,
++            0.1878198534f, -0.0118299909f, -0.9821324944f).finished(),
++        (gmm::M() <<
++            -0.1881828606f, 0.0515557863f, 0.9807800055f,
++            -0.0019194048f, 0.9986004233f, -0.0528608263f,
++            -0.9821324944f, -0.0118299909f, -0.1878198534f).finished(),
++        (gmm::M() <<
++            0.9807800055f, 0.0515557863f, 0.1881828606f,
++            -0.0528608263f, 0.9986004233f, 0.0019194048f,
++            -0.1878198534f, -0.0118299909f, 0.9821324944f).finished(),
++    };
++    bool reproduced_initial_failure = false;
++    for (const auto& rotation : rotations) {
++        gmm::GMMcluster_o cluster;
++        cluster.is_free = false;
++        cluster.N = 14;
++        cluster.W = 14.0f;
++        cluster.mean << 11.86189379f, 1.14822810f, 12.74374499f;
++        cluster.cov_llt.compute(covariance);
++        require(cluster.cov_llt.info() == Eigen::Success);
++        gmm::Isometry3 pose = gmm::Isometry3::Identity();
++        pose.linear() = rotation;
++        gmm::CovarianceComputation computation;
++        cluster.transformMeanAndCov(pose, &computation);
++        require(computation.factorization_succeeded_finally);
++        require(cluster.cov_llt.info() == Eigen::Success);
++        require(cluster.Cov().allFinite());
++        if (!computation.factorization_succeeded_initially) {
++            reproduced_initial_failure = true;
++            require(computation.regularization_steps > 0);
++            Eigen::SelfAdjointEigenSolver<gmm::M> solver(cluster.Cov());
++            require(solver.info() == Eigen::Success);
++            require(solver.eigenvalues().minCoeff() > -1.0e-4f);
++            // Rotation plus the minimal diagonal repair cannot inflate the
++            // supported covariance by orders of magnitude.
++            require(solver.eigenvalues().maxCoeff() < 500.0f);
++        }
++    }
++    require(reproduced_initial_failure);
++}
++
++void testSuccessfulTransformMatchesUncheckedFactorizationExactly() {
++    gmm::GMMcluster_o cluster;
++    cluster.is_free = true;
++    cluster.N = 0;
++    cluster.W = 10.0f;
++    cluster.mean << 1.0f, 2.0f, 3.0f;
++    gmm::M covariance = gmm::M::Zero();
++    covariance.diagonal() << 0.1f, 0.2f, 0.3f;
++    cluster.cov_llt.compute(covariance);
++    gmm::Isometry3 pose = gmm::Isometry3::Identity();
++    pose.linear() = Eigen::AngleAxisf(0.37f, gmm::V(0.2f, 0.3f, 0.9f).normalized())
++                        .toRotationMatrix();
++    pose.translation() << 4.0f, 5.0f, 6.0f;
++    const gmm::M rotated =
++        pose.rotation() * cluster.Cov() * pose.rotation().transpose();
++    Eigen::LLT<gmm::M> unchecked;
++    unchecked.compute(rotated);
++    require(unchecked.info() == Eigen::Success);
++    const gmm::M expected = unchecked.reconstructedMatrix();
++    gmm::CovarianceComputation computation;
++    cluster.transformMeanAndCov(pose, &computation);
++    require(computation.factorization_succeeded_initially);
++    require(computation.regularization_steps == 0);
++    require(std::memcmp(cluster.Cov().data(), expected.data(),
++                        sizeof(float) * 9) == 0);
++}
++
++void testNonfiniteCovarianceFailsInsteadOfRetryingForever() {
++    gmm::GMMcluster_o cluster;
++    cluster.is_free = false;
++    cluster.N = 14;
++    cluster.W = 14.0f;
++    gmm::M outer_sum = gmm::M::Identity();
++    outer_sum(0, 0) = std::numeric_limits<float>::quiet_NaN();
++    bool rejected = false;
++    try {
++        cluster.updateMeanAndCovFromIntermediateParams(
++            false, gmm::V::Zero(), outer_sum);
++    } catch (const std::runtime_error&) {
++        rejected = true;
++    }
++    require(rejected);
++}
++
++}  // namespace
++
++int main() {
++    testOptInTracePreservesMapAndIdentity();
++    testTraceCapacityIsBoundedAndReportsDrops();
++    testTargetFilterAndValidation();
++    testLargeCoordinateFloatMomentFailureIsObservable();
++    testRotationNumericalIssueIsRegularized();
++    testSuccessfulTransformMatchesUncheckedFactorizationExactly();
++    testNonfiniteCovarianceFailsInsteadOfRetryingForever();
++    return 0;
++}
+-- 
+2.25.1
+

@@ -1,0 +1,27 @@
+From 653182772feb738cfb9ce56b052f868782d46f7a Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 11 Aug 2026 12:07:23 +0000
+Subject: [PATCH 2/2] Fix ConceptFusion output size initialization
+
+
+diff --git a/rayfronts/image_encoders/conceptfusion.py b/rayfronts/image_encoders/conceptfusion.py
+index 3b17c97..2e217b4 100644
+--- a/rayfronts/image_encoders/conceptfusion.py
++++ b/rayfronts/image_encoders/conceptfusion.py
+@@ -143,7 +143,10 @@ class ConceptFusionEncoder(LangSpatialGlobalImageEncoder):
+ 
+       outfeat = outfeat.unsqueeze(0).float()  # interpolate is not implemented for float yet in pytorch
+       outfeat = outfeat.permute(0, 3, 1, 2)  # 1, H, W, feat_dim -> 1, feat_dim, H, W
+-      outfeat = torch.nn.functional.interpolate(outfeat, [self.out_height, self.out_width], mode="nearest")
++      # Preserve the input image resolution.  The released encoder never
++      # initializes ``out_height``/``out_width``; H and W are the exact target
++      # dimensions already captured at this function's entry.
++      outfeat = torch.nn.functional.interpolate(outfeat, [H, W], mode="nearest")
+       outfeat = outfeat.permute(0, 2, 3, 1)  # 1, feat_dim, H, W --> 1, H, W, feat_dim
+       outfeat = torch.nn.functional.normalize(outfeat, dim=-1)
+ 
+@@ -172,4 +175,3 @@ class ConceptFusionEncoder(LangSpatialGlobalImageEncoder):
+   @override
+   def get_nearest_size(self, h, w):
+     return h,w
+-

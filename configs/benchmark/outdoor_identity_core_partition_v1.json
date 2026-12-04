@@ -1,0 +1,17 @@
+{
+  "schema": "outdoor_identity_core_partition_dev_v1",
+  "seed": 0,
+  "core_partition": {
+    "enabled": true,
+    "minimum_components": 2,
+    "minimum_component_fraction": 0.05,
+    "maximum_dominant_purity": 0.70,
+    "maximum_entities": 8,
+    "minimum_child_points": 5,
+    "relative_distance_margin": 0.15
+  },
+  "conditions": {"U11": "U7", "U12": "U10"},
+  "scenes": ["kitti360", "semantickitti", "Downtown", "Gascola", "SeasonalForestAutumn"],
+  "acceptance": "Complete fixed trajectories, same policy all scenes. Versus own source, semantics must be bitwise identical; KITTI AP25/AP50 and SK matched mIoU/F1@25/F1@50 must not decrease. Also report versus U7 and all available same-protocol baselines. No posthoc gate relaxation.",
+  "scope": "Full-trajectory frozen causal-evidence decoder ablation, not a new online run or realtime claim. Tartan instance GT unavailable; semantic reuse only with exact prediction-array proof. Single seed deterministic development, not significance."
+}

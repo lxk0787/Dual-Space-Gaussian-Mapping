@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v25_responsibility_decoder",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v24_fractional_responsibility.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "changes": {
+    "component_weight_mode": "responsibility_confidence",
+    "decode_score_mode": "occupancy_support",
+    "score": "log(mean component identity responsibility) - 0.5 * Mahalanobis distance squared"
+  },
+  "mechanism": {
+    "identity_distribution": "sparse, reversible, independent-view categorical evidence at contested surface cells",
+    "component_confidence": "identity mass divided by pre-responsibility geometric confidence mass",
+    "object_size_prior": false,
+    "semantic_feature_per_gaussian": false,
+    "free_gaussian_identity_or_semantic_evidence": false
+  },
+  "scientific_boundary": {
+    "tuned_on": ["office0"],
+    "not_tuned_on": ["office1", "room0", "room1", "Replica aggregate", "ScanNet aggregate"],
+    "frozen_inputs": ["RGB-D", "GT pose", "CropFormer", "depth segmentation", "OVI association", "view coverage", "SigLIP", "evaluation surface", "evaluation code"]
+  }
+}

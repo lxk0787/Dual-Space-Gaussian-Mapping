@@ -1,0 +1,188 @@
+From f26b2f35fbff9a641e06c6ba404bba6b65f1c686 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 4 Aug 2026 02:18:59 +0000
+Subject: [PATCH] feat: insert instance-bound boundary Gaussians
+
+---
+ include/gmm_map/map.h        |  7 +++++
+ src/gmm_map/map.cpp          | 27 +++++++++++++++++
+ src/python/bindings.cpp      | 58 ++++++++++++++++++++++++++++++++++++
+ tests/python_binding_test.py | 20 +++++++++++++
+ 4 files changed, 112 insertions(+)
+
+diff --git a/include/gmm_map/map.h b/include/gmm_map/map.h
+index 16d52bd..f62a4ff 100644
+--- a/include/gmm_map/map.h
++++ b/include/gmm_map/map.h
+@@ -49,6 +49,13 @@ namespace gmm {
+         int measurement_count = 1;
+         FP mixture_weight = 1;
+         FP boundary_strength = 1;
++        // Optional instance evidence is attached before insertion/fusion so
++        // the normal lineage path migrates it deterministically.  ID zero
++        // keeps the existing geometry-only boundary-component behavior.
++        InstanceId instance_id = kInvalidInstanceId;
++        double instance_weight = 0.0;
++        std::uint64_t instance_observations = 0;
++        std::size_t instance_top_k = 4;
+     };
+ 
+     // Objects used for visualization
+diff --git a/src/gmm_map/map.cpp b/src/gmm_map/map.cpp
+index f6ce336..2e7ecda 100644
+--- a/src/gmm_map/map.cpp
++++ b/src/gmm_map/map.cpp
+@@ -1574,6 +1574,18 @@ namespace gmm {
+                     throw std::invalid_argument(
+                         "invalid boundary occupied component");
+                 }
++                if (
++                    (input.instance_id == kInvalidInstanceId &&
++                     (input.instance_weight != 0.0 ||
++                      input.instance_observations != 0)) ||
++                    (input.instance_id != kInvalidInstanceId &&
++                     (!std::isfinite(input.instance_weight) ||
++                      input.instance_weight <= 0.0 ||
++                      input.instance_observations == 0 ||
++                      input.instance_top_k == 0))) {
++                    throw std::invalid_argument(
++                        "invalid boundary component instance evidence");
++                }
+                 Eigen::LLT<M> decomposition(input.covariance);
+                 if (decomposition.info() != Eigen::Success) {
+                     throw std::invalid_argument(
+@@ -1594,9 +1606,24 @@ namespace gmm {
+                     component_api_lock_);
+                 occupied_boundary_strength_[component_id] =
+                     input.boundary_strength;
++                if (input.instance_id != kInvalidInstanceId) {
++                    auto evidence = occupied_instance_evidence_.emplace(
++                        component_id,
++                        SparseInstanceEvidence(
++                            ComponentKind::kOccupied, input.instance_top_k));
++                    evidence.first->second.add(
++                        input.instance_id, input.instance_weight,
++                        input.instance_observations);
++                }
+             }
+         } catch (...) {
+             for (auto* cluster : occupied) {
++                {
++                    const std::lock_guard<std::mutex> component_lock(
++                        component_api_lock_);
++                    occupied_boundary_strength_.erase(cluster->component_id);
++                    occupied_instance_evidence_.erase(cluster->component_id);
++                }
+                 retireComponentIdentity(cluster);
+                 delete cluster;
+             }
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 3672601..7261a99 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -360,6 +360,59 @@ public:
+         map_->insertBoundaryOccupiedComponents(components);
+     }
+ 
++    void addInstanceDetailComponents(
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& means,
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& covariances,
++        const py::array_t<int,
++            py::array::c_style | py::array::forcecast>& counts,
++        const py::array_t<std::uint64_t,
++            py::array::c_style | py::array::forcecast>& instance_ids,
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& evidence_weights,
++        const py::array_t<std::uint64_t,
++            py::array::c_style | py::array::forcecast>& observations,
++        std::size_t top_k) {
++        const auto means_view = means.unchecked<2>();
++        const auto covariance_view = covariances.unchecked<3>();
++        const auto counts_view = counts.unchecked<1>();
++        const auto ids_view = instance_ids.unchecked<1>();
++        const auto weights_view = evidence_weights.unchecked<1>();
++        const auto observations_view = observations.unchecked<1>();
++        const auto size = means_view.shape(0);
++        if (means_view.shape(1) != 3 ||
++            covariance_view.shape(1) != 3 ||
++            covariance_view.shape(2) != 3 ||
++            covariance_view.shape(0) != size || counts_view.shape(0) != size ||
++            ids_view.shape(0) != size || weights_view.shape(0) != size ||
++            observations_view.shape(0) != size || top_k == 0) {
++            throw std::invalid_argument(
++                "instance detail components require aligned N-row arrays and positive top-K");
++        }
++        std::vector<gmm::BoundaryOccupiedComponentInput> components;
++        components.reserve(static_cast<std::size_t>(size));
++        for (py::ssize_t index = 0; index < size; ++index) {
++            gmm::BoundaryOccupiedComponentInput component;
++            component.measurement_count = counts_view(index);
++            component.mixture_weight = static_cast<float>(counts_view(index));
++            component.instance_id = ids_view(index);
++            component.instance_weight = weights_view(index);
++            component.instance_observations = observations_view(index);
++            component.instance_top_k = top_k;
++            for (int row = 0; row < 3; ++row) {
++                component.mean(row) = means_view(index, row);
++                for (int column = 0; column < 3; ++column) {
++                    component.covariance(row, column) =
++                        covariance_view(index, row, column);
++                }
++            }
++            components.push_back(std::move(component));
++        }
++        py::gil_scoped_release release;
++        map_->insertBoundaryOccupiedComponents(components);
++    }
++
+     py::dict componentStatistics() const {
+         const auto statistics = map_->componentStatistics();
+         py::dict result;
+@@ -533,6 +586,11 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+              py::arg("component_id"), py::arg("strength"))
+         .def("add_boundary_components", &InstanceMap::addBoundaryComponents,
+              py::arg("means"), py::arg("covariances"), py::arg("counts"))
++        .def("add_instance_detail_components",
++             &InstanceMap::addInstanceDetailComponents,
++             py::arg("means"), py::arg("covariances"), py::arg("counts"),
++             py::arg("instance_ids"), py::arg("evidence_weights"),
++             py::arg("observations"), py::arg("top_k") = 4)
+         .def("component_statistics", &InstanceMap::componentStatistics)
+         .def("byte_accounting", &InstanceMap::byteAccounting)
+         .def("lineage_events", &InstanceMap::lineageEvents)
+diff --git a/tests/python_binding_test.py b/tests/python_binding_test.py
+index cbe8c98..bc692ca 100644
+--- a/tests/python_binding_test.py
++++ b/tests/python_binding_test.py
+@@ -88,6 +88,26 @@ detail_components = all_components(detail_map, True)
+ assert len(detail_components) == 1
+ assert detail_components[0]["boundary_strength"] == 1.0
+ 
++instance_detail_map = gmmap_cpp.InstanceMap(config)
++instance_detail_map.add_instance_detail_components(
++    np.array([[0.0, 0.0, 2.0], [1.0, 0.0, 2.0]], dtype=np.float32),
++    np.array([np.eye(3, dtype=np.float32) * 0.01] * 2),
++    np.array([8, 12], dtype=np.int32),
++    np.array([17, 23], dtype=np.uint64),
++    np.array([2.5, 4.0], dtype=np.float32),
++    np.array([2, 3], dtype=np.uint64),
++    top_k=4,
++)
++instance_details = all_components(instance_detail_map, True)
++assert len(instance_details) == 2
++detail_evidence = {
++    next(iter(component["instance_evidence"])): component["instance_evidence"]
++    for component in instance_details
++}
++assert detail_evidence[17][17] == (2.5, 2)
++assert detail_evidence[23][23] == (4.0, 3)
++assert all(component["boundary_strength"] == 1.0 for component in instance_details)
++
+ cuda_config = gmmap_cpp.MapConfig()
+ cuda_config.use_cuda = True
+ if not gmmap_cpp.cuda_build:
+-- 
+2.25.1
+

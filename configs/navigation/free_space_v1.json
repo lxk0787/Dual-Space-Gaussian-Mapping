@@ -1,0 +1,27 @@
+{
+  "schema": "offline_ellipsoid_navigation_development_v1",
+  "scenes": ["office0", "room0", "kitti360-0000", "semantickitti-0008"],
+  "mapping_seed": 0,
+  "planning_seeds": [0, 1, 2],
+  "queries_per_scene_seed": 12,
+  "robot_semiaxes_m": [0.12, 0.10, 0.08],
+  "robot_model": "fixed world orientation ellipsoid, holonomic translation, no dynamics",
+  "occupied_sigma": 2.0,
+  "free_sigma": 2.0,
+  "collision_outer_bound": "portfolio",
+  "query_families": ["trajectory", "supported_free_centers"],
+  "local_outdoor_radius_m": 18.0,
+  "outdoor_prefix_selected_frames": 100,
+  "roadmap_nodes": 500,
+  "roadmap_neighbors": 16,
+  "path_audit_step_m": 0.02,
+  "minimum_endpoint_distance_m": 0.5,
+  "retrieval_queries": {
+    "office0": ["sofa", "office chair", "computer monitor", "potted plant"],
+    "room0": ["sofa", "television", "chair", "lamp"],
+    "kitti360-0000": ["parked car", "tree", "traffic sign", "building"],
+    "semantickitti-0008": ["parked car", "tree", "truck", "sidewalk"]
+  },
+  "evaluation_scope": "frozen final-map local navigation development, not online exploration or embodied ObjectNav",
+  "selection_policy": "one frozen configuration, no GT for retrieval or planning"
+}

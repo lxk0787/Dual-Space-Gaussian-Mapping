@@ -1,0 +1,16 @@
+{
+  "extends": "semantickitti_outdoor_v57_fastsam_spatial_modes_dev.json",
+  "condition": "v59 default-off geometric evidence gate for experimental FastSAM spatial modes",
+  "evaluation": {
+    "online_instance_graph": {
+      "spatial_mode_partition": {"evidence_gate_enabled": true}
+    }
+  },
+  "protocol": {
+    "change": "Instance-only evidence gate: competing modes must co-occur across committed views and have a real coreset gap; dominant mode retains baseline ID",
+    "parameter_source": "existing online view commitment and spatial coreset geometry only; no ground truth",
+    "existing_numeric_thresholds_changed": false,
+    "gt_used_for_inference": false,
+    "status": "SemanticKITTI08 frames0-99 seed0 development only; run once after code review; not promoted"
+  }
+}

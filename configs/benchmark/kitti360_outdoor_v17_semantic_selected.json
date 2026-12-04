@@ -1,0 +1,22 @@
+{
+  "extends": "kitti360_outdoor_v17_dev.json",
+  "condition": "KITTI-360 sequence-0000 selected v17: query-scale instances plus boundary-gated strong Gaussian context",
+  "status": "selected on sequence 0000 development only; freeze before held-out sequence 0002/0005",
+  "gmmap": {
+    "semantic_graph_refinement": true,
+    "graph_iterations": 3,
+    "graph_alpha": 0.5
+  },
+  "development_record": {
+    "semantic_selection": "five registered map-side ablations; maximize official semantic mIoU then category mIoU, with AP25/AP50 regression gate",
+    "selected_semantic_miou": 0.32460702305406147,
+    "selected_semantic_category_miou": 0.496070457206869,
+    "selected_instance_ap25": 0.5000286063762627,
+    "selected_instance_ap50": 0.062021622655951014,
+    "baseline_semantic_miou": 0.30571385636743126,
+    "baseline_semantic_category_miou": 0.45584348414011305,
+    "baseline_instance_ap25": 0.498989898989899,
+    "baseline_instance_ap50": 0.06734299516908213,
+    "raw_root": "/runs/kitti360-v17-dev/semantic-ablation-v1/strong/seq0000/seed-0"
+  }
+}

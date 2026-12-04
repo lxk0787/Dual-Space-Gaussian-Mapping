@@ -1,0 +1,356 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 03:34:40 +0000
+Subject: [PATCH 01/10] M1: add stable component identity primitives
+
+---
+ CMakeLists.txt                  |  12 +++-
+ include/gmm_map/cluster.h       |   9 +++
+ include/gmm_map/component_api.h |  72 +++++++++++++++++++++
+ src/gmm_map/component_api.cpp   | 108 ++++++++++++++++++++++++++++++++
+ tests/component_api_test.cpp    |  70 +++++++++++++++++++++
+ 5 files changed, 270 insertions(+), 1 deletion(-)
+ create mode 100644 include/gmm_map/component_api.h
+ create mode 100644 src/gmm_map/component_api.cpp
+ create mode 100644 tests/component_api_test.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2b49269..b473df6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,6 +1,7 @@
+ cmake_minimum_required(VERSION 3.19)
+ option(GMMAP_BUILD_CUDA "Build CUDA version" OFF)
+ option(GMMAP_BUILD_EXAMPLES "Build example programs" OFF)
++option(GMMAP_BUILD_TESTS "Build deterministic unit tests" OFF)
+ 
+ if (GMMAP_BUILD_CUDA)
+     set(CMAKE_CUDA_COMPILER /usr/local/cuda/bin/nvcc)
+@@ -38,9 +39,11 @@ list(APPEND GMM_SOURCES
+         include/gmm_map/cluster_ops.h
+         include/gmm_map/commons.h
+         include/gmm_map/cluster.h
++        include/gmm_map/component_api.h
+         include/gmm_map/map.h
+         include/gmm_map/map_param.h
+         src/gmm_map/cluster_serialize.cpp
++        src/gmm_map/component_api.cpp
+         src/gmm_map/map_serialize.cpp
+         src/gmm_map/cluster_ops.cpp
+         src/gmm_map/SPGFExtended.cpp
+@@ -69,6 +72,13 @@ if (GMMAP_BUILD_CUDA)
+             )
+ endif()
+ 
++if (GMMAP_BUILD_TESTS)
++    enable_testing()
++    add_executable(gmm_component_api_test tests/component_api_test.cpp)
++    target_link_libraries(gmm_component_api_test PRIVATE gmm_map)
++    add_test(NAME gmm_component_api_test COMMAND gmm_component_api_test)
++endif()
++
+ # Define visualization sources
+ list(APPEND GMM_VIZ_SOURCES
+         include/gmm_map/Visualization.h
+@@ -219,4 +229,4 @@ if (GMMAP_BUILD_EXAMPLES)
+                 colormap
+                 gmm_map_viz)
+     endif()
+-endif()
+\ No newline at end of file
++endif()
+diff --git a/include/gmm_map/cluster.h b/include/gmm_map/cluster.h
+index db6d258..426ee38 100644
+--- a/include/gmm_map/cluster.h
++++ b/include/gmm_map/cluster.h
+@@ -5,6 +5,7 @@
+ #ifndef GMM_MAPPING_GMMCLUSTERS_H
+ #define GMM_MAPPING_GMMCLUSTERS_H
+ #include "commons.h"
++#include "component_api.h"
+ 
+ #ifdef TRACK_MEM_USAGE_GMM
+ #include "mem_utils/mem_utils.h"
+@@ -50,6 +51,14 @@ namespace gmm {
+         bool has_debug_color = false; // Indicate whether a debug color is assigned
+         Eigen::Matrix<uint8_t, 3, 1> debug_color; // Debug color
+ 
++        // Stable map identity substrate. Unlike list/R-tree pointers and
++        // visualization labels, this value can key persistent instance evidence.
++        ComponentId component_id = kInvalidComponentId;
++
++        ComponentKind componentKind() const noexcept {
++            return is_free ? ComponentKind::kFree : ComponentKind::kOccupied;
++        }
++
+ #ifdef TRACK_MEM_USAGE_GMM
+         GMMcluster_o() : mutil::objTracker(getFreeGaussianName(), freeGaussianSizeInBytes(), 1) {};
+ #endif
+diff --git a/include/gmm_map/component_api.h b/include/gmm_map/component_api.h
+new file mode 100644
+index 0000000..3673b8b
+--- /dev/null
++++ b/include/gmm_map/component_api.h
+@@ -0,0 +1,72 @@
++#ifndef GMM_MAP_COMPONENT_API_H
++#define GMM_MAP_COMPONENT_API_H
++
++#include <cstdint>
++#include <vector>
++
++namespace gmm {
++
++using ComponentId = std::uint64_t;
++constexpr ComponentId kInvalidComponentId = 0;
++
++enum class ComponentKind : std::uint8_t {
++    kOccupied = 0,
++    kFree = 1,
++};
++
++enum class LineageOperation : std::uint8_t {
++    kAdd = 0,
++    kFuse = 1,
++    kRemove = 2,
++};
++
++struct LineageSource {
++    ComponentId component_id = kInvalidComponentId;
++    double evidence_weight = 0.0;
++};
++
++struct LineageEvent {
++    std::uint64_t sequence = 0;
++    LineageOperation operation = LineageOperation::kAdd;
++    ComponentKind kind = ComponentKind::kOccupied;
++    ComponentId result_id = kInvalidComponentId;
++    std::vector<LineageSource> sources;
++};
++
++// Map-owned monotonic IDs are stable across pointer movement and visualization
++// label changes. ID zero is permanently reserved as invalid.
++class ComponentIdAllocator {
++public:
++    explicit ComponentIdAllocator(ComponentId first_id = 1);
++
++    ComponentId allocate();
++    void observe(ComponentId existing_id);
++    ComponentId next() const noexcept;
++
++private:
++    ComponentId next_id_;
++};
++
++// Records structural map changes in deterministic order. Fusion source weights
++// are normalized and sorted by component ID so instance evidence can later be
++// transferred without depending on R-tree traversal order.
++class LineageJournal {
++public:
++    const LineageEvent& recordAdd(ComponentId id, ComponentKind kind);
++    const LineageEvent& recordFuse(ComponentId result_id, ComponentKind kind,
++                                   std::vector<LineageSource> sources);
++    const LineageEvent& recordRemove(ComponentId id, ComponentKind kind);
++
++    const std::vector<LineageEvent>& events() const noexcept;
++    void clear() noexcept;
++
++private:
++    const LineageEvent& append(LineageEvent event);
++
++    std::uint64_t next_sequence_ = 1;
++    std::vector<LineageEvent> events_;
++};
++
++}  // namespace gmm
++
++#endif  // GMM_MAP_COMPONENT_API_H
+diff --git a/src/gmm_map/component_api.cpp b/src/gmm_map/component_api.cpp
+new file mode 100644
+index 0000000..5f99dea
+--- /dev/null
++++ b/src/gmm_map/component_api.cpp
+@@ -0,0 +1,108 @@
++#include "gmm_map/component_api.h"
++
++#include <algorithm>
++#include <cmath>
++#include <limits>
++#include <stdexcept>
++#include <utility>
++
++namespace gmm {
++namespace {
++
++void requireValidId(ComponentId id) {
++    if (id == kInvalidComponentId) {
++        throw std::invalid_argument("component ID zero is reserved as invalid");
++    }
++}
++
++}  // namespace
++
++ComponentIdAllocator::ComponentIdAllocator(ComponentId first_id)
++    : next_id_(first_id) {
++    requireValidId(first_id);
++}
++
++ComponentId ComponentIdAllocator::allocate() {
++    if (next_id_ == std::numeric_limits<ComponentId>::max()) {
++        throw std::overflow_error("component ID space exhausted");
++    }
++    return next_id_++;
++}
++
++void ComponentIdAllocator::observe(ComponentId existing_id) {
++    requireValidId(existing_id);
++    if (existing_id >= next_id_) {
++        if (existing_id == std::numeric_limits<ComponentId>::max()) {
++            throw std::overflow_error("component ID space exhausted");
++        }
++        next_id_ = existing_id + 1;
++    }
++}
++
++ComponentId ComponentIdAllocator::next() const noexcept {
++    return next_id_;
++}
++
++const LineageEvent& LineageJournal::recordAdd(ComponentId id,
++                                               ComponentKind kind) {
++    requireValidId(id);
++    return append({0, LineageOperation::kAdd, kind, id, {}});
++}
++
++const LineageEvent& LineageJournal::recordFuse(
++    ComponentId result_id, ComponentKind kind,
++    std::vector<LineageSource> sources) {
++    requireValidId(result_id);
++    if (sources.size() < 2) {
++        throw std::invalid_argument("fusion requires at least two sources");
++    }
++
++    double total_weight = 0.0;
++    for (const auto& source : sources) {
++        requireValidId(source.component_id);
++        if (!std::isfinite(source.evidence_weight) ||
++            source.evidence_weight <= 0.0) {
++            throw std::invalid_argument(
++                "fusion source weights must be finite and positive");
++        }
++        total_weight += source.evidence_weight;
++    }
++    if (!std::isfinite(total_weight) || total_weight <= 0.0) {
++        throw std::invalid_argument("invalid total fusion source weight");
++    }
++
++    std::sort(sources.begin(), sources.end(),
++              [](const LineageSource& lhs, const LineageSource& rhs) {
++                  return lhs.component_id < rhs.component_id;
++              });
++    for (auto& source : sources) {
++        source.evidence_weight /= total_weight;
++    }
++
++    return append(
++        {0, LineageOperation::kFuse, kind, result_id, std::move(sources)});
++}
++
++const LineageEvent& LineageJournal::recordRemove(ComponentId id,
++                                                  ComponentKind kind) {
++    requireValidId(id);
++    return append({0, LineageOperation::kRemove, kind,
++                   kInvalidComponentId, {{id, 1.0}}});
++}
++
++const std::vector<LineageEvent>& LineageJournal::events() const noexcept {
++    return events_;
++}
++
++void LineageJournal::clear() noexcept {
++    events_.clear();
++    next_sequence_ = 1;
++}
++
++const LineageEvent& LineageJournal::append(LineageEvent event) {
++    event.sequence = next_sequence_++;
++    events_.push_back(std::move(event));
++    return events_.back();
++}
++
++}  // namespace gmm
+diff --git a/tests/component_api_test.cpp b/tests/component_api_test.cpp
+new file mode 100644
+index 0000000..58f8716
+--- /dev/null
++++ b/tests/component_api_test.cpp
+@@ -0,0 +1,70 @@
++#include "gmm_map/cluster.h"
++#include "gmm_map/component_api.h"
++
++#include <cmath>
++#include <cstdlib>
++#include <stdexcept>
++#include <vector>
++
++namespace {
++
++void require(bool condition) {
++    if (!condition) {
++        std::abort();
++    }
++}
++
++}  // namespace
++
++int main() {
++    gmm::ComponentIdAllocator ids;
++    require(ids.allocate() == 1);
++    require(ids.allocate() == 2);
++    ids.observe(41);
++    require(ids.next() == 42);
++    require(ids.allocate() == 42);
++
++    gmm::GMMcluster_o occupied;
++    occupied.component_id = ids.allocate();
++    require(occupied.componentKind() == gmm::ComponentKind::kOccupied);
++    occupied.is_free = true;
++    require(occupied.componentKind() == gmm::ComponentKind::kFree);
++
++    gmm::LineageJournal journal;
++    const auto& add =
++        journal.recordAdd(occupied.component_id, occupied.componentKind());
++    require(add.sequence == 1);
++    require(add.result_id == occupied.component_id);
++
++    const auto& fuse = journal.recordFuse(
++        100, gmm::ComponentKind::kOccupied,
++        {{9, 3.0}, {4, 1.0}, {7, 2.0}});
++    require(fuse.sequence == 2);
++    require(fuse.sources[0].component_id == 4);
++    require(fuse.sources[1].component_id == 7);
++    require(fuse.sources[2].component_id == 9);
++    require(std::abs(fuse.sources[0].evidence_weight - 1.0 / 6.0) < 1e-12);
++    require(std::abs(fuse.sources[1].evidence_weight - 2.0 / 6.0) < 1e-12);
++    require(std::abs(fuse.sources[2].evidence_weight - 3.0 / 6.0) < 1e-12);
++
++    const auto& remove =
++        journal.recordRemove(100, gmm::ComponentKind::kOccupied);
++    require(remove.sequence == 3);
++    require(remove.result_id == gmm::kInvalidComponentId);
++    require(remove.sources.size() == 1);
++    require(remove.sources.front().component_id == 100);
++
++    bool rejected_invalid_fusion = false;
++    try {
++        journal.recordFuse(101, gmm::ComponentKind::kOccupied,
++                           {{1, 1.0}, {2, 0.0}});
++    } catch (const std::invalid_argument&) {
++        rejected_invalid_fusion = true;
++    }
++    require(rejected_invalid_fusion);
++
++    journal.clear();
++    require(journal.events().empty());
++    require(journal.recordAdd(1, gmm::ComponentKind::kFree).sequence == 1);
++    return EXIT_SUCCESS;
++}

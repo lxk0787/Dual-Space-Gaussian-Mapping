@@ -1,0 +1,19 @@
+{
+  "extends": "kitti360_outdoor_v22_appearance_ellipsoid_dev.json",
+  "condition": "v45 development: establish raw-support identity once, transfer same-class IDs to frozen protocol cells",
+  "status": "development candidate only; not a promoted default",
+  "evaluation": {
+    "instance_export_identity": "raw_class_compatible_transfer"
+  },
+  "protocol": {
+    "development_sequence": 0,
+    "selected_frames": "same 87 posed frames from 0:1100:11",
+    "main_projection_k": 5,
+    "main_projection_radius_m": 2.0,
+    "semantic_and_geometry_changes": false,
+    "identity_transfer": "same round-to-grid cell and predicted semantic class; confidence-squared evidence, smallest-ID tie",
+    "gt_used_by_identity_transfer": false,
+    "new_tracking_architecture": false,
+    "heldout_used_for_tuning": false
+  }
+}

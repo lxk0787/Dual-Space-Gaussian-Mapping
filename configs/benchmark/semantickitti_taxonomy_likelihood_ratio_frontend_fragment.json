@@ -1,0 +1,18 @@
+{
+  "fragment": "SemanticKITTI lightweight taxonomy-completion frontend",
+  "segmentation": {
+    "lightweight": {
+      "retain_region_class_scores": true,
+      "fusion_policy": "taxonomy_likelihood_ratio",
+      "minimum_log_likelihood_ratio": 0.6931471805599453
+    }
+  },
+  "protocol": {
+    "fusion_evidence": "candidate and current dense class logits from the same bounded OpenCLIP region score vector",
+    "proposal_routing": "original proposal allow-list union target vocabulary names unreachable by the dense provider",
+    "spatial_scope": "current proposal mask only",
+    "extra_clip_inference_calls": 0,
+    "persistent_dense_or_gaussian_language_features": false,
+    "legacy_default_unchanged": true
+  }
+}

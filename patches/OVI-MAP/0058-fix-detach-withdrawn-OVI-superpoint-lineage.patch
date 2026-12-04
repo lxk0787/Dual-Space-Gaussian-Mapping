@@ -1,0 +1,152 @@
+From 69411a28287e2bbb8c623111e4c55b96c4513c25 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Mon, 24 Aug 2026 01:58:48 +0000
+Subject: [PATCH] fix: detach withdrawn OVI superpoint lineage
+
+---
+ scripts/backend_runtime.py            | 38 ++++++++++++++++
+ scripts/tests/test_backend_runtime.py | 65 +++++++++++++++++++++++++++
+ 2 files changed, 103 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 77251bd..9ceb04e 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -1002,6 +1002,37 @@ class BackendRuntime:
+                     current = following
+                 return parent
+ 
++            # ``frameInstanceAssociations`` already resolves the *current*
++            # C++ superpoint graph.  Its published labels are therefore
++            # authoritative active roots.  The Python lineage table spans
++            # frames and may still point one of those roots through a merge
++            # which OVI has since withdrawn (or whose numeric label has been
++            # reused).  Applying that stale parent aliases two distinct
++            # current OVI instances and used to abort deterministically on
++            # ScanNet scene0378_02.  Detach only roots explicitly active in
++            # the current packet, then apply this frame's merges below.  Raw
++            # sufficient statistics retain their original label keys, so the
++            # operation is reversible and does not rewrite Gaussian evidence.
++            active_current_labels = {
++                int(label)
++                for label, _ in packet.get("label_instance_assignments", ())
++                if int(label) > 0
++            }
++            active_current_labels.update(
++                int(label)
++                for label in packet.get("segment_superpoint_labels", ())
++                if int(label) > 0
++            )
++            stale_parent_detaches = []
++            for label in sorted(active_current_labels):
++                previous_root = resolve_superpoint(label)
++                if previous_root != label:
++                    self._ovi_superpoint_parent[label] = label
++                    stale_parent_detaches.append((label, previous_root))
++            self._ovi_superpoint_detaches = getattr(
++                self, "_ovi_superpoint_detaches", 0
++            ) + len(stale_parent_detaches)
++
+             root_merges = []
+             for source, target in superpoint_merges:
+                 source_root = resolve_superpoint(source)
+@@ -1208,6 +1239,10 @@ class BackendRuntime:
+                     [int(source), int(target)]
+                     for source, target in superpoint_merges
+                 ],
++                "stale_parent_detaches": [
++                    [int(label), int(previous_root)]
++                    for label, previous_root in stale_parent_detaches
++                ],
+                 "partial_split_conflicts": normalized_split_conflicts,
+                 "active_label_assignments": len(
+                     self._ovi_label_to_global_instance
+@@ -1726,6 +1761,9 @@ class BackendRuntime:
+                     self._ovi_association_background_segments
+                 ),
+                 "ovi_association_superpoint_merges": self._ovi_superpoint_merges,
++                "ovi_association_superpoint_detaches": getattr(
++                    self, "_ovi_superpoint_detaches", 0
++                ),
+                 "ovi_association_active_ids": len(set(
+                     self._ovi_to_internal_instance.values()
+                 )),
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 3eb7d8d..a207d98 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -293,6 +293,71 @@ def test_ovi_label_lineage_reassigns_one_superpoint_without_object_merge():
+     assert runtime._ovi_association_split_conflicts == 1
+ 
+ 
++def test_ovi_label_lineage_detaches_withdrawn_historical_superpoint_merge():
++    class ReversibleMergeShadow:
++        def __init__(self):
++            self.index = 0
++
++        def integrate(self, frame):
++            pass
++
++        def frame_instance_associations(self):
++            packets = (
++                {
++                    "segment_superpoint_labels": [102],
++                    "segment_global_instance_ids": [12],
++                    "label_instance_assignments": [(102, 12)],
++                    "superpoint_merges": [(101, 102)],
++                    "instance_redirects": [],
++                    "instance_split_conflicts": [],
++                },
++                {
++                    "segment_superpoint_labels": [101, 102],
++                    "segment_global_instance_ids": [13, 12],
++                    "label_instance_assignments": [(101, 13), (102, 12)],
++                    "superpoint_merges": [],
++                    "instance_redirects": [],
++                    "instance_split_conflicts": [{
++                        "previous_instance_id": 12,
++                        "current_instance_ids": {12, 13},
++                    }],
++                },
++            )
++            packet = packets[self.index]
++            self.index += 1
++            return packet
++
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "common_surface"
++    runtime.gmmap_association_source = "ovi_label_lineage"
++    runtime.backend = AssignedGMMapBackend()
++    runtime._surface_backend = ReversibleMergeShadow()
++    runtime._ovi_to_internal_instance = {}
++    runtime._ovi_superpoint_parent = {}
++    runtime._ovi_label_to_global_instance = {}
++    runtime._ovi_association_frames = 0
++    runtime._ovi_association_redirects = 0
++    runtime._ovi_association_split_conflicts = 0
++    runtime._ovi_association_segments = 0
++    runtime._ovi_association_background_segments = 0
++    runtime._ovi_superpoint_merges = 0
++    runtime._ovi_association_audit = []
++
++    runtime.integrate(SimpleNamespace(frame_id=0))
++    runtime.integrate(SimpleNamespace(frame_id=1))
++
++    labeled = [call for call in runtime.backend.calls if call[0] == "labeled"]
++    assert labeled[0][2:] == ((1,), (102,))
++    assert labeled[1][2:] == ((2, 1), (101, 102))
++    resolvers = [call[1] for call in runtime.backend.calls if call[0] == "resolver"]
++    assert resolvers == [{101: 1, 102: 1}, {101: 2, 102: 1}]
++    assert runtime._ovi_superpoint_detaches == 1
++    assert runtime._ovi_association_audit[-1]["stale_parent_detaches"] == [
++        [101, 102]
++    ]
++
++
+ def test_online_surface_gmm_waits_for_stable_lineage_and_fits_snapshot():
+     class StableSurfaceShadow:
+         def integrate(self, frame):
+-- 
+2.25.1
+

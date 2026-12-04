@@ -1,0 +1,55 @@
+From 1213e6eeca8241966b571971f57b5bcbb3cf9218 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 6 Aug 2026 12:47:18 +0000
+Subject: [PATCH] Expose trusted tentative lineage responsibility decode
+
+---
+ scripts/backend_runtime.py   | 4 ++++
+ scripts/panoptic_mapping_.py | 2 ++
+ 2 files changed, 6 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 707cd6d..b965651 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -141,6 +141,7 @@ class BackendRuntime:
+         gmmap_responsibility_ridge=1.0e-3,
+         gmmap_responsibility_maximum_linear_norm=6.0,
+         gmmap_responsibility_decode_temperature=1.0,
++        gmmap_responsibility_decode_tentative=False,
+         gmmap_responsibility_execute_splits=False,
+         gmmap_responsibility_split_covariance_floor=1.0e-4,
+         gmmap_responsibility_split_max_sigma_m=0.08,
+@@ -421,6 +422,9 @@ class BackendRuntime:
+                     responsibility_decode_temperature=(
+                         gmmap_responsibility_decode_temperature
+                     ),
++                    responsibility_decode_tentative=(
++                        gmmap_responsibility_decode_tentative
++                    ),
+                     responsibility_execute_splits=gmmap_responsibility_execute_splits,
+                     responsibility_split_covariance_floor=(
+                         gmmap_responsibility_split_covariance_floor
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 0f01b83..1f83020 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -204,6 +204,7 @@ def parse_args():
+     parse.add_argument("--gmmap_responsibility_ridge", type=float, default=1.0e-3)
+     parse.add_argument("--gmmap_responsibility_maximum_linear_norm", type=float, default=6.0)
+     parse.add_argument("--gmmap_responsibility_decode_temperature", type=float, default=1.0)
++    parse.add_argument("--gmmap_responsibility_decode_tentative", action="store_true")
+     parse.add_argument("--gmmap_responsibility_execute_splits", action="store_true")
+     parse.add_argument("--gmmap_responsibility_split_covariance_floor", type=float, default=1.0e-4)
+     parse.add_argument("--gmmap_responsibility_split_max_sigma_m", type=float, default=.08)
+@@ -786,6 +787,7 @@ def main(args):
+         gmmap_responsibility_ridge=args.gmmap_responsibility_ridge,
+         gmmap_responsibility_maximum_linear_norm=args.gmmap_responsibility_maximum_linear_norm,
+         gmmap_responsibility_decode_temperature=args.gmmap_responsibility_decode_temperature,
++        gmmap_responsibility_decode_tentative=args.gmmap_responsibility_decode_tentative,
+         gmmap_responsibility_execute_splits=args.gmmap_responsibility_execute_splits,
+         gmmap_responsibility_split_covariance_floor=args.gmmap_responsibility_split_covariance_floor,
+         gmmap_responsibility_split_max_sigma_m=args.gmmap_responsibility_split_max_sigma_m,
+-- 
+2.25.1
+

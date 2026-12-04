@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 07:51:31 +0000
+Subject: [PATCH 10/24] feat: select GMMap CUDA clustering from OVI
+
+---
+ scripts/backend_runtime.py   | 2 ++
+ scripts/panoptic_mapping_.py | 2 ++
+ 2 files changed, 4 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 5e5de33..6b77476 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -84,6 +84,7 @@ class BackendRuntime:
+         lock_threshold=0.20,
+         max_mahalanobis_squared=9.0,
+         gmmap_condition="common_surface",
++        gmmap_use_cuda=False,
+     ):
+         self.backend_name = backend_name
+         self.gmmap_condition = gmmap_condition
+@@ -100,6 +101,7 @@ class BackendRuntime:
+                 intrinsics,
+                 max_depth_m=max_depth_m,
+                 num_threads=num_threads,
++                use_cuda=gmmap_use_cuda,
+                 config=AssociationConfig(
+                     top_k=top_k,
+                     lock_threshold=lock_threshold,
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 7763953..ab26092 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -126,6 +126,7 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_condition", choices=("common_surface", "full_gmmap"),
+         default="common_surface")
++    parse.add_argument("--gmmap_cuda", action="store_true")
+     parse.add_argument("--seed", type=int, default=0)
+     parse.add_argument("--deterministic", action="store_true")
+     parse.add_argument("--vlm_name", type=str, default="siglip-l-16-384")
+@@ -424,6 +425,7 @@ def main(args):
+         lock_threshold=args.gmmap_lock_threshold,
+         max_mahalanobis_squared=args.gmmap_max_mahalanobis_squared,
+         gmmap_condition=args.gmmap_condition,
++        gmmap_use_cuda=args.gmmap_cuda,
+     )
+ 
+     inst_dict = {}

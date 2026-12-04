@@ -1,0 +1,11 @@
+{
+  "extends": "outdoor_unified_u7_geometry_identity_v1.json",
+  "segmentation": {"lightweight": {"structure_taxonomy_policy": "coarse_ontology_v1"}},
+  "provenance": {
+    "candidate": "U13",
+    "hypothesis": "The same lightweight dense source head can supply coarse target names instead of producing unknown on non-keyframes. Exact target names retain priority; fine subclasses still require open-vocabulary evidence.",
+    "registration": "2026-09-20 before candidate scores, same named ontology rule for all three datasets and five full registered trajectories; no U11/U12 partition or U10 sampler.",
+    "acceptance": "Same U8 per-scene nonregression gate versus U7; semantics, fmiou, instances and resources all reported. No posthoc class filtering or scene-specific variant.",
+    "limitation": "Coarse prior, not guaranteed equivalence of dataset annotation ontologies. Keeps source MAP confidence; does not sum superclass posteriors or claim calibration. System/frontend ablation, not pure map-representation comparison."
+  }
+}

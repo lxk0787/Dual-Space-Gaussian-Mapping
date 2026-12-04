@@ -1,0 +1,33 @@
+{
+  "schema": "outdoor-common-environments-v1",
+  "registered_utc": "2026-09-15",
+  "candidate": "U3",
+  "selection_basis": "User-requested common outdoor environments, chosen from previously downloaded held-out scenes before model results; not score selection",
+  "development": ["KITTI-360/0000", "SemanticKITTI/08", "TartanGround/Downtown"],
+  "new_heldout": ["Gascola", "SeasonalForestAutumn"],
+  "retained_history": ["ConstructionSite", "AbandonedCable", "FactoryWeather"],
+  "deferred": {
+    "OldTownSummer": "Raw z class has unresolved semantics; no model run used for this decision",
+    "SeasideTown": "Raw bp class has unresolved semantics; no model run used for this decision"
+  },
+  "source_root": "/data/datasets/tartanground_expansion/extracted",
+  "prepared_root": "/data/datasets/tartanground_common_v1",
+  "palette_source": "/data/datasets/tartanground/seg_rgbs.txt",
+  "runs_root": "/runs/outdoor-common-environments-v1",
+  "partition": "Data_omni",
+  "sequence": "P0000",
+  "camera": "lcam_front",
+  "start": 0,
+  "step": 11,
+  "max_depth_m": 100.0,
+  "label_aliases": {"instancedfoliageactor": "foliage", "treetrunk": "tree trunk"},
+  "label_policy": "One-to-one readable aliases only. Preserve every raw class and ordinal/palette identity. Foliage is an engine placement group, not verified botanical GT; tree and tree trunk remain separate. All systems share this local query adaptation, not an official RayFronts paper split.",
+  "evaluation": "Pinned RayFronts 1m round-grid, k=5, full step11 RGB-D trajectory; mIoU/f-mIoU/mAcc/OA and all per-class counts; absent GT classes handled by the unchanged official code",
+  "persistent_instance_gt": false,
+  "scenes": {
+    "Gascola": {"environment": "rural rough terrain, vegetation, trees and exposed ground", "end": 1224, "expected_frames": 112, "expected_classes": 7},
+    "SeasonalForestAutumn": {"environment": "autumn forest, foliage, rocks and uneven ground", "end": 1588, "expected_frames": 145, "expected_classes": 4}
+  },
+  "comparison": "Reuse validated full KITTI-360, SemanticKITTI and Downtown references. Run RayFronts and FindAnything native mapping on each new scene once, and U3 unchanged. OVI remains explicitly missing until adapted and evaluated; never substitute voxel baseline. Additional algorithms are separate rows.",
+  "limitations": ["Low-cardinality forest taxonomies must not be compared numerically to Downtown's 32-class mIoU", "Seed0 development/transfer results, not multi-seed final main table", "TartanGround instance AP is N/A without persistent 3D instance GT"]
+}

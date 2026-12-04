@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "status": "smoke-validated-awaiting-multiscene-evaluation",
+  "method": "gmmap_ovi_lineage",
+  "preset": "indoor_ovi_label_lineage_v2",
+  "association_owner": "official OVI online LabelVoxel overlap and SemanticInstanceLabelFusion",
+  "evidence_identity": "stable OVI superpoint label",
+  "dynamic_decode": "current OVI label-to-instance mapping resolved at GMMap raycast time",
+  "geometry_representation": "GMMap occupied/free continuous GMM",
+  "evaluation_surface": "OVI common TSDF geometry relabeled exclusively by GMMap",
+  "development_scene": "office0",
+  "diagnostic_scenes": ["office0", "office1", "office2", "room0"],
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "sparse_superpoint_budget_per_gaussian": 8,
+  "invariants": {
+    "cropformer": "official unchanged cache",
+    "ovi_depth_segmentation": "official unchanged",
+    "ovi_online_tracking": "official unchanged",
+    "siglip": "official object-level aggregation",
+    "view_coverage": "official unchanged",
+    "free_gaussian_instance_evidence": false,
+    "gaussian_language_embedding": false,
+    "labelvoxel_final_decode": false,
+    "trackfirst": false,
+    "optimal_transport": false,
+    "graph_propagation": false
+  },
+  "smoke_run": "/runs/ovi-label-lineage-v2-smoke20/gmmap_ovi_lineage/office0/seed-0"
+}

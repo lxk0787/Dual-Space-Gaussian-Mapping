@@ -1,0 +1,95 @@
+From f23295be354a3bf17d8d33518ac441c707d8e2ed Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 11 Sep 2026 13:33:24 +0000
+Subject: [PATCH] fix: audit official singleton mask layout and live object
+ counts
+
+---
+ okvis_apps/src/findanything_gt_rgbd.cpp | 37 +++++++++++++++++++------
+ 1 file changed, 29 insertions(+), 8 deletions(-)
+
+diff --git a/okvis_apps/src/findanything_gt_rgbd.cpp b/okvis_apps/src/findanything_gt_rgbd.cpp
+index 02a4e73..1e749bd 100644
+--- a/okvis_apps/src/findanything_gt_rgbd.cpp
++++ b/okvis_apps/src/findanything_gt_rgbd.cpp
+@@ -25,6 +25,14 @@ struct Observation {
+ };
+ using Frames = std::map<size_t, std::vector<okvis::CameraMeasurement>>;
+ 
++size_t liveObjects(okvis::SubmappingInterface& mapping) {
++  size_t count=0;
++  for (const auto& item : mapping.seSubmapLookup_)
++    if (mapping.objectMap_->containsMap(item.first))
++      count+=mapping.objectMap_->submapObjects(item.first).size();
++  return count;
++}
++
+ // Read-only diagnostics in the adapter, not a change to ObjectMap filtering.
+ // Registered depth means these use the same native pixel grid; the actual
+ // warped-depth/raycast/matching decisions remain entirely in upstream code.
+@@ -32,17 +40,27 @@ void auditMasks(std::ostream& stream, int frameId, const okvis::CameraMeasuremen
+                 float nearPlane, float farPlane) {
+   const auto& masks=m.measurement.deep_learning_data.at("sam_masks");
+   const auto& features=m.measurement.deep_learning_data.at("language_features");
+-  if (masks.shape.size()!=3 || masks.shape[0]<0 || masks.shape[1]<=0 || masks.shape[2]<=0)
+-    throw std::runtime_error("Malformed SAM mask tensor in read-only input audit");
+   const auto& depth=m.measurement.depthImage;
+   const cv::Mat invalid=(depth<nearPlane)|(depth>farPlane);
+   const int minimum=int(0.00049*depth.cols*depth.rows);
+-  stream << "{\"frame_id\":" << frameId << ",\"mask_shape\":["
+-         << masks.shape[0] << ',' << masks.shape[1] << ',' << masks.shape[2]
+-         << "],\"feature_shape\":[";
++  stream << "{\"frame_id\":" << frameId << ",\"mask_shape\":[";
++  for (size_t i=0;i<masks.shape.size();++i) stream << (i?",":"") << masks.shape[i];
++  stream << "],\"feature_shape\":[";
+   for (size_t i=0;i<features.shape.size();++i) stream << (i?",":"") << features.shape[i];
+   stream << "],\"registered_valid_depth_pixels\":" << cv::countNonZero(~invalid)
+-         << ",\"minimum_mask_pixels\":" << minimum << ",\"masks\":[";
++         << ",\"minimum_mask_pixels\":" << minimum;
++  // The verified official TorchScript returns N,H,W,1 (trailing singleton),
++  // which ObjectMap reads with the same H*W stride as a three-axis N,H,W view.
++  const bool knownLayout=masks.shape.size()==3 ||
++      (masks.shape.size()==4 && masks.shape[3]==1);
++  if (!knownLayout || masks.shape[0]<0 || masks.shape[1]<=0 || masks.shape[2]<=0) {
++    // Record unknown/empty layouts without changing the native pipeline. In
++    // particular do not guess a squeeze/reshape or silently discard channels.
++    stream << ",\"supported_mask_layout\":false,\"masks\":[]}\n";
++    if (!stream) throw std::runtime_error("Could not write native mask audit");
++    return;
++  }
++  stream << ",\"supported_mask_layout\":true,\"masks\":[";
+   for (int64_t i=0;i<masks.shape[0];++i) {
+     cv::Mat original(masks.shape[1],masks.shape[2],CV_32FC1,
+         masks.data_ptr.get()+i*masks.shape[1]*masks.shape[2]);
+@@ -196,7 +214,7 @@ int main(int argc, char** argv) {
+     });
+     std::ofstream timing(fs::path(argv[4]) / "timing.csv");
+     std::ofstream maskAudit(fs::path(argv[4]) / "input_mask_audit.jsonl");
+-    timing << "frame_id,network_s,integration_s,latency_s,integrated_observations,objects,submaps,input_audit_s\n";
++    timing << "frame_id,network_s,integration_s,latency_s,integrated_observations,objects,submaps,input_audit_s,live_bookkept_objects\n";
+     for (const auto& o : observations) {
+       const auto start = Clock::now();
+       auto m = load(o, cameraId, width, height);
+@@ -227,15 +245,18 @@ int main(int argc, char** argv) {
+       timing << std::setprecision(10) << o.frameId << ',' << seconds(start,afterNetwork) << ','
+              << seconds(afterNetwork,stop) << ',' << seconds(start,stop) << ',' << integrated << ','
+              << mapping.objectMap_->numberOfObjects() << ',' << mapping.seSubmapLookup_.size() << ','
+-             << seconds(stop,afterAudit) << std::endl;
++             << seconds(stop,afterAudit) << ',' << liveObjects(mapping) << std::endl;
+       std::cout << "completed frame " << o.frameId << " integrated=" << integrated << std::endl;
+     }
+     if (unexpectedCallback) throw std::runtime_error("Unexpected or duplicate VL callback");
++    const auto beforeFinalizeObjects=liveObjects(mapping);
+     mapping.setFinished();
+     mapping.saveAllSubmapMeshes();
+     std::ofstream completion(fs::path(argv[4]) / "completion.json");
+     completion << "{\"status\":\"complete\",\"selected_frames\":" << observations.size()
+                << ",\"objects\":" << mapping.objectMap_->numberOfObjects()
++               << ",\"live_objects_before_finalization\":" << beforeFinalizeObjects
++               << ",\"live_objects_after_finalization\":" << liveObjects(mapping)
+                << ",\"elapsed_including_warmup_export_s\":" << std::chrono::duration<double>(Clock::now()-begin).count()
+                << ",\"pose_source\":\"dataset_gt\",\"slam_estimation\":false,\"async_frame_drops\":0}\n";
+     return 0;
+-- 
+2.25.1
+

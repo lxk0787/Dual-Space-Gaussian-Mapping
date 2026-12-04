@@ -1,0 +1,21 @@
+From 5b8995b99128535faa882ba114ccbfdf66a35fd2 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 11 Sep 2026 08:19:02 +0000
+Subject: [PATCH] feat: expose opt-in max component responsibility decoder
+
+---
+ scripts/panoptic_mapping_.py | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index ef9f789..f2213b7 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -295,6 +295,7 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_lineage_gmm_decode_score_mode",
+         choices=("normalized_likelihood", "occupancy_support",
++                 "max_occupancy_support",
+                  "mahalanobis_support", "max_mahalanobis_support"),
+         default="mahalanobis_support",
+     )

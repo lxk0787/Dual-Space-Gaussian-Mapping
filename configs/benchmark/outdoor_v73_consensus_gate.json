@@ -1,0 +1,25 @@
+{
+  "scope": "Three registered dev scenes, 10 selected observations each. Cached-observation paired GMM mapping gate, not full historical best-system scores.",
+  "native_build": "/runs/gmmap-build-covariance-audit-cuda",
+  "minimum_log_ratio": 0.6931471805599453,
+  "minimum_quality": 0.1,
+  "semantickitti": {
+    "scene": "08", "start": 0, "end": 100, "step": 10,
+    "reference_run": "/runs/outdoor-v72-20260914/async100/seq08/seed-0",
+    "proposals": "/runs/deadline-20260912-outdoor-dev/fastsam-s-full/seq08",
+    "allowed_ids": [10,11,15,18,20,30,31,32]
+  },
+  "kitti360": {
+    "scene": "0000", "start": 0, "end": 243, "step": 11,
+    "reference_run": "/runs/kitti360-v22-instance-dev/appearance-selected-clean/seq0000/seed-0",
+    "proposals": "/runs/outdoor-shared-20260914/proposals-kitti360-r2",
+    "allowed_ids": [24,25,26,27,28,31,32,33]
+  },
+  "tartanground": {
+    "scene": "Downtown", "start": 0, "end": 1100, "step": 110,
+    "reference_run": "/runs/tartanground-outdoor-view-consistency-v17-dev/Downtown/seed-0",
+    "proposals": "/runs/outdoor-shared-20260914/proposals-tartanground",
+    "allowed_names": ["ball","metal barrier","bench","bike rack","box","bus stop","chair","concrete barrier","container","crosswalk signal","door","flag","garbage can","street light","pillar","planter","rock","scaffolding","table","traffic cone","traffic light","trash","trim","umbrella","vehicle"]
+  },
+  "limits": "Same frozen old frontend cache within each paired dataset; no re-running RADSeg/NARADIO. Supplemental B16 consensus is an extra forward in this diagnostic for cached data, not proof of same end-to-end runtime as v72. At most two GPUs. Preserve negative results; no test-aggregate threshold selection."
+}

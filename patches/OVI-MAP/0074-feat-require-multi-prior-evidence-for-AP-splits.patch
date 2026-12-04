@@ -1,0 +1,37 @@
+From 6151d1b6a95837cbdef56974857dc9885693ce4b Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 4 Sep 2026 02:59:33 +0000
+Subject: [PATCH] feat: require multi-prior evidence for AP splits
+
+---
+ scripts/panoptic_mapping_.py | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index f4dc6fc..7ed2a90 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -401,6 +401,10 @@ def parse_args():
+         "--gmmap_fine_reprojection_minimum_part_pixels",
+         type=int, default=100,
+     )
++    parse.add_argument(
++        "--gmmap_fine_reprojection_minimum_distinct_prior_parts",
++        type=int, default=1,
++    )
+     parse.add_argument("--gmmap_sparse_semantic_cache", default=None)
+     parse.add_argument("--gmmap_sparse_semantic_voxel_m", type=float, default=0.04)
+     parse.add_argument(
+@@ -1474,6 +1478,9 @@ def main(args):
+         minimum_part_pixels=(
+             args.gmmap_fine_reprojection_minimum_part_pixels
+         ),
++        minimum_distinct_prior_parts=(
++            args.gmmap_fine_reprojection_minimum_distinct_prior_parts
++        ),
+     )
+     structural_predictions_dir = pjoin(result_dirs['folder'], 'gmmap_structure')
+     fused_entities_dir = pjoin(result_dirs['folder'], 'fused_entities')
+-- 
+2.25.1
+

@@ -1,0 +1,20 @@
+{
+  "extends": "semantickitti_outdoor_v34_object_language_bank_mask_support_dev.json",
+  "condition": "v34 class-evidence cache replay: legacy graph control, no language-bank reconstruction",
+  "input": {
+    "semantic_source": "cached",
+    "prediction_cache": "/runs/semantickitti-v34-mask-crop-language-dev100/seq08/seed-0/frozen_predictions"
+  },
+  "segmentation": {"feature_persistence": "none"},
+  "gmmap": {"graph_update_rule": "legacy"},
+  "protocol": {
+    "development_sequence": 8,
+    "development_frames": {"start": 0, "end": 100, "step": 1},
+    "change": "mapping-only control with frozen class/confidence and eSAM proposals; no new network inference",
+    "object_language_bank_rebuilt": false,
+    "retrieval_evaluated": false,
+    "requires_new_class_prediction_cache": false,
+    "heldout_sequences_used_for_tuning": false,
+    "status": "mapping-only development control; not an end-to-end feature-bank run"
+  }
+}

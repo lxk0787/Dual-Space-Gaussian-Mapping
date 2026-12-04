@@ -1,0 +1,10 @@
+{
+  "extends": "kitti360_outdoor_v17_dev.json",
+  "condition": "KITTI-360 sequence-0000 v17 semantic ablation: compact persistent minority-mode publication",
+  "status": "semantic development candidate; class-agnostic geometric gate; instance decoder and all inputs frozen",
+  "gmmap": {
+    "mode_surface_adaptive_minority": true,
+    "mode_surface_minority_min_mean_weight": 5.0,
+    "mode_surface_minority_max_area_m2": 0.5
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "status": "office0-room0-causal-prototype",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_online_stable_v1",
+  "development_scene": "office0",
+  "confirmation_scene": "room0",
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "identity_owner": "official OVI online superpoint and global-instance fusion",
+  "online_surface": {
+    "source": "current-frame depth points queried against the already-integrated OVI LabelVoxel superpoint layer",
+    "minimum_stable_assignment_frames": 3,
+    "lineage_coreset_voxel_m": 0.01,
+    "resolved_object_cell_deduplication": true,
+    "gmm_snapshot_interval_selected_frames": 50,
+    "final_surface_replacement": false
+  },
+  "gmm": {
+    "component_budget": 2048,
+    "covariance_floor_m": 0.01,
+    "support_sigma": 3.0,
+    "minimum_points_per_component": 8,
+    "split_refinement_steps": 3,
+    "size_exponent": 0.5,
+    "cross_instance_fusion": false
+  },
+  "invariants": {
+    "cropformer": "official unchanged cache",
+    "ovi_depth_segmentation": "official unchanged",
+    "ovi_online_tracking": "official unchanged",
+    "view_coverage": "official unchanged shadow control",
+    "siglip": "official unchanged object-level aggregation",
+    "native_free_gaussian_instance_evidence": false,
+    "gaussian_language_embedding": false,
+    "labelvoxel_final_decode": false,
+    "final_batch_surface_fit": false
+  },
+  "interpretation": "causal prototype; periodic batch snapshots are online but not yet an incremental constant-time mixture update"
+}

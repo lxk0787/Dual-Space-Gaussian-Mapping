@@ -1,0 +1,69 @@
+{
+  "track_first_v1": {
+    "description": "causal geometry-only identity; partition decode does not influence association",
+    "track_first_enabled": true,
+    "track_first_window": 5,
+    "track_first_affinity": {
+      "component": 0.35,
+      "depth_consistent_reprojection": 0.35,
+      "native_evidence": 0.20,
+      "aabb_coverage": 0.10,
+      "minimum_independent_cues": 2
+    },
+    "reversible_partitions_enabled": false
+  },
+  "track_first_adaptive_partition_v1": {
+    "description": "committed-track-only multi-modal decode children",
+    "track_first_enabled": true,
+    "track_first_window": 5,
+    "track_first_affinity": {
+      "component": 0.35,
+      "depth_consistent_reprojection": 0.35,
+      "native_evidence": 0.20,
+      "aabb_coverage": 0.10,
+      "minimum_independent_cues": 2
+    },
+    "reversible_partitions_enabled": true,
+    "partition_activation_observations": 3,
+    "partition_decode_min_likelihood": 0.35,
+    "partition_override_margin": 0.05,
+    "partition_mode_hellinger_max": 0.35,
+    "partition_mode_gap_m": 0.04,
+    "partition_activation_likelihood_ratio": 1.25
+  },
+  "schema_version": 1,
+  "status": "implementation-validated; scene evaluation intentionally pending",
+  "method": "gmmap_struct_confidence",
+  "preset": "indoor_reversible_partition_v1",
+  "condition": "common_surface",
+  "development_scenes": ["office0", "room0"],
+  "locked_evaluation_scenes": ["office1", "office2", "room1"],
+  "frames": {"start": 0, "end": 200, "step": 1},
+  "seeds": [0],
+  "controlled_inputs": {
+    "rgb_depth_pose": "frozen OVI cache",
+    "cropformer": "frozen OVI cache",
+    "vlm": "siglip-l-16-384",
+    "evaluation_surface": "OVI common TSDF surface; labels cannot flow back"
+  },
+  "evidence_partition": {
+    "activation_observations": 3,
+    "rollback_contradictions": 3,
+    "max_children_per_parent": 4,
+    "max_total_active_children": 4096,
+    "maximum_sigma_m": 0.08,
+    "support_sigma": 2.0,
+    "decode_min_likelihood": 0.35,
+    "override_margin": 0.05
+  },
+  "fusion": {
+    "policy": "confidence_gated",
+    "minimum_support": 0.25,
+    "minimum_joint": 0.45,
+    "split_joint": 0.55,
+    "split_combined_coverage": 0.70,
+    "boundary_band_pixels": 3,
+    "expansion_support": 0.45,
+    "maximum_expansion_ratio": 1.20
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "extends": "semantickitti_outdoor_v27_lightweight_frontend_dev.json",
+  "condition": "SemanticKITTI lightweight hybrid semantics with one global organized-view fusion per sensor frame",
+  "gmmap": {
+    "geometry_view_batch_fusion": true
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "performance_change": "four sector SPGF results are transformed first and fused into the global map once",
+    "heldout_sequences_used_for_tuning": false
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "extends": "kitti360_outdoor_v17_semantic_selected.json",
+  "condition": "KITTI-360 sequence-0000 development: v17 strong graph plus native support-AABB semantic association",
+  "status": "sequence 0000 development only; support-aware association gate before any held-out run",
+  "gmmap": {
+    "semantic_candidate_strategy": "support_aabb",
+    "semantic_candidate_cell_m": 1.0,
+    "semantic_candidate_max_cells_per_component": 512
+  },
+  "development_record": {
+    "single_mechanism_change": "augment mean top-8 candidates with occupied native support AABBs; likelihood, evidence, graph and surface protocol remain frozen",
+    "acceptance": "reduce frame-level unassigned observations by at least 20% relative without semantic mIoU, AP25 or AP50 regression above 0.01",
+    "reference_run": "/runs/kitti360-v17-dev/semantic-ablation-v1/strong/seq0000/seed-0"
+  }
+}

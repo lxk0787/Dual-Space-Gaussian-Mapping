@@ -1,0 +1,18 @@
+{
+  "extends": "outdoor_unified_u1_v1.json",
+  "condition": "U2 frontend taxonomy repair: proposal-independent full-vocabulary local competition; geometry and tracking unchanged",
+  "status": "development candidate; not promoted or a replacement for frozen U1 results",
+  "segmentation": {
+    "lightweight": {
+      "fusion_policy": "local_open_vocabulary_likelihood_ratio",
+      "local_support_policy": "image_domain",
+      "local_parent_taxonomy": null,
+      "recent_fine_support": null
+    }
+  },
+  "provenance": {
+    "candidate": "U2",
+    "selection": "Structural reachability fix before new accuracy results; unchanged ln2/0.1 gates and encoder weights",
+    "limitations": "Dense semantic evidence is still keyframe-only. Potential reachability does not prove recognition or final map retention. No new semantic instances are fabricated."
+  }
+}

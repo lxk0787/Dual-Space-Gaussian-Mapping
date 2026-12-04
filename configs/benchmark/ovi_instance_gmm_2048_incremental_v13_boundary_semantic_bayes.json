@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v13_boundary_semantic_bayes",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v12_hard_seed_soft_budget.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "changes": {
+    "semantic_frontend": "frozen RADSeg top-2 cache",
+    "decode_policy": "confidence_bayes",
+    "minimum_spatial_support": 0.55,
+    "minimum_local_posterior": 0.5,
+    "local_vs_ovi_base_bayes_factor": 5.0
+  },
+  "scientific_boundary": {
+    "identity_owner": "official OVI online superpoint and global-instance fusion",
+    "object_semantic_prior": "OVI object-level SigLIP unchanged",
+    "local_semantic_evidence": "top-2 class IDs, scalar confidence and 3D sufficient statistics only",
+    "dense_or_high_dimensional_feature_persistence": false,
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "comparison_label": "cross-frontend semantic hybrid; not a representation-only ablation",
+    "not_tuned_on": [
+      "room0",
+      "office1",
+      "Replica aggregate",
+      "ScanNet aggregate"
+    ]
+  }
+}

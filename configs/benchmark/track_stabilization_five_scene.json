@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "protocol_label": "five-scene seed-0 diagnostic; locked-v1 selected on office0/room0 only",
+  "scenes": {
+    "office0": {
+      "split": "development",
+      "ovi": "/runs/replica-formal-accuracy/office0/ovi_tsdf/office0/seed-0",
+      "current": "/runs/gmmap-indoor-dev/adaptive-assoc-full200-locked/gmmap_common/office0/seed-0",
+      "stable": "/runs/gmmap-track-stabilization/locked-v1/office0/seed-0",
+      "gmm": "/runs/gmmap-track-stabilization/gmm-2048-v1/office0/seed-0/stable_track_gmm/budget-002048"
+    },
+    "room0": {
+      "split": "development",
+      "ovi": "/runs/replica-formal-accuracy/room0/ovi_tsdf/room0/seed-0",
+      "current": "/runs/gmmap-indoor-dev/adaptive-assoc-extra200-locked/room0_run/gmmap_common/room0/seed-0",
+      "stable": "/runs/gmmap-track-stabilization/locked-v1/room0/seed-0",
+      "gmm": "/runs/gmmap-track-stabilization/gmm-2048-v1/room0/seed-0/stable_track_gmm/budget-002048"
+    },
+    "office2": {
+      "split": "diagnostic",
+      "ovi": "/runs/replica-formal-accuracy/office2/ovi_tsdf/office2/seed-0",
+      "current": "/runs/gmmap-indoor-dev/adaptive-assoc-extra200-locked/office2_run/gmmap_common/office2/seed-0",
+      "stable": "/runs/gmmap-track-stabilization/locked-v1/office2/seed-0",
+      "gmm": "/runs/gmmap-track-stabilization/gmm-2048-v1/office2/seed-0/stable_track_gmm/budget-002048"
+    },
+    "office1": {
+      "split": "locked-validation",
+      "ovi": "/runs/replica-formal-accuracy/office1/ovi_tsdf/office1/seed-0",
+      "current": "/runs/gmmap-track-stabilization/source-adaptive-locked-v1/office1_run/gmmap_common/office1/seed-0",
+      "stable": "/runs/gmmap-track-stabilization/locked-v1/office1/seed-0",
+      "gmm": "/runs/gmmap-track-stabilization/gmm-2048-v1/office1/seed-0/stable_track_gmm/budget-002048"
+    },
+    "room1": {
+      "split": "locked-validation",
+      "ovi": "/runs/replica-formal-accuracy/room1/ovi_tsdf/room1/seed-0",
+      "current": "/runs/gmmap-track-stabilization/source-adaptive-locked-v1/room1_run/gmmap_common/room1/seed-0",
+      "stable": "/runs/gmmap-track-stabilization/locked-v1/room1/seed-0",
+      "gmm": "/runs/gmmap-track-stabilization/gmm-2048-v1/room1/seed-0/stable_track_gmm/budget-002048"
+    }
+  }
+}

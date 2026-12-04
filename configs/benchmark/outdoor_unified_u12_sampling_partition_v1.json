@@ -1,0 +1,5 @@
+{
+  "extends": "outdoor_unified_u11_identity_partition_v1.json",
+  "gmmap": {"surface_sampling_lattice": "centered_anisotropic"},
+  "provenance": {"candidate": "U12", "scope": "same U11 partition with U10 centered sampling; not scene-specific"}
+}

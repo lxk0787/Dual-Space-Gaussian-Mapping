@@ -1,0 +1,144 @@
+{
+  "condition": "KITTI-360 outdoor RGB-LiDAR GMMap semantic/instance development protocol v1",
+  "status": "sequence-0000 development subset only; no held-out tuning",
+  "dataset": {
+    "name": "KITTI-360",
+    "root": "/data/datasets/kitti360",
+    "sequence": 0,
+    "camera": 0,
+    "frame_range": {
+      "start": 0,
+      "end": 11528,
+      "step": 11
+    },
+    "candidate_frame_count": 1048,
+    "posed_frame_count": 957,
+    "frame_selection": "regular step-11 candidates intersected with cam0_to_world pose IDs",
+    "max_depth_m": 80.0,
+    "inputs": [
+      "image_00/data_rect",
+      "velodyne_points/data",
+      "calibration",
+      "cam0_to_world"
+    ],
+    "ground_truth": "data_3d_semantics/train sequence PLY files, evaluation-only"
+  },
+  "input": {
+    "semantic_source": "naradio",
+    "semantic_stride": 1,
+    "semantic_evidence_top_k": 1,
+    "ground_truth_use": "official 3D evaluator only; no GT 2D labels in main method",
+    "instance_metrics": "KITTI-360 official 3D instance evaluator on building/car; development surface instances are geometry-only connected components"
+  },
+  "segmentation": {
+    "provider": "RayFronts NARADIO",
+    "model": "radio_v2.5-l",
+    "checkpoint_path": "/checkpoints/torch-hub/hub/checkpoints/radio-v2.5-l_half.pth.tar",
+    "language_adaptor": "siglip",
+    "prompt_denoising_threshold": 0.5,
+    "prediction_threshold": 0.1,
+    "dense_features_persisted_in_map": false,
+    "output_label_ids": "KITTI-360/Cityscapes regular semantic IDs"
+  },
+  "evaluation": {
+    "voxel_m": 1.0,
+    "alignment": "official KITTI-360 3D semantic/instance evaluator after kNN projection to GT windows",
+    "knn_k": 5,
+    "max_distance_m": 2.0,
+    "instance_radius_m": 1.5,
+    "instance_min_points": 5,
+    "metrics": [
+      "official semantic averageScoreClasses",
+      "official semantic classScores",
+      "official instance allAp/allAp25/allAp50"
+    ]
+  },
+  "gmmap_parameters": {
+    "note": "Deprecated alias retained for report readability; executable parameters are under gmmap."
+  },
+  "gmmap": {
+    "max_depth_m": 80.0,
+    "min_gaussian_length_m": 0.6,
+    "frame_max_scale": 4.0,
+    "fusion_max_scale": 10.0,
+    "hellinger_free_squared": 0.4,
+    "hellinger_occupied_scale": 5.0,
+    "hellinger_oversized_squared": 0.4,
+    "minimum_pixels": 6,
+    "minimum_lines": 3,
+    "adaptive_threshold_scale": 1.0,
+    "noise_threshold_m": 0.2,
+    "support_sigma": 3.0,
+    "candidate_components": 8,
+    "top_k_classes": 4,
+    "semantic_mode_min_relative_evidence": 0.2,
+    "surface_sample_spacing_m": 0.5,
+    "surface_extent_sigma": 3.0,
+    "surface_max_samples_per_mode": 81,
+    "surface_decode_strategy": "native_partition",
+    "surface_protocol_projection": "raw_samples",
+    "official_surface_projection": "protocol_voxel_centers",
+    "official_surface_weighting": "confidence",
+    "official_surface_confidence_power": 2.0,
+    "surface_orientation_source": "parent_tangent",
+    "native_partition_export_local_modes": true,
+    "adaptive_spatial_modes": true,
+    "mode_batch_cell_m": 0.5,
+    "mode_match_sigma": 2.5,
+    "mode_match_max_distance_m": 1.25,
+    "mode_covariance_floor_m": 0.2,
+    "mode_support_sigma": 2.5,
+    "mode_min_likelihood": 0.0001,
+    "mode_prior_power": 0.25,
+    "mode_activation_observations": 2,
+    "mode_activation_view_bins": 2,
+    "mode_tentative_max_age_frames": 10,
+    "mode_retain_rolled_back": false,
+    "semantic_graph_refinement": true,
+    "semantic_region_prototypes": true,
+    "region_secondary_evidence_modes": false,
+    "region_secondary_evidence_scale": 0.2,
+    "region_retain_pruned_modes": true,
+    "region_neighbor_radius_m": 2.0,
+    "region_max_neighbors": 24,
+    "region_normal_cosine": 0.7,
+    "region_max_plane_gap_m": 0.6,
+    "region_min_modes": 2,
+    "region_min_components": 2,
+    "region_min_total_observations": 4,
+    "region_min_view_bins": 2,
+    "region_seed_max_per_component_class": 64,
+    "region_surface_local_override": true,
+    "region_surface_override_margin": 0.1,
+    "free_gaussian_semantics": false,
+    "language_embeddings_per_gaussian": false,
+    "geometry": "native occupied/free GMMap from sparse LiDAR depth",
+    "free_gaussians_semantic": false,
+    "language_embedding_scope": "object-level or region-level cache only; never per Gaussian",
+    "outdoor_principle": "preserve adaptive large outdoor Gaussians; add low-dimensional reversible local modes only at ambiguous support"
+  },
+  "protocol": {
+    "development_sequence": "2013_05_28_drive_0000_sync",
+    "heldout_sequences": [
+      "2013_05_28_drive_0002_sync",
+      "2013_05_28_drive_0005_sync"
+    ],
+    "semantic_classes": "KITTI-360/Cityscapes eval IDs; ignored labels excluded",
+    "instance_classes": "KITTI-360 thing classes only",
+    "oracle_policy": "GT 2D/3D labels are evaluation/oracle-only and cannot tune the main method",
+    "common_input_rule": "OVI adapted, RayFronts-style controls, semantic voxel, and GMMap use identical RGB, LiDAR depth, pose, masks, semantic scores, frames, and evaluator"
+  },
+  "download": {
+    "command": "PYTHONPATH=src python scripts/download-kitti360-subset.py --output-root /data/datasets/kitti360 --sequence 0 --camera 0 --start 0 --end 11528 --step 11 --include-3d-gt --include-3d-bboxes --workers 16 --timeout-s 45 --retries 4",
+    "dry_run_manifest": "/data/datasets/kitti360/manifests/2013_05_28_drive_0000_sync_cam0_0_11528_11.json",
+    "dry_run_compressed_gib": 3.9247817825526,
+    "dry_run_uncompressed_gib": 6.133100091479719
+  },
+  "baselines": [
+    "official KITTI-360 evaluator/public baselines",
+    "RayFronts official open-source semantic condition where protocol-compatible",
+    "PanopticRecon or other published KITTI-360 panoptic baselines when reproducible",
+    "same-input semantic voxel representation control",
+    "GT 2D mask and GT 3D instance oracle controls"
+  ]
+}

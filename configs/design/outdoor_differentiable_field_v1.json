@@ -1,0 +1,191 @@
+{
+  "schema": "gmmapro.outdoor_field_design.v1",
+  "status": "design_only_not_runnable",
+  "execution_ready": false,
+  "algorithm_implemented": false,
+  "integration_reference": "4c2613f",
+  "upstream_reference": {
+    "GMMap": "1d87f4a377e3f0d481e0e7f71e627e70d5805153",
+    "OVI_MAP": "5b8995b99128535faa882ba114ccbfdf66a35fd2"
+  },
+  "created_utc": "2026-09-28",
+  "purpose": "Specification, not a benchmark preset or evidence of achieved accuracy/speed",
+  "reference_configs": {
+    "stable": "configs/benchmark/outdoor_unified_u7_geometry_identity_v1.json",
+    "semantic_candidate": "configs/benchmark/outdoor_unified_u18_region_odds_v1.json",
+    "evaluation": "configs/benchmark/outdoor_baselines_full_v4.json"
+  },
+  "reference_config_sha256": {
+    "stable": "1a52df766e843c2f6069c613281bfb820b071b7b18331ccab369ce297afe97af",
+    "semantic_candidate": "ac284c2455275634cb36c993f2e4d69b57a631ea860b159b32bb9530ed6bf467",
+    "evaluation": "477b594e7460c9b9a5db37e0ae426185b36513a77c35748e06c7bbc7654d3b4e"
+  },
+  "reference_results": "reports/latest/outdoor_baselines_full_v4/final_20260927",
+  "diagnostic_failure_buckets": [
+    "frontend_region_or_language_missing",
+    "elongated_support_candidate_missed",
+    "shared_parent_local_identity_contamination",
+    "upstream_identity_merge_not_recoverable_by_fixed_id_field",
+    "boundary_or_publication_coverage_loss"
+  ],
+  "development_scenes": [
+    {"dataset": "kitti360", "sequence": 0, "registered_frames": 955},
+    {"dataset": "semantickitti", "sequence": 8, "registered_frames": 4071}
+  ],
+  "transfer_sequences": {
+    "kitti360": [2, 3, 4, 5, 6, 7, 9, 10],
+    "semantickitti": [0, 1, 2, 3, 4, 5, 6, 7, 9, 10]
+  },
+  "transfer_disclosure": "Previously exposed public sequences; prospectively locked transfer, not pristine held-out or official hidden test",
+  "stage_seed_policy": {"development": [0], "final": [0, 1, 2]},
+  "invariants": {
+    "free_gaussian_has_instance_or_language": false,
+    "language_vectors_per_gaussian": false,
+    "field_writes_tracker_identity": false,
+    "semantic_loss_updates_native_geometry": false,
+    "gt_enters_mapping_or_replay": false,
+    "diffusion_counts_as_new_observation": false,
+    "scene_specific_algorithm_selection": false,
+    "evaluation_threshold_tuning": false,
+    "silent_fallback_or_run_failure_omission": false
+  },
+  "numeric_design_defaults": {
+    "status": "Initial implementation choices, not validated thresholds; lock before full development evaluation",
+    "evidence": {
+      "unknown_id": 0,
+      "top_k_objects": 4,
+      "journal_selected_frames": 8,
+      "independent_views_for_activation": 3,
+      "view_translation_m": 0.75,
+      "view_rotation_degrees": 15.0,
+      "transport_capacity_policy": "enumerate exact support; overflow goes to unknown, never silently nearest-center fallback",
+      "area_normalization": "per-observation ownership cell then per-view saturation, not raw pixel count",
+      "missing_or_occluded_is_negative": false
+    },
+    "field": {
+      "basis": "constant plus bounded local modes; affine discriminator is an ablation, not sufficient for rings",
+      "initial_max_modes_per_parent": 4,
+      "mode_coefficients_are_language_features": false,
+      "native_geometry_splits": false,
+      "gate_activation": "held-out-view self-consistency with complexity penalty; no GT; reuses existing spatial/depth thresholds",
+      "minimum_eigenvalue_policy": "inherit geometry regularizer; record inherited resolved value",
+      "maximum_iterations_per_keyframe": 3,
+      "optimizer": "deterministic projected-gradient, no momentum initially",
+      "line_search_max_backtracks": 3,
+      "gradient_validation_at_discrete_boundaries": false
+    },
+    "diffusion": {
+      "enabled_initially": false,
+      "neighbors": 8,
+      "iterations": 3,
+      "lambda_initial": 0.1,
+      "lambda_preregistered_ablation": [0.0, 0.1, 0.3],
+      "unary_floor": 0.001,
+      "row_neighbor_mass_cap": 1.0,
+      "global_spectral_decomposition": false,
+      "dense_matrix_solve": false,
+      "continuous_field_support_graph_not_parent_only_graph": true,
+      "hard_barrier_needs_multiview_local_conflict": true
+    }
+  },
+  "stages": [
+    {"id": "M0", "depends_on": [], "status": "not_implemented", "task": "Candidate native/CC26 evaluation adapter and v4-compatible U7/U18 re-evaluation; frozen scorer parity"},
+    {"id": "M1", "depends_on": ["M0"], "status": "not_implemented", "task": "Exact support queries, visibility/uncertainty-aware soft contributions, bounded deterministic replay"},
+    {"id": "M2", "depends_on": ["M1"], "status": "not_implemented", "task": "Local differentiable responsibility field, observed support, rollback and conservative lineage remapping"},
+    {"id": "M3", "depends_on": ["M2"], "status": "not_implemented", "task": "Boundary-gated local diffusion of responsibility; immutable raw evidence and no tracker feedback"},
+    {"id": "M4", "depends_on": ["M3"], "status": "not_implemented", "task": "Separate object/region language-only readout with query-independent identity and optional publication ablation"},
+    {"id": "M5", "depends_on": ["M4"], "status": "not_implemented", "task": "Equivalent packed-array/CUDA performance engineering, full development runs and isolated end-to-end timing"},
+    {"id": "M6", "depends_on": ["M5"], "status": "not_implemented", "task": "Lock one global candidate, three-seed transfer and final paired statistics"}
+  ],
+  "ablations": [
+    {"id": "B7", "parent": null, "delta": "Unmodified U7, new evaluation adapter only"},
+    {"id": "B18", "parent": null, "delta": "Unmodified U18, new evaluation adapter only"},
+    {"id": "Q", "parent": "B18", "delta": "Exact ellipsoid candidates, existing hard assignment retained"},
+    {"id": "R", "parent": "Q", "delta": "Normalized visible soft contributions, no new local field"},
+    {"id": "F", "parent": "R", "delta": "Local instance responsibility field, no diffusion, frozen semantic readout"},
+    {"id": "D", "parent": "F", "delta": "Boundary-gated responsibility diffusion, same semantic readout"},
+    {"id": "O", "parent": "D", "delta": "Object/region language query readout replaces fixed class routing; explicit architecture ablation"},
+    {"id": "S", "parent": "O", "delta": "GT-free geometry-support-aware publication sampling; optional and independently reported"}
+  ],
+  "evaluation": {
+    "protocol": "outdoor-static-full-observation-v4",
+    "surface_grid_m": 0.5,
+    "knn_k": 5,
+    "primary_radius_m": 0.5,
+    "sensitivity_radii_m": [1.0, 2.0],
+    "range_edges_m": [0, 10, 20, 40, 80],
+    "instance_min_points": 50,
+    "instance_conditions": ["native", "cc26"],
+    "bootstrap_replicates": 50000,
+    "resampling_unit": "sequence after within-sequence seed averaging",
+    "coprimary": ["semantic_miou", "instance_AP50"],
+    "all_metric_families": ["semantic", "instance", "semantic_instance", "panoptic", "fragment_merge_unknown", "per_class", "per_range", "resources", "lifecycle"],
+    "instance_f_miou_is_project_size_weighted": true,
+    "online_identity_switches_from_final_map": null,
+    "conceptfusion_status": "Numerical defect, AP unavailable on SK; no claim of superiority to an unavailable metric",
+    "findanything_status": "Not part of this reusable five-method suite; separate valid same-protocol results required before any superiority claim",
+    "tartanground": "Separate official semantic-transfer table only after road development; no invented persistent 3D instance GT"
+  },
+  "gates": {
+    "correctness": {
+      "cpu_replay_online_ids_exact": true,
+      "cpu_replay_online_float_atol": 1e-6,
+      "cpu_replay_online_float_rtol": 1e-5,
+      "finite_difference_relative_error_max": 1e-3,
+      "native_geometry_hash_unchanged": true,
+      "tracker_identity_and_affinity_unchanged": true,
+      "rollback_round_trip_verified": true,
+      "word_list_changes_geometry_or_identity": false,
+      "first_two_frames_are_quality_evidence": false
+    },
+    "development": {
+      "full_registered_trajectories_required": true,
+      "maximum_per_scene_coprimary_drop_vs_B18": 0.01,
+      "no_metric_specific_or_scene_specific_winner_selection": true,
+      "report_B7_and_B18_even_if_inferior": true,
+      "maximum_fragment_merge_unknown_absolute_increase_vs_B18": 0.01,
+      "selection": "Among admissible globally fixed candidates, maximize worst normalized coprimary delta over both datasets; fixed ties prefer smaller query snapshot, then lower P95, then fewer enabled stages",
+      "failed_later_stage_cannot_be_described_as_success": true
+    },
+    "target_not_promise": {
+      "minimum_absolute_gain_each_coprimary_over_best_valid_baseline": 0.03,
+      "simultaneous_paired_ci_lower_above_zero": true,
+      "simultaneous_ci_method": "Bonferroni percentile intervals across preregistered comparisons; ordinary paired 95% CIs also reported",
+      "both_datasets_must_pass_separately": true,
+      "end_to_end_minimum_fps": 10.0,
+      "end_to_end_p95_seconds_max": 0.15,
+      "preprocessing_and_frontend_included": true,
+      "publish_on_schedule_not_final_only": true,
+      "throughput_with_unbounded_queue_is_realtime": false,
+      "query_snapshot_bytes_fraction_vs_B18_max": 0.75,
+      "query_snapshot_bytes_fraction_vs_each_valid_baseline_max": 0.10,
+      "resume_snapshot_bytes_and_peak_memory_reported_separately": true
+    },
+    "microbench_target": {
+      "points": 300000,
+      "visible_components": [500, 1100, 10000],
+      "maximum_tested_local_modes": 40000,
+      "gpu_field_mean_seconds_max": 0.03,
+      "gpu_field_p95_seconds_max": 0.05,
+      "cpu_reference_mean_seconds_max": 0.5,
+      "microbench_is_end_to_end_claim": false
+    }
+  },
+  "operations": {
+    "maximum_concurrent_gpus": 2,
+    "gpu_selection": "Check nvidia-smi utilization/free memory over repeated samples; log device UUID; never kill unrelated processes",
+    "maximum_cpu_evaluators_initial": 2,
+    "run_root_prefix": "/runs/outdoor-differentiable-field-v1",
+    "replay_disk_budget_gib": 512,
+    "disk_estimate_before_recording": "Measure first engineering frames and extrapolate with margin; request revised scope if budget exceeded",
+    "new_model_or_dataset_download": false,
+    "monitor": "durable queue with deterministic dependency gates, atomic status, verified resume, bounded retries and retained failures",
+    "checkpoint_is_not_permission_to_repeat_failed_oom_forever": true
+  },
+  "research_sources": [
+    {"name": "HKTex", "repo": "https://github.com/circle-group/hktex", "head_resolved": "9e942972c5411a364f12563eb6864520f9effe70", "borrow": "intrinsic local support, sparse kernel selection, constrained location updates", "do_not_borrow": "global changing-mesh spectral precomputation or texture scores as segmentation evidence"},
+    {"name": "Trace3D", "repo": "https://github.com/trace-3d/Trace3D", "head_resolved": "7465ad94d8e7e988513c1326bbc015e8b59cc442", "borrow": "visibility contribution tracing and multiview ambiguity", "do_not_borrow": "offline splat training or automatic deletion of ambiguous occupancy"},
+    {"name": "FlashSplat", "repo": "https://github.com/florinshen/FlashSplat", "head_resolved": "3e3b14786333bf0163ba1b8541e86a3765112d7d", "borrow": "fixed-renderer contribution accumulation instead of unnecessary repeated optimization", "do_not_borrow": "global optimality claim for a different online objective"},
+    {"name": "DiffusionNet", "repo": "https://github.com/nmwsharp/diffusion-net", "head_resolved": "b1019b049597711d10259ce28250f7dfc4335a2b", "borrow": "diffusion/gradient operators", "do_not_borrow": "implicit_dense solver for large streaming maps"}
+  ]
+}

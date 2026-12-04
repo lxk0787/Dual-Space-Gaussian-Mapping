@@ -1,0 +1,10 @@
+{
+  "extends": "outdoor_unified_u7_geometry_identity_v1.json",
+  "condition": "U10 centered anisotropic tangent lattice; unchanged U7 frontend, geometry, identity, semantic evidence and per-mode budget25",
+  "gmmap": {"surface_sampling_lattice": "centered_anisotropic"},
+  "provenance": {
+    "candidate": "U10",
+    "selection": "2026-09-19 registered geometric sampling correctness hypothesis before accuracy; full three-dataset same candidate, natural repeated transfers included",
+    "acceptance": "Same per-scene U8 nonregression gate versus U7; no increased Gaussian sigma, no bigger per-mode budget, no GT-dependent query sampling. Final exported point counts/timing/bytes reported explicitly."
+  }
+}

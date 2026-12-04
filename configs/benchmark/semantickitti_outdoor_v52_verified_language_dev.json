@@ -1,0 +1,12 @@
+{
+  "extends": "semantickitti_outdoor_v48_canonical_language_dev.json",
+  "condition": "v52 correctness: trace-verified fast eSAM with original lightweight semantic injection",
+  "protocol": {
+    "instance_proposal_cache_required": "/runs/deadline-20260912-outdoor-dev/esam-verified-global/seq08",
+    "change": "Regenerate affected mask-dependent B0/OpenCLIP evidence; same weights, geometry, thresholds and evaluator",
+    "eSAM_external_input": [480, 640],
+    "eSAM_internal_grid": [240, 320],
+    "eSAM_box_to_mask_scale": 2.0,
+    "status": "development-only correction; v48 fast external320 contract is incorrect"
+  }
+}

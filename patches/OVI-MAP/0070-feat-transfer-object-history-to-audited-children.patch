@@ -1,0 +1,228 @@
+From a54f69d41a73c7431f9d9b3607e4bf365baab70e Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 3 Sep 2026 08:42:00 +0000
+Subject: [PATCH] feat: transfer object history to audited children
+
+---
+ scripts/backend_runtime.py            | 33 ++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py          | 34 +++++++++++++++++++++++++--
+ scripts/tests/test_backend_runtime.py | 24 ++++++++++++++++++-
+ 3 files changed, 88 insertions(+), 3 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 29d8472..378a541 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -1,5 +1,6 @@
+ """Single backend boundary for the controlled OVI/GMMap ablation."""
+ 
++import copy
+ import logging
+ from pathlib import Path
+ import sys
+@@ -47,6 +48,14 @@ def instance_color(instance_id):
+     )
+ 
+ 
++def clone_instance_feature_buffer(inst_dict, parent_id, child_id):
++    """Seed a resolver child with an independent object-level OVI history."""
++    if parent_id == child_id or parent_id not in inst_dict or child_id in inst_dict:
++        return False
++    inst_dict[child_id] = copy.deepcopy(inst_dict[parent_id])
++    return True
++
++
+ def _write_labeled_surface(path, positions, colors, labels, faces):
+     vertex_dtype = [
+         ("x", "f4"),
+@@ -200,6 +209,7 @@ class BackendRuntime:
+         gmmap_ovi_merge_auditor_maximum_pairs=4096,
+         gmmap_ovi_merge_auditor_maximum_points_per_observation=512,
+         gmmap_ovi_merge_auditor_require_explicit_boundary=True,
++        gmmap_ovi_merge_auditor_transfer_object_history=False,
+         gmmap_sparse_semantic_cache=None,
+         gmmap_sparse_semantic_voxel_m=0.04,
+         gmmap_sparse_semantic_minimum_confidence=0.25,
+@@ -475,6 +485,10 @@ class BackendRuntime:
+         self._ovi_association_background_segments = 0
+         self._ovi_superpoint_merges = 0
+         self._ovi_association_audit = []
++        self._pending_instance_splits = []
++        self.gmmap_ovi_merge_auditor_transfer_object_history = bool(
++            gmmap_ovi_merge_auditor_transfer_object_history
++        )
+         from gmmapro.tracking import (
+             LineageMergeAuditConfig, ReversibleLineageMergeAuditor,
+         )
+@@ -1592,6 +1606,14 @@ class BackendRuntime:
+                         label_to_internal,
+                         self.backend.allocate_external_instance,
+                     )
++                    pending_splits = getattr(
++                        self, "_pending_instance_splits", None
++                    )
++                    if pending_splits is None:
++                        pending_splits = self._pending_instance_splits = []
++                    split_events = merge_auditor.drain_split_events()
++                    if self.gmmap_ovi_merge_auditor_transfer_object_history:
++                        pending_splits.extend(split_events)
+                     internal_ids = [
+                         int(label_to_internal.get(int(label), internal))
+                         for label, internal in zip(segment_labels, internal_ids)
+@@ -2084,6 +2106,17 @@ class BackendRuntime:
+         drain = getattr(self.backend, "drain_instance_aliases", None)
+         return () if drain is None else drain()
+ 
++    def drain_instance_splits(self):
++        splits = tuple(getattr(self, "_pending_instance_splits", ()))
++        self._pending_instance_splits = []
++        return splits
++
++    def clone_instance_state(self, parent_id, child_id):
++        clone = getattr(self.backend, "clone_external_instance_state", None)
++        if clone is None:
++            raise AssertionError("instance-state split requested by unsupported backend")
++        return bool(clone(int(parent_id), int(child_id)))
++
+     def update_semantics(self, instance_id, embedding, weight, view_coverage=None):
+         self.backend.update_semantics(
+             int(instance_id), embedding, float(weight), view_coverage
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 7729470..b79079e 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -18,7 +18,10 @@ from utils.data_loaders import ReplicaLoader, ScannetLoader, resolve_depth_scale
+ from visualizations.vis_utils import vis_id_map
+ 
+ from vl_models import VLModel
+-from backend_runtime import BackendRuntime, FullGmmapRuntimeNode, PROJECT_ROOT
++from backend_runtime import (
++    BackendRuntime, FullGmmapRuntimeNode, PROJECT_ROOT,
++    clone_instance_feature_buffer,
++)
+ from async_artifacts import AsyncArtifactWriter
+ from gmmapro.segmentation import EntityFusionConfig, GMMapStructureConfig
+ 
+@@ -363,6 +366,12 @@ def parse_args():
+         "--gmmap_ovi_merge_auditor_allow_cropformer_only_boundary",
+         action="store_true",
+     )
++    parse.add_argument(
++        "--gmmap_ovi_merge_auditor_transfer_object_history",
++        action="store_true",
++        help=("seed audited child IDs with a copied object-level OVI "
++              "view/SigLIP prior; never copies features to Gaussians"),
++    )
+     parse.add_argument("--gmmap_sparse_semantic_cache", default=None)
+     parse.add_argument("--gmmap_sparse_semantic_voxel_m", type=float, default=0.04)
+     parse.add_argument(
+@@ -690,7 +699,7 @@ def merge_instance_feature_buffers(inst_dict, absorbed_id, canonical_id):
+         for key in ('bbox_c', 'bbox_s', 'bbox_rot'):
+             if key in absorbed:
+                 canonical[key] = absorbed[key]
+-    
++
+ 
+ def main(args):
+ 
+@@ -1163,6 +1172,9 @@ def main(args):
+         gmmap_ovi_merge_auditor_require_explicit_boundary=(
+             not args.gmmap_ovi_merge_auditor_allow_cropformer_only_boundary
+         ),
++        gmmap_ovi_merge_auditor_transfer_object_history=(
++            args.gmmap_ovi_merge_auditor_transfer_object_history
++        ),
+         gmmap_sparse_semantic_cache=args.gmmap_sparse_semantic_cache,
+         gmmap_sparse_semantic_voxel_m=args.gmmap_sparse_semantic_voxel_m,
+         gmmap_sparse_semantic_minimum_confidence=(
+@@ -1415,6 +1427,7 @@ def main(args):
+         os.makedirs(fused_entities_dir, exist_ok=True)
+ 
+     inst_dict = {}
++    pending_instance_state_splits = {}
+     frame_metrics = []
+     yx_grid = np.mgrid[0:H_depth, 0:W_depth] # (2, H, W)
+     sph_grid_size = (int(H_depth/8), int(W_depth/8))
+@@ -1532,6 +1545,8 @@ def main(args):
+             merge_instance_feature_buffers(
+                 inst_dict, int(absorbed_id), int(canonical_id)
+             )
++        for parent_id, child_id in backend_runtime.drain_instance_splits():
++            pending_instance_state_splits[int(child_id)] = int(parent_id)
+         integration_s = time.perf_counter() - integration_start
+ 
+         # Ray casting to get the global instance map from the super points
+@@ -1682,6 +1697,21 @@ def main(args):
+             )
+             # inst_dict[glo_inst_id]['overlap_ratio'].append(pano_in_inst_ratio)
+                 
++        # A newly audited child is not emitted by OVI's unchanged semantic
++        # raycast.  Seed it after this frame's parent update, preserving all
++        # existing OVI view-selection/SigLIP decisions and query counts.  If
++        # the parent has not acquired a valid view yet, retry causally later.
++        seeded_children = []
++        for child_id, parent_id in sorted(pending_instance_state_splits.items()):
++            if clone_instance_feature_buffer(inst_dict, parent_id, child_id):
++                if not backend_runtime.clone_instance_state(parent_id, child_id):
++                    raise RuntimeError(
++                        "OVI/GMMap split-state transfer became inconsistent"
++                    )
++                seeded_children.append(child_id)
++        for child_id in seeded_children:
++            del pending_instance_state_splits[child_id]
++
+         # clean idle mem
+         backend_runtime.clear_temporary_memory()
+ 
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 3a5fbcc..36d1bf2 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -4,7 +4,9 @@ import numpy as np
+ from types import SimpleNamespace
+ from plyfile import PlyData
+ 
+-from backend_runtime import BackendRuntime, _write_labeled_surface
++from backend_runtime import (
++    BackendRuntime, _write_labeled_surface, clone_instance_feature_buffer,
++)
+ from gmmapro.tracking import (
+     LineageMergeAuditConfig,
+     ReversibleLineageMergeAuditor,
+@@ -422,6 +424,7 @@ def test_merge_auditor_revises_only_lineage_resolver_after_three_views():
+             minimum_trace_overlap=0.01,
+         )
+     )
++    runtime.gmmap_ovi_merge_auditor_transfer_object_history = True
+ 
+     left_mask = np.zeros((8, 8), bool)
+     right_mask = np.zeros((8, 8), bool)
+@@ -461,6 +464,25 @@ def test_merge_auditor_revises_only_lineage_resolver_after_three_views():
+     resolvers = [call[1] for call in runtime.backend.calls if call[0] == "resolver"]
+     assert resolvers[-1] == {101: 1, 102: 2}
+     assert runtime._ovi_merge_auditor.statistics()["active_pairs"] == 1
++    assert runtime.drain_instance_splits() == ((1, 2),)
++    assert runtime.drain_instance_splits() == ()
++
++
++def test_split_feature_history_is_deep_copied_without_new_query():
++    parent_view = np.asarray([[1, 0], [0, 1]], np.uint8)
++    parent_feature = np.asarray([0.2, 0.8], np.float32)
++    buffers = {3: {
++        "frame_id": [10], "feat": [parent_feature],
++        "pose": [np.eye(4, dtype=np.float32)], "vis_area": [42.0],
++        "box_2d": [(1, 2, 3, 4)], "view_map": parent_view,
++    }}
++    assert clone_instance_feature_buffer(buffers, 3, 9)
++    assert not clone_instance_feature_buffer(buffers, 3, 9)
++    buffers[9]["frame_id"].append(20)
++    buffers[9]["view_map"][0, 1] = 1
++    assert buffers[3]["frame_id"] == [10]
++    np.testing.assert_array_equal(buffers[3]["view_map"], parent_view)
++    assert buffers[9]["feat"][0] is not buffers[3]["feat"][0]
+ 
+ 
+ def test_ovi_label_lineage_detaches_withdrawn_historical_superpoint_merge():
+-- 
+2.25.1
+

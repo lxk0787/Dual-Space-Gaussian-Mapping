@@ -1,0 +1,25 @@
+\begin{table}[t]
+\centering
+\caption{Mapping results on ScanNet (18 sequences, NYU40 labels).}
+\label{tab:scannet_ovi18_nyu40}
+\footnotesize\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.03}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrr@{}}\toprule
+Metric (\%) $\uparrow$ & OVI-MAP & NACLIP & Trident & ConceptFusion & \textbf{Ours}\\\midrule
+\multicolumn{6}{@{}l}{\textit{Class-agnostic instances}}\\
+mIoU & \textbf{41.4} & 24.1 & 26.2 & 24.9 & \underline{39.5}\\
+mP25 & \underline{37.4} & 4.6 & 14.4 & 5.4 & \textbf{40.1}\\
+mP50 & \underline{23.9} & 1.5 & 7.9 & 2.2 & \textbf{24.9}\\
+\addlinespace[1.5pt]
+\multicolumn{6}{@{}l}{\textit{Semantics}}\\
+mIoU & \underline{24.8} & 19.7 & \textbf{25.9} & 16.3 & 23.6\\
+fIoU & \textbf{28.8} & 18.4 & 25.5 & 18.8 & \underline{27.7}\\
+mAcc & \underline{33.9} & 32.9 & \textbf{42.0} & 24.5 & 32.7\\
+\addlinespace[1.5pt]
+\multicolumn{6}{@{}l}{\textit{Semantic instances}}\\
+AP25 & 29.5 & \underline{31.1} & \textbf{37.3} & 21.4 & 28.4\\
+AP50 & \textbf{19.5} & 10.8 & 17.0 & 10.4 & \underline{19.4}\\
+\midrule
+Map (MB) $\downarrow$ & 481.71 & \underline{371.72} & \underline{371.72} & \underline{371.72} & \textbf{7.21}\\
+\bottomrule\end{tabular*}
+\end{table}

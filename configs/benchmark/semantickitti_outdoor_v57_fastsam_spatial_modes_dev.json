@@ -1,0 +1,15 @@
+{
+  "extends": "semantickitti_outdoor_v55_fastsam_proposals_dev.json",
+  "condition": "v57 default-off category-agnostic spatial instance modes over frozen FastSAM proposals",
+  "evaluation": {
+    "online_instance_graph": {
+      "spatial_mode_partition": {"enabled": true}
+    }
+  },
+  "protocol": {
+    "change": "Instance-only ablation: reversible component-by-track real-point support may split a geometry core; frozen cached semantics, native geometry and evaluator",
+    "existing_numeric_thresholds_changed": false,
+    "gt_used_for_inference": false,
+    "status": "SemanticKITTI08 frames0-99 seed0 development only; not promoted"
+  }
+}

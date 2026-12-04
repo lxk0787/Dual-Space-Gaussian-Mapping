@@ -1,0 +1,13 @@
+{
+  "extends": "semantickitti_outdoor_v64_local_completion_dev.json",
+  "condition": "v65 local lexical disambiguation: tree trunk rather than polysemous trunk",
+  "segmentation": {"lightweight": {
+    "local_prompt_overrides": {"trunk": "tree trunk"},
+    "require_complete_taxonomy": true
+  }},
+  "protocol": {
+    "prompt_change": "Only the temporary local semantic branch uses tree trunk. Original crop features, object text, taxonomy IDs, geometry, all thresholds and masks are unchanged. No GT mask, frequency or spatial prior is used.",
+    "no_prompt_search": true,
+    "acceptance": "Same v64 dev gate; report TP/FP and downstream evidence loss, not merely reachability. No heldout expansion before this gate."
+  }
+}

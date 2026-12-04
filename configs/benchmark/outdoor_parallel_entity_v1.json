@@ -1,0 +1,28 @@
+{
+  "candidate": "U15",
+  "geometry_reference": "outdoor_unified_u7_geometry_identity_v1.json",
+  "condition": "Category-agnostic geometry/identity plus post-map object-language queries; independent architecture experiment, not a backend-only ablation",
+  "parallel_entity": {
+    "maximum_proposals": 48,
+    "residual_patch_pixels": 112,
+    "minimum_depth_points": 3,
+    "maximum_mask_pixels": 4096,
+    "language_stride": 2,
+    "support_radius_m": 1.0,
+    "minimum_track_views": 2
+  },
+  "encoder": {
+    "checkpoint": "/checkpoints/CLIP/ViT-B-16.pt",
+    "upstream_root": "/data/external/RayFronts",
+    "gaussian_sigma": 5.0,
+    "sliding": true
+  },
+  "gate": "Three complete registered development trajectories, same GT/evaluators as U7 and baselines. Report all losses; no scene-specific winner selection or test-aggregate threshold tuning.",
+  "limitations": [
+    "Residual image patches are semantic regions, not guaranteed thing instances",
+    "Logical geometry/identity independence, not physical asynchronous GPU execution",
+    "FastSAM proposals cached; cached mapping latency is not end-to-end latency",
+    "Snapshot includes native geometry, sparse evidence, track support and language; not full online-resume state",
+    "Seed0 development; statistical superiority requires held-out and repeated-seed evaluation"
+  ]
+}

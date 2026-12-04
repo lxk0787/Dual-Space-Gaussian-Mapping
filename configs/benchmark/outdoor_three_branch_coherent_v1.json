@@ -1,0 +1,11 @@
+{
+  "schema": "outdoor_field_runtime_v1",
+  "reference_config": "configs/benchmark/outdoor_unified_u18_region_odds_v1.json",
+  "native_build": "/runs/gmmap-build-shape-coherent-v1-cuda",
+  "replay_disk_budget_gib": 512,
+  "field": {
+    "stage": "R",
+    "object_query_policy": "unified_causal",
+    "support_engine": "native"
+  }
+}

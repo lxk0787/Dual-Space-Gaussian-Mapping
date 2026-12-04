@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sat, 1 Aug 2026 08:02:28 +0000
+Subject: [PATCH 23/24] test: isolate GMMap structure from TSDF control
+
+---
+ scripts/tests/test_backend_runtime.py | 44 +++++++++++++++++++++++++++
+ 1 file changed, 44 insertions(+)
+
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index e4f03d4..11b479a 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -59,6 +59,50 @@ def test_common_surface_discards_all_tsdf_labels(tmp_path):
+     assert not runtime.gsm_node.raycast_called
+ 
+ 
++class SplitGMMapBackend:
++    def __init__(self):
++        self.calls = []
++
++    def integrate_geometry(self, frame):
++        self.calls.append(("geometry", frame))
++        return "geometry-result"
++
++    def structural_regions(self, frame, config):
++        self.calls.append(("structure", frame, config))
++        return "structure-result"
++
++    def integrate_instance_evidence(self, frame):
++        self.calls.append(("evidence", frame))
++        return "evidence-result"
++
++
++class GeometryControlBackend:
++    def __init__(self):
++        self.frames = []
++
++    def integrate(self, frame):
++        self.frames.append(frame)
++
++
++def test_split_integration_keeps_common_surface_out_of_structure_phase():
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gmmap_condition = "common_surface"
++    runtime.backend = SplitGMMapBackend()
++    runtime._surface_backend = GeometryControlBackend()
++    frame, config = object(), object()
++
++    assert runtime.integrate_geometry(frame) == "geometry-result"
++    assert runtime._surface_backend.frames == []
++    assert runtime.structural_regions(frame, config) == "structure-result"
++    assert runtime._surface_backend.frames == []
++    assert runtime.integrate_instance_evidence(frame) == "evidence-result"
++    assert runtime._surface_backend.frames == [frame]
++    assert [call[0] for call in runtime.backend.calls] == [
++        "geometry", "structure", "evidence"
++    ]
++
++
+ class NoTsdfNode:
+     def integrateFrame(self):
+         raise AssertionError("full-GMMap condition touched TSDF geometry")

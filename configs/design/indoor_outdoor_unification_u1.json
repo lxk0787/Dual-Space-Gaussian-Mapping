@@ -1,0 +1,15 @@
+{
+  "schema": "unified-gaussian-query-u1-development-v1",
+  "threshold_selection": "no threshold changes; existing frozen configs reused",
+  "parent_commit": "2c7d8d9",
+  "algorithm": "finite Gaussian normalized support A times sparse object responsibility R",
+  "scenes": ["office0", "room0", "kitti360-0000", "semantickitti-0008"],
+  "seed": 0,
+  "scope": "fixed final-map decoder ablation; not online identity or semantic unification",
+  "gaussian_query": {"chunk_size": 8192, "threads": 4, "maximum_pairs": 8000000},
+  "indoor": {"reference": "v25", "support": "unchanged serialized per-object GMM", "responsibility": "serialized weight, one identity per component", "semantic": "frozen OVI SigLIP results"},
+  "outdoor": {"reference": "R", "support": "unchanged occupied snapshot", "responsibility": "positive-minus-negative, original graph commitment gate and selected-frame count requirement; not pose-independent views", "semantic": "frozen hybrid labels and confidences", "evaluation_scope": "native-native-0.5m all query frames and all distance bands"},
+  "acceptance": "strict per-scene non_regression_gate; no cross-scene fallback",
+  "unknown": "uncommitted or ineligible mass not renormalized into winner",
+  "prohibited": ["GT in query", "semantic on free Gaussian", "per-Gaussian language vector", "modified evaluation lock", "test aggregate tuning"]
+}

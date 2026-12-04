@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "protocol_label": "four-scene, 200 selected-frame, seed-0 diagnostic; v7 frozen after the office0 50-frame development gate",
+  "development_ablation_root": "/runs/gmmap-structure-policy-dev20-v1",
+  "locked_method": "gmmap_struct_union",
+  "scenes": {
+    "office0": {
+      "split": "development (previously used only for v7 50-frame gate)",
+      "ovi": "/runs/replica-formal-accuracy/office0/ovi_tsdf/office0/seed-0",
+      "current": "/runs/gmmap-online-track-full200-locked-v1/gmmap_struct_union/office0/seed-0",
+      "structure": "/runs/track-first-continuity-guard-v7-four-scene200/office0/gmmap_struct_union/office0/seed-0"
+    },
+    "room0": {
+      "split": "diagnostic evaluation",
+      "ovi": "/runs/replica-formal-accuracy/room0/ovi_tsdf/room0/seed-0",
+      "current": "/runs/gmmap-online-track-full200-locked-v1/gmmap_struct_union/room0/seed-0",
+      "structure": "/runs/track-first-continuity-guard-v7-four-scene200/room0/gmmap_struct_union/room0/seed-0"
+    },
+    "office2": {
+      "split": "diagnostic evaluation",
+      "ovi": "/runs/replica-formal-accuracy/office2/ovi_tsdf/office2/seed-0",
+      "current": "/runs/gmmap-online-track-full200-locked-v1/gmmap_struct_union/office2/seed-0",
+      "structure": "/runs/track-first-continuity-guard-v7-four-scene200/office2/gmmap_struct_union/office2/seed-0"
+    },
+    "office1": {
+      "split": "diagnostic evaluation",
+      "ovi": "/runs/replica-formal-accuracy/office1/ovi_tsdf/office1/seed-0",
+      "current": "/runs/gmmap-online-track-full200-locked-v1/gmmap_struct_union/office1/seed-0",
+      "structure": "/runs/track-first-continuity-guard-v7-four-scene200/office1/gmmap_struct_union/office1/seed-0"
+    }
+  }
+}

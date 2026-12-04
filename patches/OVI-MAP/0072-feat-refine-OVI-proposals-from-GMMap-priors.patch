@@ -1,0 +1,476 @@
+From eddc6588c61a8d9e42a7a4eeb89e1da532950e2a Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 4 Sep 2026 02:49:07 +0000
+Subject: [PATCH] feat: refine OVI proposals from GMMap priors
+
+---
+ scripts/backend_runtime.py                    |  22 ++++
+ scripts/panoptic_mapping_.py                  |  75 ++++++++++-
+ scripts/tests/test_backend_runtime.py         |  26 ++++
+ .../tests/test_prior_segment_refinement.py    | 118 ++++++++++++++++++
+ scripts/utils/common_scannet_nyu.py           |  88 ++++++++++++-
+ 5 files changed, 325 insertions(+), 4 deletions(-)
+ create mode 100644 scripts/tests/test_prior_segment_refinement.py
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index ec3d2a3..ea68565 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -1064,6 +1064,28 @@ class BackendRuntime:
+             return np.zeros_like(frame.depth_m, dtype=np.uint32)
+         return self.backend.prepare_association_prediction(frame)
+ 
++    def prior_instance_projection(self, frame):
++        """Decode the previous GMMap instance model for proposal refinement.
++
++        This path intentionally bypasses the OVI common-surface backend, so no
++        LabelVoxel evidence can feed back into the current association.
++        Track stabilization is also disabled: the result is a geometric prior,
++        not a current-frame identity decision.
++        """
++        if self.backend_name != "gmmap_instance":
++            raise AssertionError("prior projection requires GMMap backend")
++        started = time.perf_counter()
++        result = self.backend.raycast_instances(
++            frame, stabilize_tracks=False, include_decode=True
++        )
++        timings = getattr(self, "_last_runtime_timing_us", None)
++        if timings is None:
++            timings = self._last_runtime_timing_us = {}
++        timings["runtime_fine_prior_projection_us"] = int(
++            (time.perf_counter() - started) * 1.0e6
++        )
++        return np.asarray(result, dtype=np.uint32)
++
+     @staticmethod
+     def _depth_world_points(frame):
+         depth = np.asarray(frame.depth_m, np.float32)
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index e4d8f7f..f4dc6fc 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -23,7 +23,11 @@ from backend_runtime import (
+     clone_instance_feature_buffer,
+ )
+ from async_artifacts import AsyncArtifactWriter
+-from gmmapro.segmentation import EntityFusionConfig, GMMapStructureConfig
++from gmmapro.segmentation import (
++    EntityFusionConfig,
++    GMMapStructureConfig,
++    PriorRefinementConfig,
++)
+ 
+ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+ 
+@@ -380,6 +384,23 @@ def parse_args():
+         help=("seed audited child IDs with a copied object-level OVI "
+               "view/SigLIP prior; never copies features to Gaussians"),
+     )
++    parse.add_argument(
++        "--gmmap_fine_segment_reprojection", action="store_true",
++        help=("partition current OVI entities using the previous committed "
++              "GMMap instance-GMM projection; projected IDs are never copied"),
++    )
++    parse.add_argument(
++        "--gmmap_fine_reprojection_minimum_prior_coverage",
++        type=float, default=0.80,
++    )
++    parse.add_argument(
++        "--gmmap_fine_reprojection_maximum_prior_area_ratio",
++        type=float, default=1.20,
++    )
++    parse.add_argument(
++        "--gmmap_fine_reprojection_minimum_part_pixels",
++        type=int, default=100,
++    )
+     parse.add_argument("--gmmap_sparse_semantic_cache", default=None)
+     parse.add_argument("--gmmap_sparse_semantic_voxel_m", type=float, default=0.04)
+     parse.add_argument(
+@@ -728,6 +749,15 @@ def main(args):
+             raise ValueError(
+                 "GMMap structural condition must not read or write OVI depth segments"
+             )
++    if args.gmmap_fine_segment_reprojection and not (
++        args.map_backend == "gmmap_instance"
++        and args.entity_geometry_source == "ovi_depth"
++        and args.gmmap_identity_conditioned_lineage_gmm
++    ):
++        raise ValueError(
++            "fine segment reprojection requires OVI-depth entities and the "
++            "identity-conditioned GMMap instance model"
++        )
+ 
+     import consistent_gsm # type: ignore
+     import depth_segmentation_py # type: ignore
+@@ -1434,6 +1464,17 @@ def main(args):
+         ),
+         retain_unsupported_crop=not args.gmmap_fusion_drop_unsupported_crop,
+     )
++    fine_reprojection_config = PriorRefinementConfig(
++        minimum_prior_coverage=(
++            args.gmmap_fine_reprojection_minimum_prior_coverage
++        ),
++        maximum_prior_to_current_area_ratio=(
++            args.gmmap_fine_reprojection_maximum_prior_area_ratio
++        ),
++        minimum_part_pixels=(
++            args.gmmap_fine_reprojection_minimum_part_pixels
++        ),
++    )
+     structural_predictions_dir = pjoin(result_dirs['folder'], 'gmmap_structure')
+     fused_entities_dir = pjoin(result_dirs['folder'], 'fused_entities')
+     if args.entity_geometry_source == "gmmap_structure":
+@@ -1459,6 +1500,7 @@ def main(args):
+         frame_vlm_queries = 0
+         structure_s = 0.0
+         entity_fusion_s = 0.0
++        fine_reprojection_s = 0.0
+         structural_statistics = {}
+         fusion_statistics = {}
+         # NOTE img is in BGR, depth is in meters, pose is c2w
+@@ -1533,6 +1575,31 @@ def main(args):
+                 depth_scaled, K_depth, pose, f_i, inst_seg
+             )
+ 
++        if args.gmmap_fine_segment_reprojection and segment_list:
++            refinement_started = time.perf_counter()
++            provisional_frame = backend_runtime.make_frame(
++                f_i, rgb_img, depth_scaled, pose, K_depth,
++                inst_seg, segment_list, constraint_map=inst_seg,
++            )
++            prior_projection = backend_runtime.prior_instance_projection(
++                provisional_frame
++            )
++            segment_list, refinement_statistics = (
++                segments_generator.refineSegmentsWithPriorProjection(
++                    depth_scaled,
++                    K_depth,
++                    pose,
++                    segment_list,
++                    prior_projection,
++                    fine_reprojection_config,
++                )
++            )
++            fine_reprojection_s = time.perf_counter() - refinement_started
++            fusion_statistics.update({
++                "fine_" + key: value
++                for key, value in refinement_statistics.items()
++            })
++
+         if len(segment_list) == 0:
+             logging.warning(f"[Skip] No segment found in frame {f_i}")
+             continue
+@@ -1740,6 +1807,7 @@ def main(args):
+             'vlm_queries': frame_vlm_queries,
+             'structure_s': structure_s,
+             'entity_fusion_s': entity_fusion_s,
++            'fine_reprojection_s': fine_reprojection_s,
+             'peak_rss_bytes': int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024),
+             'cuda_memory_allocated_bytes': int(torch.cuda.memory_allocated()) if torch.cuda.is_available() else 0,
+             'cuda_peak_memory_bytes': int(torch.cuda.max_memory_allocated()) if torch.cuda.is_available() else 0,
+@@ -1780,7 +1848,8 @@ def main(args):
+         with open(pjoin(result_dirs['folder'], 'timing_per_frame.csv'), 'w', newline='') as f:
+             fields = [
+                 'frame_id', 'latency_s', 'integration_s', 'structure_s',
+-                'entity_fusion_s', 'raycast_s', 'vlm_s', 'vlm_queries'
++                'entity_fusion_s', 'fine_reprojection_s', 'raycast_s',
++                'vlm_s', 'vlm_queries'
+             ]
+             fields.extend(sorted(
+                 key for key in set().union(*(record.keys() for record in frame_metrics))
+@@ -1792,7 +1861,7 @@ def main(args):
+         with open(pjoin(result_dirs['folder'], 'memory_per_frame.csv'), 'w', newline='') as f:
+             fields = sorted(set().union(*(record.keys() for record in frame_metrics)) - {
+                 'latency_s', 'integration_s', 'structure_s', 'entity_fusion_s',
+-                'raycast_s', 'vlm_s', 'vlm_queries'
++                'fine_reprojection_s', 'raycast_s', 'vlm_s', 'vlm_queries'
+             } - {
+                 key for key in set().union(*(record.keys() for record in frame_metrics))
+                 if key.startswith(('timing_', 'runtime_', 'structure_timing_'))
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 7d1f1c8..839f16b 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -908,6 +908,32 @@ def test_identity_gmm_semantic_control_remaps_ovi_raycast_without_backend_decode
+     )
+ 
+ 
++def test_prior_instance_projection_never_reads_ovi_surface_backend():
++    expected = np.array([[0, 7], [3, 0]], dtype=np.uint32)
++
++    class Backend:
++        def raycast_instances(self, frame, stabilize_tracks, include_decode):
++            assert frame == "frame"
++            assert stabilize_tracks is False
++            assert include_decode is True
++            return expected
++
++    class ForbiddenSurface:
++        def raycast_instances(self, frame):
++            raise AssertionError("OVI LabelVoxel leaked into prior projection")
++
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.backend = Backend()
++    runtime._surface_backend = ForbiddenSurface()
++    runtime._last_runtime_timing_us = {}
++
++    actual = runtime.prior_instance_projection("frame")
++
++    np.testing.assert_array_equal(actual, expected)
++    assert runtime._last_runtime_timing_us["runtime_fine_prior_projection_us"] >= 0
++
++
+ def test_fixed_common_surface_skips_per_frame_control_integration(tmp_path):
+     cache_path = tmp_path / "fixed.ply"
+     cache_path.write_bytes(b"placeholder")
+diff --git a/scripts/tests/test_prior_segment_refinement.py b/scripts/tests/test_prior_segment_refinement.py
+new file mode 100644
+index 0000000..bbd9e66
+--- /dev/null
++++ b/scripts/tests/test_prior_segment_refinement.py
+@@ -0,0 +1,118 @@
++import numpy as np
++
++from gmmapro.segmentation import PriorRefinementConfig
++from utils.common_scannet_nyu import SegmentsGenerator
++from utils.common_utils import Segment
++
++
++def _segment(mask, points_map, instance_label, index):
++    segment = Segment(
++        points_map[mask], True, instance_label, 1, 1.0, 1.0,
++        np.eye(4, dtype=np.float32), index, sem_feat=np.array([0.0, 1.0]),
++    )
++    segment.pixel_mask = mask.copy()
++    segment.source_cropformer_id = int(instance_label)
++    return segment
++
++
++def test_refined_segments_receive_fresh_ids_and_not_projected_ids():
++    height, width = 6, 8
++    depth = np.ones((height, width), np.float32)
++    intrinsics = np.array(
++        [[4.0, 0.0, 4.0], [0.0, 4.0, 3.0], [0.0, 0.0, 1.0]],
++        dtype=np.float32,
++    )
++    points_map = np.zeros((height, width, 3), np.float32)
++    mask = np.zeros((height, width), bool)
++    mask[1:5, 1:7] = True
++    prior = np.zeros((height, width), np.uint32)
++    prior[1:5, 1:3] = 41
++    prior[1:5, 5:7] = 93
++    source = _segment(mask, points_map, 12, 0)
++    generator = SegmentsGenerator.__new__(SegmentsGenerator)
++
++    refined, statistics = generator.refineSegmentsWithPriorProjection(
++        depth,
++        intrinsics,
++        np.eye(4, dtype=np.float32),
++        [source],
++        prior,
++        PriorRefinementConfig(minimum_part_pixels=4),
++    )
++
++    assert statistics["split_entities"] == 1
++    assert [int(segment.instance_label) for segment in refined] == [1, 2, 3]
++    assert [segment.prior_projection_instance_id for segment in refined] == [41, 93, 0]
++    assert all(segment.source_cropformer_id == 12 for segment in refined)
++    assert all(
++        segment.points.shape[0] == np.count_nonzero(segment.pixel_mask)
++        for segment in refined
++    )
++    assert sum(np.count_nonzero(segment.pixel_mask) for segment in refined) == 24
++
++
++def test_no_split_preserves_upstream_segment_object_and_identifier():
++    depth = np.ones((3, 3), np.float32)
++    intrinsics = np.eye(3, dtype=np.float32)
++    mask = np.ones((3, 3), bool)
++    source = _segment(mask, np.zeros((3, 3, 3), np.float32), 37, 0)
++    generator = SegmentsGenerator.__new__(SegmentsGenerator)
++
++    refined, statistics = generator.refineSegmentsWithPriorProjection(
++        depth,
++        intrinsics,
++        np.eye(4, dtype=np.float32),
++        [source],
++        np.zeros((3, 3), np.uint32),
++        PriorRefinementConfig(minimum_part_pixels=2),
++    )
++
++    assert statistics["split_entities"] == 0
++    assert refined == [source]
++    assert int(refined[0].instance_label) == 37
++
++
++def test_unmodified_depth_parts_keep_their_shared_cropformer_group():
++    depth = np.ones((8, 8), np.float32)
++    intrinsics = np.eye(3, dtype=np.float32)
++    points = np.zeros((8, 8, 3), np.float32)
++    left = np.zeros((8, 8), bool)
++    left[0:2, 0:4] = True
++    right = np.zeros((8, 8), bool)
++    right[6:8, 0:4] = True
++    split = np.zeros((8, 8), bool)
++    split[2:6, 2:8] = True
++    prior = np.zeros((8, 8), np.uint32)
++    prior[2:6, 2:4] = 51
++    prior[2:6, 6:8] = 73
++    segments = [
++        _segment(left, points, 9, 0),
++        _segment(right, points, 9, 1),
++        _segment(split, points, 12, 2),
++    ]
++    generator = SegmentsGenerator.__new__(SegmentsGenerator)
++
++    refined, statistics = generator.refineSegmentsWithPriorProjection(
++        depth,
++        intrinsics,
++        np.eye(4, dtype=np.float32),
++        segments,
++        prior,
++        PriorRefinementConfig(minimum_part_pixels=4),
++    )
++
++    assert statistics["split_entities"] == 1
++    group_nine = [
++        int(segment.instance_label)
++        for segment in refined
++        if segment.source_cropformer_id == 9
++    ]
++    split_ids = [
++        int(segment.instance_label)
++        for segment in refined
++        if segment.source_cropformer_id == 12
++    ]
++    assert len(group_nine) == 2
++    assert group_nine[0] == group_nine[1]
++    assert len(split_ids) == len(set(split_ids)) == 3
++    assert set(group_nine).isdisjoint(split_ids)
+diff --git a/scripts/utils/common_scannet_nyu.py b/scripts/utils/common_scannet_nyu.py
+index 685482b..558559b 100644
+--- a/scripts/utils/common_scannet_nyu.py
++++ b/scripts/utils/common_scannet_nyu.py
+@@ -12,7 +12,11 @@ sys.path.append("/usr/lib/python3/dist-packages")
+ from utils.semantic_const import NYU_40, COCO_PANOPTIC_133
+ from utils.common_utils import class_id_to_one_hot
+ from utils.common_utils import Segment
+-from gmmapro.segmentation import fuse_cropformer_with_structure
++from gmmapro.segmentation import (
++    PriorRefinementConfig,
++    fuse_cropformer_with_structure,
++    refine_masks_with_prior_projection,
++)
+ 
+ NYU_41_text = ['Background'] + NYU_40
+ COCO_134_text = ['Background'] + COCO_PANOPTIC_133
+@@ -213,6 +217,8 @@ class SegmentsGenerator:
+                 points, is_thing, instance_label, semantic_label, 
+                 inst_score, overlap_ratio, pose_i, seg_index, sem_feat=sem_feat
+             )
++            segment.pixel_mask = np.asarray(inst_mask, dtype=bool).copy()
++            segment.source_cropformer_id = int(instance_label)
+             # segment.calculateConfidenceDefault()
+             segments_list.append(segment)
+             seg_index += 1
+@@ -233,6 +239,8 @@ class SegmentsGenerator:
+                 points, is_thing, instance_label, semantic_label, 
+                 inst_score, overlap_ratio, pose_i, seg_index, sem_feat=sem_feat
+             )
++            segment.pixel_mask = np.asarray(inst_mask, dtype=bool).copy()
++            segment.source_cropformer_id = 0
+             # segment.calculateConfidenceDefault()
+             segments_list.append(segment)
+             seg_index += 1
+@@ -282,9 +290,87 @@ class SegmentsGenerator:
+                 len(segments_list),
+                 sem_feat=class_id_to_one_hot(1, num_classes=2),
+             )
++            segment.pixel_mask = np.asarray(support_mask, dtype=bool).copy()
++            segment.source_cropformer_id = int(instance_label)
+             segments_list.append(segment)
+         return segments_list
+ 
++    def refineSegmentsWithPriorProjection(
++        self,
++        depth_img,
++        camera_K,
++        pose_i,
++        segments,
++        prior_labels,
++        config,
++    ):
++        """Split proposals with prior GMMap support without inheriting its ID."""
++        if not isinstance(config, PriorRefinementConfig):
++            raise TypeError("config must be PriorRefinementConfig")
++        things = [segment for segment in segments if bool(segment.is_thing)]
++        backgrounds = [segment for segment in segments if not bool(segment.is_thing)]
++        masks = [
++            np.asarray(getattr(segment, "pixel_mask"), dtype=bool)
++            for segment in things
++        ]
++        result = refine_masks_with_prior_projection(masks, prior_labels, config)
++        if result.statistics["split_entities"] == 0:
++            return segments, result.statistics
++
++        points_map = cv2.rgbd.depthTo3d(depth_img, camera_K)
++        valid_depth = np.isfinite(depth_img) & (depth_img > 0.0)
++        refined = []
++        for refinement_index, entity in enumerate(result.entities):
++            source = things[entity.source_index]
++            mask = np.asarray(entity.mask, dtype=bool) & valid_depth
++            if not np.any(mask):
++                continue
++            clone = copy.copy(source)
++            clone.points = points_map[mask].astype(np.float32).reshape(-1, 3)
++            clone.center = np.mean(clone.points, axis=0).astype(np.float32).reshape(1, 3)
++            clone.box_points = np.zeros((1, 3), dtype=np.float32)
++            clone.pixel_mask = mask.copy()
++            clone.source_cropformer_id = int(
++                getattr(source, "source_cropformer_id", source.instance_label)
++            )
++            # Audit metadata only. OVI receives a fresh per-frame proposal ID,
++            # never this projected persistent ID.
++            clone.prior_projection_instance_id = (
++                0 if entity.prior_instance_id is None
++                else int(entity.prior_instance_id)
++            )
++            clone.refinement_operation = entity.operation
++            clone.refinement_group_key = (
++                ("source", clone.source_cropformer_id)
++                if entity.operation == "unchanged"
++                else ("partition", entity.source_index, refinement_index)
++            )
++            refined.append(clone)
++
++        for background in backgrounds:
++            refined.append(copy.copy(background))
++        next_thing_id = 1
++        frame_group_ids = {}
++        for index, segment in enumerate(refined):
++            segment.index = index
++            if bool(segment.is_thing):
++                group_key = getattr(
++                    segment,
++                    "refinement_group_key",
++                    ("source", int(segment.instance_label)),
++                )
++                if group_key not in frame_group_ids:
++                    frame_group_ids[group_key] = next_thing_id
++                    next_thing_id += 1
++                # InstanceLabel is uint8 in the upstream C++ interface. Normal
++                # indoor frames remain far below this explicit safety bound.
++                if frame_group_ids[group_key] > 255:
++                    raise RuntimeError("fine proposal count exceeds uint8 OVI limit")
++                segment.instance_label = np.float32(frame_group_ids[group_key])
++            else:
++                segment.instance_label = np.float32(BackgroundSemId)
++        return refined, result.statistics
++
+     def frameToSegmentsGMMapStructure(
+         self,
+         depth_img,
+-- 
+2.25.1
+

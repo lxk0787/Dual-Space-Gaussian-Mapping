@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "status": "performance-equivalent-v4-control",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v4_fast",
+  "development_scene": "office0",
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v4.json",
+  "changes": {
+    "query_once_per_1cm_cell": true,
+    "query_threads": 10,
+    "parallel_shadow_native_integration": true,
+    "minimum_cell_views": 1
+  },
+  "claim": "performance control only; no accuracy threshold or publication change"
+}

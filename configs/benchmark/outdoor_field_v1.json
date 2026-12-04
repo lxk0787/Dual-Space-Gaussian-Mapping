@@ -1,0 +1,23 @@
+{
+  "schema": "outdoor_field_runtime_v1",
+  "reference_config": "configs/benchmark/outdoor_unified_u18_region_odds_v1.json",
+  "native_build": "/runs/gmmap-build-field-v1-cuda",
+  "replay_disk_budget_gib": 512,
+  "field": {
+    "stage": "F", "support_sigma": 3.0, "covariance_regularizer": 0.00001,
+    "minimum_likelihood": 0.0001, "top_k": 4, "max_modes": 4,
+    "journal_frames": 8, "independent_views": 3, "maximum_view_receipts": 16, "translation_m": 0.75,
+    "rotation_degrees": 15.0, "cell_m": 0.5, "mode_floor_m": 0.2,
+    "mode_sigma": 2.5, "mode_distance_m": 1.25, "mode_hellinger": 0.65,
+    "mode_min_separation_m": 0.2, "support_points": 32, "support_radius_m": 0.5,
+    "optimization_iterations": 3, "backtracks": 3, "optimizer_step": 1.0,
+    "ridge": 0.001, "complexity_penalty": 0.001, "activation_gain": 0.01,
+    "override_confidence": 0.6, "override_margin": 0.1,
+    "diffusion_lambda": 0.1, "diffusion_neighbors": 8, "diffusion_iterations": 3,
+    "diffusion_radius_m": 1.25, "normal_cosine": 0.8, "plane_gap_m": 0.35,
+    "rgb_sigma": 0.15, "unary_floor": 0.001, "erosion_pixels": 1,
+    "depth_noise_m": 0.2, "depth_noise_relative": 0.01, "unknown_support": 0.0001,
+    "device": "cpu", "support_engine": "native", "support_threads": 4,
+    "maximum_support_pairs": 8000000, "query_chunk_points": 65536, "publication_stride": 50
+  }
+}

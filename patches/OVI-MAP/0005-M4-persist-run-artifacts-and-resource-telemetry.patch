@@ -1,0 +1,298 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 07:07:45 +0000
+Subject: [PATCH 05/24] M4: persist run artifacts and resource telemetry
+
+---
+ scripts/backend_runtime.py   |  10 ++++
+ scripts/panoptic_mapping_.py | 110 ++++++++++++++++++++++++++++++++---
+ scripts/vl_models.py         |  18 +++++-
+ 3 files changed, 126 insertions(+), 12 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index e34e06c..080a4f2 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -211,3 +211,13 @@ class BackendRuntime:
+         if hasattr(self.backend, "memory_breakdown"):
+             return self.backend.memory_breakdown()
+         return {"total_accounted": self.backend.memory_bytes()}
++
++    def statistics(self):
++        if hasattr(self.backend, "statistics"):
++            return self.backend.statistics()
++        return {}
++
++    def save_map_artifacts(self, output_folder):
++        if hasattr(self.backend, "save_artifacts"):
++            return self.backend.save_artifacts(str(output_folder))
++        return {}
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 2d613e0..833db50 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -1,4 +1,4 @@
+-import os, sys, time, argparse, pickle, logging, copy, json
++import os, sys, time, argparse, pickle, logging, copy, json, csv, resource, subprocess
+ from os.path import join as pjoin
+ from tqdm import tqdm
+ import warnings
+@@ -7,6 +7,7 @@ warnings.filterwarnings('ignore')
+ import cv2
+ import numpy as np
+ import torch
++import yaml
+ # from scipy.spatial.transform import Rotation as R
+ # import open3d as o3d
+ # import matplotlib.pyplot as plt
+@@ -17,7 +18,7 @@ from utils.data_loaders import ScannetLoader, ReplicaLoader
+ from visualizations.vis_utils import vis_id_map
+ 
+ from vl_models import VLModel
+-from backend_runtime import BackendRuntime
++from backend_runtime import BackendRuntime, PROJECT_ROOT
+ 
+ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+ 
+@@ -125,6 +126,8 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_condition", choices=("common_surface", "full_gmmap"),
+         default="common_surface")
++    parse.add_argument("--seed", type=int, default=0)
++    parse.add_argument("--vlm_name", type=str, default="siglip-l-16-384")
+     return parse.parse_args()
+ 
+ 
+@@ -214,6 +217,9 @@ def update_view_cov_map(
+ 
+ def main(args):
+ 
++    np.random.seed(args.seed)
++    torch.manual_seed(args.seed)
++
+     import consistent_gsm # type: ignore
+     import depth_segmentation_py # type: ignore
+ 
+@@ -287,6 +293,28 @@ def main(args):
+ 
+     num_threads = args.num_threads
+     num_frames = int(np.ceil((end-start)/step))
++    frame_ids = list(range(start, end, step))
++
++    predictions_dir = pjoin(result_dirs['folder'], 'predictions')
++    os.makedirs(predictions_dir, exist_ok=True)
++    resolved_config = {
++        'arguments': vars(args),
++        'derived': {
++            'scene_folder': scene_folder,
++            'frame_ids': frame_ids,
++            'num_frames': num_frames,
++            'depth_height': H_depth,
++            'depth_width': W_depth,
++            'intrinsics': K_depth.tolist(),
++        },
++    }
++    with open(pjoin(result_dirs['folder'], 'config.resolved.yaml'), 'w') as f:
++        yaml.safe_dump(resolved_config, f, sort_keys=True)
++    subprocess.run(
++        [str(PROJECT_ROOT / 'scripts' / 'capture-run-manifest.sh'),
++         pjoin(result_dirs['folder'], 'manifest')],
++        check=True,
++    )
+ 
+     # for scannet exp with limited observations
+     # iters = 160
+@@ -309,7 +337,7 @@ def main(args):
+ 
+     # ==========================================================
+     # TODO set flag for complete open-set segmentation
+-    VLM_name = 'siglip-l-16-384'
++    VLM_name = args.vlm_name
+     exp_results = pjoin(result_dirs['folder'], 'cropformer_inst')
+     # temp_feats = pjoin(result_dirs['folder'], 'cropformer_inst', 'temp_feats')
+     # use_prev_feat = False
+@@ -379,6 +407,7 @@ def main(args):
+     )
+ 
+     inst_dict = {}
++    frame_metrics = []
+     yx_grid = np.mgrid[0:H_depth, 0:W_depth] # (2, H, W)
+     sph_grid_size = (int(H_depth/8), int(W_depth/8))
+     # theta_phi_grid = np.mgrid[0:sph_grid_size[0], 0:sph_grid_size[1]]
+@@ -387,9 +416,11 @@ def main(args):
+     
+ 
+     # ========================== start mapping ==========================
+-    time_s = time.time()
+-    frame_ids = range(start, end, step)
++    time_s = time.perf_counter()
+     for f_i in tqdm(frame_ids):
++        frame_start = time.perf_counter()
++        frame_vlm_s = 0.0
++        frame_vlm_queries = 0
+         # NOTE img is in BGR, depth is in meters, pose is c2w
+         # rgb image has been wrapped to depth image
+         rgb_img, depth_scaled, pose = data_loader.getDataFromIndex(f_i)
+@@ -405,6 +436,8 @@ def main(args):
+         inst_seg_f = pjoin(temp_pano_folder, 
+             os.path.basename(data_loader.rgb_path_map[f_i]).split('.')[0] + '.png')
+         inst_seg = cv2.imread(inst_seg_f, cv2.IMREAD_UNCHANGED)
++        if inst_seg is None:
++            raise FileNotFoundError(f"Missing CropFormer prediction: {inst_seg_f}")
+         if data_loader.mapRGBtoDepth is not None:
+             inst_seg = data_loader.mapRGBtoDepth(inst_seg)
+ 
+@@ -415,7 +448,7 @@ def main(args):
+         if dep_segmentor is not None:
+             segments_generator.SegmentDepth(depth_scaled, rgb_img, f_i)
+ 
+-        segment_list: list[Segment] = segments_generator.frameToSegmentsCropFormer(
++        segment_list = segments_generator.frameToSegmentsCropFormer(
+             depth_scaled, K_depth, pose, f_i, inst_seg
+         )
+ 
+@@ -430,10 +463,15 @@ def main(args):
+         backend_frame = backend_runtime.make_frame(
+             f_i, rgb_img, depth_scaled, pose, K_depth, inst_seg, segment_list
+         )
++        integration_start = time.perf_counter()
+         backend_runtime.integrate(backend_frame)
++        integration_s = time.perf_counter() - integration_start
+ 
+         # Ray casting to get the global instance map from the super points
++        raycast_start = time.perf_counter()
+         glo_inst_map = backend_runtime.raycast_instances(backend_frame)
++        raycast_s = time.perf_counter() - raycast_start
++        np.save(pjoin(predictions_dir, f'{f_i:06d}.npy'), glo_inst_map)
+ 
+         if not select_by_vis:
+             depth_scaled[~valid_d_mask] = 0.0
+@@ -554,9 +592,12 @@ def main(args):
+             # else:
+             # masked by the union
+             obj_mask = np.logical_or(pano_mask, glo_inst_mask)
++            vlm_start = time.perf_counter()
+             roi_feat = vl_model.encode_image_with_bbox(
+                 rgb_img, obj_mask, (x1, y1, x2, y2)
+             )
++            frame_vlm_s += time.perf_counter() - vlm_start
++            frame_vlm_queries += 1
+             # np.save(vis_feat_path, roi_feat)
+ 
+             # 6. Add the instance to the buffer
+@@ -574,8 +615,24 @@ def main(args):
+         # clean idle mem
+         backend_runtime.clear_temporary_memory()
+ 
++        frame_latency_s = time.perf_counter() - frame_start
++        map_statistics = backend_runtime.statistics()
++        frame_metrics.append({
++            'frame_id': f_i,
++            'latency_s': frame_latency_s,
++            'integration_s': integration_s,
++            'raycast_s': raycast_s,
++            'vlm_s': frame_vlm_s,
++            'vlm_queries': frame_vlm_queries,
++            'peak_rss_bytes': int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024),
++            'cuda_memory_allocated_bytes': int(torch.cuda.memory_allocated()) if torch.cuda.is_available() else 0,
++            'cuda_peak_memory_bytes': int(torch.cuda.max_memory_allocated()) if torch.cuda.is_available() else 0,
++            **map_statistics,
++        })
++
+     logging.info(f"Max VMem: {torch.cuda.max_memory_allocated() / 1024**3:.6f} GB")
+-    gsm_node.outputLog(f"Time taken per frame: {(time.time() - time_s)/len(frame_ids):.2f} seconds")
++    elapsed_s = time.perf_counter() - time_s
++    gsm_node.outputLog(f"Time taken per frame: {elapsed_s/max(len(frame_metrics), 1):.2f} seconds")
+ 
+     # generate log and mesh
+     backend_runtime.log_surface_metadata(exp_results)
+@@ -585,8 +642,42 @@ def main(args):
+     backend_runtime.generate_instance_mesh(exp_results, str(num_frames))
+     with open(pjoin(exp_results, 'map_memory_breakdown.json'), 'w') as f:
+         json.dump(backend_runtime.memory_breakdown(), f, indent=2, sort_keys=True)
++    serialization = backend_runtime.save_map_artifacts(
++        pjoin(result_dirs['folder'], 'serialized_map')
++    )
++
++    if frame_metrics:
++        with open(pjoin(result_dirs['folder'], 'timing_per_frame.csv'), 'w', newline='') as f:
++            fields = ['frame_id', 'latency_s', 'integration_s', 'raycast_s', 'vlm_s', 'vlm_queries']
++            writer = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
++            writer.writeheader()
++            writer.writerows(frame_metrics)
++        with open(pjoin(result_dirs['folder'], 'memory_per_frame.csv'), 'w', newline='') as f:
++            fields = sorted(set().union(*(record.keys() for record in frame_metrics)) - {
++                'latency_s', 'integration_s', 'raycast_s', 'vlm_s', 'vlm_queries'
++            })
++            writer = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
++            writer.writeheader()
++            writer.writerows(frame_metrics)
++        latencies = np.array([record['latency_s'] for record in frame_metrics])
++        performance = {
++            'attempted_frames': len(frame_ids),
++            'completed_frames': len(frame_metrics),
++            'elapsed_s': elapsed_s,
++            'end_to_end_fps': len(frame_metrics) / elapsed_s,
++            'latency_p50_s': float(np.percentile(latencies, 50)),
++            'latency_p95_s': float(np.percentile(latencies, 95)),
++            'vlm_queries': int(sum(record['vlm_queries'] for record in frame_metrics)),
++            'peak_rss_bytes': max(record['peak_rss_bytes'] for record in frame_metrics),
++            'peak_vram_bytes': max(record['cuda_peak_memory_bytes'] for record in frame_metrics),
++            'map_statistics': backend_runtime.statistics(),
++            'map_memory': backend_runtime.memory_breakdown(),
++            'serialization': serialization,
++        }
++        with open(pjoin(result_dirs['folder'], 'performance.json'), 'w') as f:
++            json.dump(performance, f, indent=2, sort_keys=True)
+ 
+-    np.random.seed(0)
++    np.random.seed(args.seed)
+ 
+     # sum up the instance features and save them
+     inst_sem_dict = {}
+@@ -633,7 +724,8 @@ def main(args):
+             inst_sem_dict[glo_inst_id]['bbox_s'] = cur_inst_info['bbox_s']
+             inst_sem_dict[glo_inst_id]['bbox_rot'] = cur_inst_info['bbox_rot']
+ 
+-    gsm_node.outputLog(f"Totally {len(inst_sem_dict)} instances with {total_query} queries, avg {total_query / len(inst_sem_dict):.2f}.")
++    average_queries = total_query / max(len(inst_sem_dict), 1)
++    gsm_node.outputLog(f"Totally {len(inst_sem_dict)} instances with {total_query} queries, avg {average_queries:.2f}.")
+ 
+     # dump results
+     with open(inst_sem_f, 'wb') as f:
+diff --git a/scripts/vl_models.py b/scripts/vl_models.py
+index c8cbf72..fe2fad4 100644
+--- a/scripts/vl_models.py
++++ b/scripts/vl_models.py
+@@ -48,10 +48,22 @@ class VLModel:
+             self.clip_model, self.prep_clip = clip.load(clip_model_list[model_name], device=device)
+         elif model_name in siglip_model_list.keys():
+             self.model_type = 'siglip'
++            model_id = siglip_model_list[model_name]
++            checkpoint_root = os.environ.get(
++                'OVI_CHECKPOINT_ROOT', '/checkpoints/huggingface')
++            local_checkpoint = os.path.join(checkpoint_root, model_id)
++            model_source = local_checkpoint if os.path.isfile(
++                os.path.join(local_checkpoint, 'config.json')) else model_id
++            self.resolved_checkpoint = model_source
+             self.siglip_model = AutoModel.from_pretrained(
+-                siglip_model_list[model_name], device_map="cuda"
++                model_source,
++                local_files_only=(model_source == local_checkpoint),
+             ).eval().to(device)
+-            self.processor = AutoProcessor.from_pretrained(siglip_model_list[model_name], use_fast=True)
++            self.processor = AutoProcessor.from_pretrained(
++                model_source,
++                local_files_only=(model_source == local_checkpoint),
++                use_fast=True,
++            )
+         else:
+             raise NotImplementedError
+ 
+@@ -97,4 +109,4 @@ class VLModel:
+         roi_feat = roi_feat / roi_feat.norm(dim=-1, keepdim=True)
+         roi_feat = roi_feat.mean(dim=0).detach().cpu().numpy()
+ 
+-        return roi_feat
+\ No newline at end of file
++        return roi_feat

@@ -1,0 +1,15 @@
+{
+  "extends": "semantickitti_outdoor_v46_committed_support_dev.json",
+  "condition": "v47 development: correct fast eSAM traced 320x240 input grid, unchanged backend and semantic cache",
+  "status": "development only; not promoted",
+  "protocol": {
+    "mechanism": "released fast eSAM unchanged weights/NMS at traced canonical input, nearest mask restoration to original camera grid",
+    "instance_proposal_cache_required": "/runs/semantickitti-esam-fast-canonical/seq08",
+    "semantic_cache_required": "/runs/semantickitti-v34-mask-crop-language-dev100/seq08/seed-0/frozen_predictions",
+    "geometry_or_semantic_frontend_changed": false,
+    "instance_frontend_input_adaptation_changed": true,
+    "existing_numeric_thresholds_changed": false,
+    "gt_used_for_inference": false,
+    "development_sequence": "SemanticKITTI08 frames0-99 seed0"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "extends": "semantickitti_outdoor_v48_canonical_language_dev.json",
+  "condition": "v50 development: aspect-preserving proposal crops with original lightweight semantic injection",
+  "protocol": {
+    "instance_proposal_cache_required": "/runs/deadline-20260912-outdoor-dev/esam-aspect/seq08",
+    "change": "Only crop scheduling changes; original B0/OpenCLIP weights, geometry, thresholds and evaluator unchanged",
+    "status": "predeclared seq08 100-frame development only; no promotion"
+  }
+}

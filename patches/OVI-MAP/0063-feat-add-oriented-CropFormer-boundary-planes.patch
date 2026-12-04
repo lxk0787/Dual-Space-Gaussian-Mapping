@@ -1,0 +1,238 @@
+From 4cc98608d6755f7d08478d4d7abda6142dc607a2 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Wed, 2 Sep 2026 12:02:00 +0000
+Subject: [PATCH] feat: add oriented CropFormer boundary planes
+
+---
+ scripts/backend_runtime.py            | 111 +++++++++++++++++++++++++-
+ scripts/panoptic_mapping_.py          |  27 +++++++
+ scripts/tests/test_backend_runtime.py |  12 +++
+ 3 files changed, 147 insertions(+), 3 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 86592aa..45073e7 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -176,6 +176,10 @@ class BackendRuntime:
+         gmmap_lineage_gmm_boundary_radius_m=0.06,
+         gmmap_lineage_gmm_boundary_minimum_views=2,
+         gmmap_lineage_gmm_boundary_window_frames=10,
++        gmmap_lineage_gmm_boundary_oriented_planes=False,
++        gmmap_lineage_gmm_boundary_orientation_consistency=0.70,
++        gmmap_lineage_gmm_boundary_plane_side_epsilon_m=0.01,
++        gmmap_lineage_gmm_boundary_crossing_penalty=0.0,
+         gmmap_sparse_semantic_cache=None,
+         gmmap_sparse_semantic_voxel_m=0.04,
+         gmmap_sparse_semantic_minimum_confidence=0.25,
+@@ -397,6 +401,9 @@ class BackendRuntime:
+         self.gmmap_lineage_gmm_boundary_topology = bool(
+             gmmap_lineage_gmm_boundary_topology
+         )
++        self.gmmap_lineage_gmm_boundary_oriented_planes = bool(
++            gmmap_lineage_gmm_boundary_oriented_planes
++        )
+         self.gmmap_parallel_ovi_gmmap_integration = bool(
+             gmmap_parallel_ovi_gmmap_integration
+         )
+@@ -712,6 +719,18 @@ class BackendRuntime:
+                     lineage_gmm_boundary_window_frames=(
+                         gmmap_lineage_gmm_boundary_window_frames
+                     ),
++                    lineage_gmm_boundary_oriented_planes=(
++                        gmmap_lineage_gmm_boundary_oriented_planes
++                    ),
++                    lineage_gmm_boundary_orientation_consistency=(
++                        gmmap_lineage_gmm_boundary_orientation_consistency
++                    ),
++                    lineage_gmm_boundary_plane_side_epsilon_m=(
++                        gmmap_lineage_gmm_boundary_plane_side_epsilon_m
++                    ),
++                    lineage_gmm_boundary_crossing_penalty=(
++                        gmmap_lineage_gmm_boundary_crossing_penalty
++                    ),
+                     sparse_semantic_modes=(
+                         gmmap_sparse_semantic_cache is not None
+                     ),
+@@ -991,6 +1010,85 @@ class BackendRuntime:
+             points_camera @ pose[:3, :3].T + pose[:3, 3], dtype=np.float32
+         )
+ 
++    @staticmethod
++    def _cropformer_positive_boundary_planes(frame):
++        """Lift positive-positive seams as local oriented cut planes.
++
++        Each adjacent pair contributes its midpoint and the sign-invariant
++        across-seam direction.  Unlike a radial barrier, this representation
++        distinguishes a Gaussian edge that actually crosses the seam from one
++        that merely runs alongside it.  No instance ID or semantic class is
++        attached to the plane.
++        """
++        labels = frame.constraint_masks
++        if labels is None:
++            return (
++                np.empty((0, 3), np.float32),
++                np.empty((0, 3), np.float32),
++            )
++        labels = np.asarray(labels, np.int32)
++        depth = np.asarray(frame.depth_m, np.float32)
++        if labels.shape != depth.shape:
++            raise ValueError("CropFormer constraint and depth shapes differ")
++
++        pairs = []
++        vertical = (
++            (labels[1:] > 0) & (labels[:-1] > 0)
++            & (labels[1:] != labels[:-1])
++            & np.isfinite(depth[1:]) & (depth[1:] > 0.0)
++            & np.isfinite(depth[:-1]) & (depth[:-1] > 0.0)
++        )
++        rows, columns = np.nonzero(vertical)
++        if len(rows):
++            pairs.append((rows, columns, rows + 1, columns))
++        horizontal = (
++            (labels[:, 1:] > 0) & (labels[:, :-1] > 0)
++            & (labels[:, 1:] != labels[:, :-1])
++            & np.isfinite(depth[:, 1:]) & (depth[:, 1:] > 0.0)
++            & np.isfinite(depth[:, :-1]) & (depth[:, :-1] > 0.0)
++        )
++        rows, columns = np.nonzero(horizontal)
++        if len(rows):
++            pairs.append((rows, columns, rows, columns + 1))
++        if not pairs:
++            return (
++                np.empty((0, 3), np.float32),
++                np.empty((0, 3), np.float32),
++            )
++
++        first_rows = np.concatenate([item[0] for item in pairs])
++        first_columns = np.concatenate([item[1] for item in pairs])
++        second_rows = np.concatenate([item[2] for item in pairs])
++        second_columns = np.concatenate([item[3] for item in pairs])
++        intrinsics = np.asarray(frame.intrinsics, np.float32)
++
++        def camera_points(rows_value, columns_value):
++            values = depth[rows_value, columns_value]
++            return np.column_stack((
++                (columns_value.astype(np.float32) - intrinsics[0, 2])
++                * values / intrinsics[0, 0],
++                (rows_value.astype(np.float32) - intrinsics[1, 2])
++                * values / intrinsics[1, 1],
++                values,
++            ))
++
++        first = camera_points(first_rows, first_columns)
++        second = camera_points(second_rows, second_columns)
++        centers = 0.5 * (first + second)
++        normals = second - first
++        lengths = np.linalg.norm(normals, axis=1)
++        valid = np.isfinite(lengths) & (lengths > 1.0e-6)
++        centers = centers[valid]
++        normals = normals[valid] / lengths[valid, None]
++        pose = np.asarray(frame.world_from_camera, np.float32)
++        rotation = pose[:3, :3]
++        return (
++            np.ascontiguousarray(
++                centers @ rotation.T + pose[:3, 3], dtype=np.float32
++            ),
++            np.ascontiguousarray(normals @ rotation.T, dtype=np.float32),
++        )
++
+     def observe_sparse_semantics(self, frame, object_mask):
+         """Reverse-project cached top-k RADSeg evidence to local object modes.
+ 
+@@ -1685,15 +1783,22 @@ class BackendRuntime:
+                     self, "gmmap_lineage_gmm_boundary_topology", False
+                 ):
+                     boundary_started = time.perf_counter()
+-                    boundary_points = self._cropformer_positive_boundary_points(
+-                        frame
+-                    )
++                    if self.gmmap_lineage_gmm_boundary_oriented_planes:
++                        boundary_points, boundary_normals = (
++                            self._cropformer_positive_boundary_planes(frame)
++                        )
++                    else:
++                        boundary_points = self._cropformer_positive_boundary_points(
++                            frame
++                        )
++                        boundary_normals = None
+                     self.backend.observe_identity_gmm_boundaries(
+                         boundary_points,
+                         # Boundary lifetimes are expressed in selected mapping
+                         # frames, not sparse source-frame IDs (Replica uses a
+                         # stride of ten in the official protocol).
+                         view_key=int(self._ovi_online_surface_frames),
++                        normals_world=boundary_normals,
+                     )
+                     self._ovi_online_surface_boundary_points += int(
+                         len(boundary_points)
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 3fa654a..01672d6 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -289,6 +289,21 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_lineage_gmm_boundary_window_frames", type=int, default=10
+     )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_oriented_planes", action="store_true"
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_orientation_consistency",
++        type=float, default=0.70,
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_plane_side_epsilon_m",
++        type=float, default=0.01,
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_crossing_penalty",
++        type=float, default=0.0,
++    )
+     parse.add_argument("--gmmap_sparse_semantic_cache", default=None)
+     parse.add_argument("--gmmap_sparse_semantic_voxel_m", type=float, default=0.04)
+     parse.add_argument(
+@@ -1012,6 +1027,18 @@ def main(args):
+         gmmap_lineage_gmm_boundary_window_frames=(
+             args.gmmap_lineage_gmm_boundary_window_frames
+         ),
++        gmmap_lineage_gmm_boundary_oriented_planes=(
++            args.gmmap_lineage_gmm_boundary_oriented_planes
++        ),
++        gmmap_lineage_gmm_boundary_orientation_consistency=(
++            args.gmmap_lineage_gmm_boundary_orientation_consistency
++        ),
++        gmmap_lineage_gmm_boundary_plane_side_epsilon_m=(
++            args.gmmap_lineage_gmm_boundary_plane_side_epsilon_m
++        ),
++        gmmap_lineage_gmm_boundary_crossing_penalty=(
++            args.gmmap_lineage_gmm_boundary_crossing_penalty
++        ),
+         gmmap_sparse_semantic_cache=args.gmmap_sparse_semantic_cache,
+         gmmap_sparse_semantic_voxel_m=args.gmmap_sparse_semantic_voxel_m,
+         gmmap_sparse_semantic_minimum_confidence=(
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index aa6bdf2..aea5f88 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -28,6 +28,18 @@ def test_cropformer_boundary_lifts_only_positive_positive_edges():
+     assert set(points[:, 0].astype(int).tolist()) == {1, 2}
+ 
+ 
++def test_cropformer_boundary_planes_encode_across_seam_direction():
++    frame = SimpleNamespace(
++        constraint_masks=np.asarray([[0, 1, 2], [0, 1, 2]], np.int32),
++        depth_m=np.ones((2, 3), np.float32),
++        intrinsics=np.eye(3, dtype=np.float32),
++        world_from_camera=np.eye(4, dtype=np.float32),
++    )
++    centers, normals = BackendRuntime._cropformer_positive_boundary_planes(frame)
++    np.testing.assert_allclose(centers, [[1.5, 0., 1.], [1.5, 1., 1.]])
++    np.testing.assert_allclose(normals, [[1., 0., 0.], [1., 0., 0.]])
++
++
+ def test_sparse_semantics_use_post_raycast_ids_and_selected_frame_ordinals(tmp_path):
+     class SemanticBackend:
+         def __init__(self):
+-- 
+2.25.1
+

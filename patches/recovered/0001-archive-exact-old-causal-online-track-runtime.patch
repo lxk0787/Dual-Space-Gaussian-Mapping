@@ -1,0 +1,98 @@
+From acb96d3209009dda16d2a234df6afa1952ca745d Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Sat, 15 Aug 2026 08:43:16 +0000
+Subject: [PATCH] archive exact old causal online-track runtime
+
+---
+ scripts/backend_runtime.py   | 14 ++++++++++++++
+ scripts/panoptic_mapping_.py | 21 +++++++++++++++++++++
+ 2 files changed, 35 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index cf05278..82a72b1 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -88,6 +88,10 @@ class BackendRuntime:
+         gmmap_component_competition=True,
+         gmmap_global_one_to_one=True,
+         gmmap_strong_many_to_one_threshold=0.50,
++        gmmap_boundary_conditioned_reuse=True,
++        gmmap_reuse_max_aabb_gap_m=0.08,
++        gmmap_online_track_stabilization=False,
++        gmmap_online_track_min_positive_frames=5,
+         gmmap_merge_min_score=0.20,
+         gmmap_merge_min_combined_score=0.60,
+         gmmap_merge_observations=0,
+@@ -178,6 +182,12 @@ class BackendRuntime:
+                     component_competition=gmmap_component_competition,
+                     global_one_to_one=gmmap_global_one_to_one,
+                     strong_many_to_one_threshold=gmmap_strong_many_to_one_threshold,
++                    boundary_conditioned_reuse=gmmap_boundary_conditioned_reuse,
++                    reuse_max_aabb_gap_m=gmmap_reuse_max_aabb_gap_m,
++                    online_track_stabilization=gmmap_online_track_stabilization,
++                    online_track_min_positive_frames=(
++                        gmmap_online_track_min_positive_frames
++                    ),
+                     merge_min_score=gmmap_merge_min_score,
+                     merge_min_combined_score=gmmap_merge_min_combined_score,
+                     merge_observations=gmmap_merge_observations,
+@@ -409,6 +419,10 @@ class BackendRuntime:
+                 result["common_surface_tsdf_{}".format(key)] = value
+         return result
+ 
++    def association_audit_events(self):
++        getter = getattr(self.backend, "association_audit_events", None)
++        return [] if getter is None else list(getter())
++
+     def save_map_artifacts(self, output_folder):
+         if hasattr(self.backend, "save_artifacts"):
+             result = dict(self.backend.save_artifacts(str(output_folder)))
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 85a54da..106f5f8 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -129,6 +129,10 @@ def parse_args():
+     parse.add_argument("--gmmap_disable_component_competition", action="store_true")
+     parse.add_argument("--gmmap_disable_global_one_to_one", action="store_true")
+     parse.add_argument("--gmmap_strong_many_to_one_threshold", type=float, default=0.50)
++    parse.add_argument("--gmmap_disable_boundary_conditioned_reuse", action="store_true")
++    parse.add_argument("--gmmap_reuse_max_aabb_gap_m", type=float, default=0.08)
++    parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
++    parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+     parse.add_argument("--gmmap_merge_min_score", type=float, default=0.20)
+     parse.add_argument("--gmmap_merge_min_combined_score", type=float, default=0.60)
+     parse.add_argument("--gmmap_merge_observations", type=int, default=0)
+@@ -550,6 +554,14 @@ def main(args):
+         gmmap_component_competition=not args.gmmap_disable_component_competition,
+         gmmap_global_one_to_one=not args.gmmap_disable_global_one_to_one,
+         gmmap_strong_many_to_one_threshold=args.gmmap_strong_many_to_one_threshold,
++        gmmap_boundary_conditioned_reuse=(
++            not args.gmmap_disable_boundary_conditioned_reuse
++        ),
++        gmmap_reuse_max_aabb_gap_m=args.gmmap_reuse_max_aabb_gap_m,
++        gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
++        gmmap_online_track_min_positive_frames=(
++            args.gmmap_online_track_min_positive_frames
++        ),
+         gmmap_merge_min_score=args.gmmap_merge_min_score,
+         gmmap_merge_min_combined_score=args.gmmap_merge_min_combined_score,
+         gmmap_merge_observations=args.gmmap_merge_observations,
+@@ -981,6 +993,15 @@ def main(args):
+         }
+         with open(pjoin(result_dirs['folder'], 'performance.json'), 'w') as f:
+             json.dump(performance, f, indent=2, sort_keys=True)
++        with open(
++            pjoin(result_dirs['folder'], 'association_audit.json'), 'w'
++        ) as f:
++            json.dump(
++                backend_runtime.association_audit_events(),
++                f,
++                indent=2,
++                sort_keys=True,
++            )
+ 
+     np.random.seed(args.seed)
+ 
+-- 
+2.25.1
+

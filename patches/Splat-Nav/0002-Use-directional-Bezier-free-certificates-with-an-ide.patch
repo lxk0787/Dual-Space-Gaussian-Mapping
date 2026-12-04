@@ -1,0 +1,50 @@
+From 42a06df43d3cbc3f1a02e06233bc3d0d9a32da94 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Mon, 26 Oct 2026 13:25:31 +0000
+Subject: [PATCH] Use directional Bezier free certificates with an identical
+ occupied pose initializer
+
+---
+ splatplan/splatplan_so3.py | 12 +++++-------
+ 1 file changed, 5 insertions(+), 7 deletions(-)
+
+diff --git a/splatplan/splatplan_so3.py b/splatplan/splatplan_so3.py
+index 0b5ce65..f8dff01 100644
+--- a/splatplan/splatplan_so3.py
++++ b/splatplan/splatplan_so3.py
+@@ -14,6 +14,7 @@ from gmmapro.navigation.pose_spline_contract import PoseAStar,unwrap_poses,evalu
+ from gmmapro.navigation.se3_body import interpolate
+ from gmmapro.navigation.pose_spline_contract import pose7,evaluate_pose_spline
+ from gmmapro.navigation.ellipsoid_planner import minkowski_outer
++from gmmapro.navigation.free_pose_support import occupied_initializer_collision,select_free_hull
+ 
+ 
+ class SplatPlanSO3(SplatPlan):
+@@ -23,7 +24,7 @@ class SplatPlanSO3(SplatPlan):
+             if hasattr(gsplat,name):setattr(gsplat,name,getattr(gsplat,name).double())
+         self.device=torch.device('cpu');self.radius=0.;self.vmax=self.amax=1.
+         self.collision_set=GSplatCollisionSet(gsplat,1.,1.,0.,self.device)
+-        self.initializer=PoseAStar(collision,domain,timeout=seed_seconds)
++        self.initializer=PoseAStar(occupied_initializer_collision(collision),domain,timeout=seed_seconds)
+         self.spline_planner=SplinePlannerSO3(collision.body,domain)
+ 
+     def generate_path(self,start,goal):
+@@ -32,12 +33,9 @@ class SplatPlanSO3(SplatPlan):
+         seed=unwrap_poses(route);seed_time=time.perf_counter()-tick
+         polytopes=[];free_count=0;tick=time.perf_counter()
+         for a,b in zip(seed[:-1],seed[1:]):
+-            cp=np.linspace(a,b,7);p,Q,*_=span_envelope(cp,self.collision.body);cell=None
+-            atlas=self.collision.atlas
+-            if atlas is not None:
+-                for j in sorted(atlas.tree.query_ball_point(p[:3],atlas.max_radius)):
+-                    candidate=atlas.cells[j]
+-                    if np.all(candidate.A@p[:3]+np.sqrt(np.einsum('ni,ij,nj->n',candidate.A,Q,candidate.A))<candidate.b-1e-6):cell=candidate;break
++            cp=np.linspace(a,b,7);p,Q,*_=span_envelope(cp,self.collision.body)
++            selected=select_free_hull(cp,self.collision)
++            cell=selected[0] if selected is not None else None
+             if cell is not None:A,B=cell.A,cell.b;free_count+=1
+             else:
+                 segment=np.array([a[:3],b[:3]])
+-- 
+2.25.1
+

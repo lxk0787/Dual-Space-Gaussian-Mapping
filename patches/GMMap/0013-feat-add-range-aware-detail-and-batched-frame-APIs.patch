@@ -1,0 +1,458 @@
+From 925666b8f1b54403ab4836f1f3a8e525f14f2d15 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 10 Sep 2026 11:45:24 +0000
+Subject: [PATCH] feat: add range-aware detail and batched frame APIs
+
+---
+ include/gmm_map/map.h              |   2 +
+ include/gmm_map/map_param.h        |   1 +
+ include/gmm_map_cuda/map.h         |   2 +
+ include/gmm_map_cuda/map_param.cuh |   1 +
+ src/gmm_map/SPGFExtended.cpp       |   7 +-
+ src/gmm_map/map.cpp                |  38 +++++++++
+ src/gmm_map_cuda/SPGFExtended.cpp  |  11 ++-
+ src/gmm_map_cuda/map.cpp           |  58 +++++++++++++-
+ src/python/bindings.cpp            | 122 ++++++++++++++++++++++++++++-
+ tests/python_binding_test.py       |  28 +++++++
+ 10 files changed, 266 insertions(+), 4 deletions(-)
+
+diff --git a/include/gmm_map/map.h b/include/gmm_map/map.h
+index febd075..6342e2e 100644
+--- a/include/gmm_map/map.h
++++ b/include/gmm_map/map.h
+@@ -170,6 +170,8 @@ namespace gmm {
+                          const RowMatrixXf& depthmap, const RowMatrixXf& depth_variance, const Isometry3& pose);
+         void insertFrame(const RowMatrixXf& depthmap, const Isometry3& pose);
+         void insertFrame(const RowMatrixXf& depthmap, const RowMatrixXf& depth_variance, const Isometry3& pose);
++        void insertFrames(const std::vector<RowMatrixXf>& depthmaps,
++                          const std::vector<Isometry3>& poses);
+ 
+         // Fuse newly created Gaussians into the map
+         void insertGMMsIntoCurrentMap(const Isometry3& pose,
+diff --git a/include/gmm_map/map_param.h b/include/gmm_map/map_param.h
+index ba2ee9d..79c9f3a 100644
+--- a/include/gmm_map/map_param.h
++++ b/include/gmm_map/map_param.h
+@@ -23,6 +23,7 @@ namespace gmm {
+         int num_threads;
+         bool measure_memory; // Remove intermediate representations for region growing to save memory usage.
+         bool preserve_details_far_objects; // Preserve details for objects further away at significant expense to memory overhead (2x more)
++        gmm::FP preserve_details_min_range; // Zero preserves the legacy all-range behaviour.
+ 
+         // Define clustering parameters for proposed incremental method
+         int occ_x_t; // Maximum number of pixels in the x direction  for occlusion region
+diff --git a/include/gmm_map_cuda/map.h b/include/gmm_map_cuda/map.h
+index 22d1be7..f22673b 100644
+--- a/include/gmm_map_cuda/map.h
++++ b/include/gmm_map_cuda/map.h
+@@ -32,6 +32,8 @@ namespace gmm {
+ 
+         // Internally, this function can call a CUDA version
+         void insertFrameCuda(const Eigen::MatrixXf& depthmap, const Isometry3& pose);
++        void insertFramesCuda(const std::vector<RowMatrixXf>& depthmaps,
++                              const std::vector<Isometry3>& poses);
+         std::list<GMMmetadata_c> extendedSPGFCudaCPUTest(const float* depthmap);
+         std::list<GMMmetadata_c> extendedSPGFCudaCPUGPUTest(const float* depthmap_host, const float* depthmap_device);
+         std::list<GMMmetadata_c> extendedSPGFCudaGPU(const float* depthmap, int cpu_thread_idx = 0);
+diff --git a/include/gmm_map_cuda/map_param.cuh b/include/gmm_map_cuda/map_param.cuh
+index 06043f1..1a3d8f5 100644
+--- a/include/gmm_map_cuda/map_param.cuh
++++ b/include/gmm_map_cuda/map_param.cuh
+@@ -23,6 +23,7 @@ public:
+     bool update_free_gmm; // Track if free space metadata should be updated.
+     bool track_color;
+     bool preserve_details_far_objects;
++    float preserve_details_min_range;
+ 
+     // Define clustering parameters for proposed incremental method
+     int occ_x_t; // Maximum number of pixels in the x direction  for occlusion region
+diff --git a/src/gmm_map/SPGFExtended.cpp b/src/gmm_map/SPGFExtended.cpp
+index 3e8cfa6..ae5cc77 100644
+--- a/src/gmm_map/SPGFExtended.cpp
++++ b/src/gmm_map/SPGFExtended.cpp
+@@ -455,7 +455,12 @@ namespace gmm {
+         for (auto it_l_idx = 0; it_l_idx < it_l_size; it_l_idx++){
+             if (!it_l->Updated || final_scanline){
+                 // Pruning Gaussian here (preserve_details_far_objects = false) SIGNIFICANTLY decreases memory overhead
+-                if (clustering_params.preserve_details_far_objects ||
++                const FP cluster_range = (it_l->S / std::max(it_l->N, 1)).norm();
++                const bool preserve_at_range =
++                    clustering_params.preserve_details_far_objects &&
++                    (clustering_params.preserve_details_min_range <= 0.0f ||
++                     cluster_range >= clustering_params.preserve_details_min_range);
++                if (preserve_at_range ||
+                     it_l->N >= clustering_params.num_pixels_t || it_l->NumLines >= clustering_params.num_line_t){
+                     // Transfer to completed cluster list
+                     it_l->Updated = false;
+diff --git a/src/gmm_map/map.cpp b/src/gmm_map/map.cpp
+index 4319e3b..a9f4d43 100644
+--- a/src/gmm_map/map.cpp
++++ b/src/gmm_map/map.cpp
+@@ -224,6 +224,44 @@ namespace gmm {
+         insertFrame(temp, temp, temp, depthmap, depth_variance, pose);
+     }
+ 
++    void GMMMap::insertFrames(const std::vector<RowMatrixXf>& depthmaps,
++                              const std::vector<Isometry3>& poses) {
++        if (depthmaps.empty() || depthmaps.size() != poses.size()) {
++            throw std::invalid_argument("depth-view batch must be non-empty and aligned");
++        }
++        std::list<GMMcluster_o*> batch_free_clusters, batch_obs_clusters;
++        const auto clustering_start = std::chrono::steady_clock::now();
++        RowMatrixXi empty_color;
++        for (std::size_t index = 0; index < depthmaps.size(); ++index) {
++            auto obs_metadata = extendedSPGFOpt(
++                empty_color, empty_color, empty_color, depthmaps[index]);
++            std::list<GMMmetadata_o> free_metadata;
++            if (*update_free_gmm) {
++                free_metadata = constructFreeClustersFromObsClusters(obs_metadata);
++            }
++            std::list<GMMcluster_o*> obs_clusters, free_clusters;
++            transferMetadata2ClusterExtended(
++                obs_metadata, free_metadata, obs_clusters, free_clusters,
++                mapParameters.gmm_frame_param);
++            GMMRtree unused_free, unused_obs;
++            transformAndCreateRtrees(
++                poses[index], unused_free, unused_obs,
++                free_clusters, obs_clusters);
++            batch_free_clusters.splice(batch_free_clusters.end(), free_clusters);
++            batch_obs_clusters.splice(batch_obs_clusters.end(), obs_clusters);
++        }
++        const auto clustering_stop = std::chrono::steady_clock::now();
++        const long clustering_latency = std::chrono::duration_cast<
++            std::chrono::microseconds>(clustering_stop - clustering_start).count();
++        std::cout << fmt::format(
++            "Batched views: {}, Clusters - Obstacle: {}, Free: {}",
++            depthmaps.size(), batch_obs_clusters.size(), batch_free_clusters.size())
++                  << std::endl;
++        insertGMMsIntoCurrentMap(
++            Isometry3::Identity(), batch_free_clusters, batch_obs_clusters,
++            clustering_latency);
++    }
++
+     void GMMMap::insertGMMsIntoCurrentMap(const Isometry3& pose,
+                                                std::list<GMMcluster_o*>& new_free_clusters,
+                                                std::list<GMMcluster_o*>& new_obs_clusters,
+diff --git a/src/gmm_map_cuda/SPGFExtended.cpp b/src/gmm_map_cuda/SPGFExtended.cpp
+index 1a6c8d6..26f4a3e 100644
+--- a/src/gmm_map_cuda/SPGFExtended.cpp
++++ b/src/gmm_map_cuda/SPGFExtended.cpp
+@@ -427,7 +427,16 @@ namespace gmm {
+         for (auto it_l_idx = 0; it_l_idx < it_l_size; it_l_idx++){
+             if (!it_l->Updated || final_scanline){
+                 // Pruning Gaussian here (preserve_details_far_objects = false) SIGNIFICANTLY decreases memory overhead
+-                if (cuda_frame_param_host.preserve_details_far_objects ||
++                const auto cluster_mean = it_l->S / (float) it_l->N;
++                const auto cluster_range = std::sqrt(
++                    cluster_mean.x * cluster_mean.x +
++                    cluster_mean.y * cluster_mean.y +
++                    cluster_mean.z * cluster_mean.z);
++                const bool preserve_at_range =
++                    cuda_frame_param_host.preserve_details_far_objects &&
++                    (cuda_frame_param_host.preserve_details_min_range <= 0.0f ||
++                     cluster_range >= cuda_frame_param_host.preserve_details_min_range);
++                if (preserve_at_range ||
+                     it_l->N >= cuda_frame_param_host.num_pixels_t || it_l->NumLines >= cuda_frame_param_host.num_line_t){
+                     // Transfer to completed cluster list
+                     it_l->Updated = false;
+diff --git a/src/gmm_map_cuda/map.cpp b/src/gmm_map_cuda/map.cpp
+index 58cac27..c7246ad 100644
+--- a/src/gmm_map_cuda/map.cpp
++++ b/src/gmm_map_cuda/map.cpp
+@@ -112,6 +112,7 @@ namespace gmm {
+         cuda_frame_param_host.update_free_gmm = *update_free_gmm;
+         cuda_frame_param_host.track_color = mapParameters.track_color;
+         cuda_frame_param_host.preserve_details_far_objects = mapParameters.gmm_frame_param.preserve_details_far_objects;
++        cuda_frame_param_host.preserve_details_min_range = mapParameters.gmm_frame_param.preserve_details_min_range;
+ 
+         if (cuda_frame_param_host_initialized){
+             cuda_frame_param_host.deallocate_depth_array();
+@@ -219,6 +220,61 @@ namespace gmm {
+         }
+     }
+ 
++    void GMMMapCuda::insertFramesCuda(
++        const std::vector<RowMatrixXf>& depthmaps,
++        const std::vector<Isometry3>& poses) {
++        if (depthmaps.empty() || depthmaps.size() != poses.size()) {
++            throw std::invalid_argument("depth-view batch must be non-empty and aligned");
++        }
++        std::list<GMMcluster_o*> batch_free_clusters, batch_obs_clusters;
++        const auto clustering_start = std::chrono::steady_clock::now();
++        float* depthmap_gpu = nullptr;
++        if (*cuda_enable) {
++            depthmap_gpu = allocateImageGPUMemory(
++                cuda_frame_param_host.img_width,
++                cuda_frame_param_host.img_height);
++        }
++        for (std::size_t index = 0; index < depthmaps.size(); ++index) {
++            std::list<GMMmetadata_c> obs_metadata;
++            if (*cuda_enable) {
++                transferImageToGPUMemory(
++                    depthmap_gpu, depthmaps[index].data(),
++                    cuda_frame_param_host.img_width,
++                    cuda_frame_param_host.img_height);
++                obs_metadata = extendedSPGFCudaGPU(depthmap_gpu);
++            } else {
++                obs_metadata = extendedSPGFCudaCPUTest(depthmaps[index].data());
++            }
++            std::list<GMMmetadata_o> free_metadata;
++            if (*update_free_gmm) {
++                free_metadata = constructFreeClustersFromObsClusters(obs_metadata);
++            }
++            std::list<GMMcluster_o*> obs_clusters, free_clusters;
++            transferMetadata2ClusterExtended(
++                obs_metadata, free_metadata, obs_clusters, free_clusters,
++                mapParameters.gmm_frame_param);
++            GMMRtree unused_free, unused_obs;
++            transformAndCreateRtrees(
++                poses[index], unused_free, unused_obs,
++                free_clusters, obs_clusters);
++            batch_free_clusters.splice(batch_free_clusters.end(), free_clusters);
++            batch_obs_clusters.splice(batch_obs_clusters.end(), obs_clusters);
++        }
++        if (depthmap_gpu != nullptr) {
++            freeImageGPUMemory(depthmap_gpu);
++        }
++        const auto clustering_stop = std::chrono::steady_clock::now();
++        const long clustering_latency = std::chrono::duration_cast<
++            std::chrono::microseconds>(clustering_stop - clustering_start).count();
++        std::cout << fmt::format(
++            "Batched CUDA views: {}, Clusters - Obstacle: {}, Free: {}",
++            depthmaps.size(), batch_obs_clusters.size(), batch_free_clusters.size())
++                  << std::endl;
++        insertGMMsIntoCurrentMap(
++            Isometry3::Identity(), batch_free_clusters, batch_obs_clusters,
++            clustering_latency);
++    }
++
+     // Conversions
+     GMMmetadata_c GMMMapCuda::convert2EigenMetadata(cuGMM::GMMmetadata_c& cluster) const {
+         GMMmetadata_c resulting_cluster;
+@@ -313,4 +369,4 @@ namespace gmm {
+         return result;
+     }
+ 
+-}
+\ No newline at end of file
++}
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 702d5f5..7841a99 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -53,6 +53,7 @@ struct MapConfig {
+     int minimum_pixels = 200;
+     float free_space_distance_scale = 1.0f;
+     bool preserve_details_far_objects = false;
++    float preserve_details_min_range = 0.0f;
+ 
+     bool boundary_adaptive = false;
+     float boundary_max_scale = 3.0f;
+@@ -79,7 +80,8 @@ void validateConfig(const MapConfig& config) {
+         config.boundary_hellinger_scale > 1.0f ||
+         config.instance_conflict_min_confidence < 0.5f ||
+         config.instance_conflict_min_confidence > 1.0f ||
+-        config.instance_conflict_min_weight < 0.0f) {
++        config.instance_conflict_min_weight < 0.0f ||
++        config.preserve_details_min_range < 0.0f) {
+         throw std::invalid_argument("invalid GMMap configuration");
+     }
+ }
+@@ -149,6 +151,8 @@ gmm::map_param makeParameters(const MapConfig& config) {
+     // retain small distant structures when requested.
+     parameters.gmm_frame_param.preserve_details_far_objects =
+         config.preserve_details_far_objects;
++    parameters.gmm_frame_param.preserve_details_min_range =
++        config.preserve_details_min_range;
+     return parameters;
+ }
+ 
+@@ -293,6 +297,76 @@ public:
+ #endif
+     }
+ 
++    void integrateDepthBatch(
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& depths,
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& world_from_cameras) {
++        const auto depth_buffer = depths.request();
++        const auto pose_buffer = world_from_cameras.request();
++        if (depth_buffer.ndim != 3 || depth_buffer.shape[0] <= 0 ||
++            depth_buffer.shape[1] != config_.height ||
++            depth_buffer.shape[2] != config_.width) {
++            throw std::invalid_argument(
++                "depth batch must have shape VxHxW matching the map config");
++        }
++        if (pose_buffer.ndim != 3 ||
++            pose_buffer.shape[0] != depth_buffer.shape[0] ||
++            pose_buffer.shape[1] != 4 || pose_buffer.shape[2] != 4) {
++            throw std::invalid_argument(
++                "world_from_cameras must have shape Vx4x4 aligned with depths");
++        }
++        const auto view_count = static_cast<std::size_t>(depth_buffer.shape[0]);
++        const auto* depth_values = static_cast<const float*>(depth_buffer.ptr);
++        const auto* pose_values = static_cast<const float*>(pose_buffer.ptr);
++        const std::size_t depth_stride =
++            static_cast<std::size_t>(config_.height * config_.width);
++        std::vector<gmm::RowMatrixXf> depthmaps;
++        std::vector<gmm::Isometry3> poses;
++        depthmaps.reserve(view_count);
++        poses.reserve(view_count);
++        for (std::size_t view = 0; view < view_count; ++view) {
++            const Eigen::Map<const gmm::RowMatrixXf> depth_map(
++                depth_values + view * depth_stride,
++                config_.height, config_.width);
++            if (!depth_map.allFinite() || (depth_map.array() < 0.0f).any()) {
++                throw std::invalid_argument(
++                    "depth batch must contain finite non-negative metres");
++            }
++            depthmaps.emplace_back(depth_map);
++            gmm::Isometry3 pose = gmm::Isometry3::Identity();
++            const auto* pose_data = pose_values + view * 16;
++            for (int row = 0; row < 4; ++row) {
++                for (int column = 0; column < 4; ++column) {
++                    pose.matrix()(row, column) = pose_data[row * 4 + column];
++                }
++            }
++            if (!pose.matrix().allFinite() ||
++                !pose.rotation().transpose().isApprox(
++                    pose.rotation().inverse(), 1.0e-3f) ||
++                std::abs(pose.rotation().determinant() - 1.0f) > 1.0e-3f ||
++                std::abs(pose.matrix()(3, 0)) > 1.0e-5f ||
++                std::abs(pose.matrix()(3, 1)) > 1.0e-5f ||
++                std::abs(pose.matrix()(3, 2)) > 1.0e-5f ||
++                std::abs(pose.matrix()(3, 3) - 1.0f) > 1.0e-5f) {
++                throw std::invalid_argument(
++                    "world_from_cameras contains a non-rigid pose");
++            }
++            poses.push_back(pose);
++        }
++        py::gil_scoped_release release;
++#ifdef GMMAP_WITH_CUDA
++        if (config_.use_cuda) {
++            static_cast<gmm::GMMMapCuda*>(map_.get())->insertFramesCuda(
++                depthmaps, poses);
++        } else {
++            map_->insertFrames(depthmaps, poses);
++        }
++#else
++        map_->insertFrames(depthmaps, poses);
++#endif
++    }
++
+     py::list queryComponents(
+         const py::array_t<float,
+             py::array::c_style | py::array::forcecast>& lower,
+@@ -311,6 +385,46 @@ public:
+         return result;
+     }
+ 
++    py::tuple queryOccupancyBatch(
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& points,
++        float unexplored_evidence,
++        float unexplored_variance) const {
++        const auto buffer = points.request();
++        if (buffer.ndim != 2 || buffer.shape[1] != 3) {
++            throw std::invalid_argument("points must have shape Nx3");
++        }
++        if (!std::isfinite(unexplored_evidence) ||
++            !std::isfinite(unexplored_variance) ||
++            unexplored_variance < 0.0f) {
++            throw std::invalid_argument("invalid unexplored occupancy prior");
++        }
++        const auto count = buffer.shape[0];
++        const auto* values = static_cast<const float*>(buffer.ptr);
++        for (py::ssize_t index = 0; index < count * 3; ++index) {
++            if (!std::isfinite(values[index])) {
++                throw std::invalid_argument("query points must be finite");
++            }
++        }
++        py::array_t<float> occupancy(count);
++        py::array_t<float> variance(count);
++        auto* occupancy_values = occupancy.mutable_data();
++        auto* variance_values = variance.mutable_data();
++        {
++            py::gil_scoped_release release;
++#pragma omp parallel for schedule(static) num_threads(config_.num_threads)
++            for (py::ssize_t index = 0; index < count; ++index) {
++                const gmm::V point(
++                    values[index * 3], values[index * 3 + 1],
++                    values[index * 3 + 2]);
++                map_->computeOccupancyAndVariance(
++                    point, occupancy_values[index], variance_values[index],
++                    unexplored_evidence, unexplored_variance);
++            }
++        }
++        return py::make_tuple(std::move(occupancy), std::move(variance));
++    }
++
+     void addInstanceEvidence(std::uint64_t component_id,
+                              std::uint64_t instance_id, double weight,
+                              std::uint64_t observations,
+@@ -596,6 +710,7 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+         GMMAP_CONFIG_FIELD(minimum_pixels)
+         GMMAP_CONFIG_FIELD(free_space_distance_scale)
+         GMMAP_CONFIG_FIELD(preserve_details_far_objects)
++        GMMAP_CONFIG_FIELD(preserve_details_min_range)
+         GMMAP_CONFIG_FIELD(boundary_adaptive)
+         GMMAP_CONFIG_FIELD(boundary_max_scale)
+         GMMAP_CONFIG_FIELD(boundary_hellinger_scale)
+@@ -611,9 +726,14 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+         .def(py::init<const MapConfig&>())
+         .def("integrate_depth", &InstanceMap::integrateDepth,
+              py::arg("depth_m"), py::arg("world_from_camera"))
++        .def("integrate_depth_batch", &InstanceMap::integrateDepthBatch,
++             py::arg("depths_m"), py::arg("world_from_cameras"))
+         .def("query_components", &InstanceMap::queryComponents,
+              py::arg("lower"), py::arg("upper"),
+              py::arg("occupied") = true)
++        .def("query_occupancy_batch", &InstanceMap::queryOccupancyBatch,
++             py::arg("points"), py::arg("unexplored_evidence") = 0.5f,
++             py::arg("unexplored_variance") = 0.25f)
+         .def("add_instance_evidence", &InstanceMap::addInstanceEvidence,
+              py::arg("component_id"), py::arg("instance_id"),
+              py::arg("weight"), py::arg("observations") = 1,
+diff --git a/tests/python_binding_test.py b/tests/python_binding_test.py
+index 53272de..f76b6b1 100644
+--- a/tests/python_binding_test.py
++++ b/tests/python_binding_test.py
+@@ -33,6 +33,34 @@ instance_map = gmmap_cpp.InstanceMap(config)
+ depth = np.full((config.height, config.width), 2.0, dtype=np.float32)
+ depth[:2] = 0.0
+ instance_map.integrate_depth(depth, np.eye(4, dtype=np.float32))
++batch_map = gmmap_cpp.InstanceMap(config)
++batch_map.integrate_depth_batch(
++    np.stack((depth, depth)),
++    np.stack((np.eye(4, dtype=np.float32), np.eye(4, dtype=np.float32))),
++)
++assert all_components(batch_map, True)
++assert batch_map.component_statistics()["occupied_components"] > 0
++try:
++    batch_map.integrate_depth_batch(
++        depth[None], np.zeros((2, 4, 4), dtype=np.float32)
++    )
++except ValueError:
++    pass
++else:
++    raise AssertionError("depth-view batch accepted misaligned poses")
++occupancy, variance = instance_map.query_occupancy_batch(
++    np.asarray([[0.0, 0.0, 1.0], [0.1, 0.0, 1.0]], dtype=np.float32)
++)
++assert occupancy.shape == (2,)
++assert variance.shape == (2,)
++assert np.all(np.isfinite(occupancy))
++assert np.all(np.isfinite(variance))
++try:
++    instance_map.query_occupancy_batch(np.zeros((2, 2), dtype=np.float32))
++except ValueError:
++    pass
++else:
++    raise AssertionError("occupancy batch accepted a non-Nx3 query")
+ 
+ occupied = all_components(instance_map, True)
+ free = all_components(instance_map, False)
+-- 
+2.25.1
+

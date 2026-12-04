@@ -1,0 +1,25 @@
+{
+  "schema": "outdoor_sam3_proposals_v1",
+  "candidate": "U7-SAM3-PVS-grid",
+  "base_candidate": "U7",
+  "checkpoint": "/checkpoints/SAM3/sam3.pt",
+  "checkpoint_sha256": "9999e2341ceef5e136daa386eecb55cb414446a00ac2b55eb2dfd2f7c3cf8c9e",
+  "upstream_root": "/data/external/sam3",
+  "upstream_commit": "96914d2425f90a64f45ca977c2b5165418099543",
+  "prompt_strategy": "fixed_uniform_point_grid_no_text_no_gt",
+  "grid_columns": 16,
+  "grid_rows": 8,
+  "prompt_batch_size": 16,
+  "resolution": 1008,
+  "precision": "bfloat16_autocast",
+  "multimask_selection": "highest_predicted_iou_per_point",
+  "proposal_selection": {
+    "minimum_score": 0.4,
+    "minimum_area": 32,
+    "maximum_area_fraction": 0.75,
+    "duplicate_iou": 0.9
+  },
+  "seed": 0,
+  "condition": "Only proposal frontend replacement. U7 structural/region-language models, geometry, association, decode and evaluator unchanged. SAM3 interactive PVS is queried independently per image; not video tracking or a paper-default automatic-mask benchmark.",
+  "evaluation": "Three registered complete development trajectories; no parameter selection from aggregate. Seed0 engineering/development, not final statistical superiority. Baselines reused. Frontend cost reported separately from cached mapping."
+}

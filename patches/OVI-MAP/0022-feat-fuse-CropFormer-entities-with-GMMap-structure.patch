@@ -1,0 +1,397 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sat, 1 Aug 2026 08:00:04 +0000
+Subject: [PATCH 22/24] feat: fuse CropFormer entities with GMMap structure
+
+---
+ scripts/backend_runtime.py          |  35 +++++-
+ scripts/panoptic_mapping_.py        | 164 +++++++++++++++++++++++++---
+ scripts/utils/common_scannet_nyu.py |  62 +++++++++++
+ 3 files changed, 244 insertions(+), 17 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index b067832..cf05278 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -228,10 +228,16 @@ class BackendRuntime:
+                 points_camera @ pose[:3, :3].T + pose[:3, 3].reshape(1, 3)
+             ).astype(np.float32)
+             local_id = int(segment.index) + 1
+-            # Association consumes the exact depth-refined points above. This
+-            # approximate mask is metadata only; official view selection still
+-            # consumes the unchanged CropFormer entity map.
+-            entity_mask = np.asarray(entity_map == int(segment.instance_label))
++            # New fusion modes attach the exact disjoint pixel support.  Legacy
++            # OVI depth refinement retains its historical approximation.
++            entity_mask = np.asarray(
++                getattr(
++                    segment,
++                    "pixel_mask",
++                    entity_map == int(segment.instance_label),
++                ),
++                dtype=bool,
++            )
+             entities.append(
+                 LiftedEntity(
+                     entity_id=local_id,
+@@ -262,6 +268,27 @@ class BackendRuntime:
+             self._surface_backend.integrate(frame)
+         return self.backend.integrate(frame)
+ 
++    def integrate_geometry(self, frame):
++        """Integrate GMMap depth before current-frame entity fusion."""
++        if self.backend_name != "gmmap_instance":
++            raise AssertionError("GMMap structural geometry requested by OVI backend")
++        return self.backend.integrate_geometry(frame)
++
++    def structural_regions(self, frame, config=None):
++        if self.backend_name != "gmmap_instance":
++            raise AssertionError("GMMap structural projection requested by OVI backend")
++        return self.backend.structural_regions(frame, config)
++
++    def integrate_instance_evidence(self, frame):
++        """Write fused entity evidence and, if needed, common-surface geometry."""
++        if self.backend_name != "gmmap_instance":
++            raise AssertionError("split GMMap evidence requested by OVI backend")
++        if self.gmmap_condition == "common_surface":
++            # The common TSDF sees fused segment geometry, but its LabelVoxel is
++            # never read by GMMap association or structural segmentation.
++            self._surface_backend.integrate(frame)
++        return self.backend.integrate_instance_evidence(frame)
++
+     def raycast_instances(self, frame):
+         return self.backend.raycast_instances(frame)
+ 
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 246dfbc..85a54da 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -19,6 +19,7 @@ from visualizations.vis_utils import vis_id_map
+ 
+ from vl_models import VLModel
+ from backend_runtime import BackendRuntime, FullGmmapRuntimeNode, PROJECT_ROOT
++from gmmapro.segmentation import EntityFusionConfig, GMMapStructureConfig
+ 
+ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+ 
+@@ -179,6 +180,38 @@ def parse_args():
+     parse.add_argument("--gmmap_graph_normal_cosine", type=float, default=0.85)
+     parse.add_argument("--gmmap_graph_max_scale_ratio", type=float, default=4.0)
+     parse.add_argument("--gmmap_graph_boundary_evidence", type=float, default=2.0)
++    parse.add_argument(
++        "--entity_geometry_source",
++        choices=("ovi_depth", "gmmap_structure"),
++        default="ovi_depth",
++        help="geometric regions fused with frozen CropFormer entities",
++    )
++    parse.add_argument(
++        "--gmmap_entity_fusion",
++        choices=("cropformer", "intersection", "union", "adaptive"),
++        default="adaptive",
++    )
++    parse.add_argument("--gmmap_structure_support_m2", type=float, default=9.0)
++    parse.add_argument("--gmmap_structure_graph_k", type=int, default=8)
++    parse.add_argument("--gmmap_structure_graph_radius_scale", type=float, default=2.5)
++    parse.add_argument("--gmmap_structure_graph_normal_cosine", type=float, default=0.88)
++    parse.add_argument("--gmmap_structure_graph_max_scale_ratio", type=float, default=6.0)
++    parse.add_argument("--gmmap_structure_graph_plane_distance_m", type=float, default=0.08)
++    parse.add_argument("--gmmap_structure_graph_m2", type=float, default=6.0)
++    parse.add_argument("--gmmap_structure_boundary_cut", type=float, default=0.75)
++    parse.add_argument("--gmmap_structure_min_region_pixels", type=int, default=100)
++    parse.add_argument("--gmmap_fusion_min_entity_pixels", type=int, default=100)
++    parse.add_argument("--gmmap_fusion_min_intersection_pixels", type=int, default=64)
++    parse.add_argument("--gmmap_fusion_min_crop_fraction", type=float, default=0.05)
++    parse.add_argument("--gmmap_fusion_min_region_purity", type=float, default=0.30)
++    parse.add_argument("--gmmap_fusion_split_crop_fraction", type=float, default=0.18)
++    parse.add_argument("--gmmap_fusion_split_region_purity", type=float, default=0.45)
++    parse.add_argument("--gmmap_fusion_split_coverage", type=float, default=0.70)
++    parse.add_argument("--gmmap_fusion_boundary_band_pixels", type=int, default=3)
++    parse.add_argument("--gmmap_fusion_union_crop_coverage", type=float, default=0.50)
++    parse.add_argument("--gmmap_fusion_union_region_purity", type=float, default=0.60)
++    parse.add_argument("--gmmap_fusion_union_max_expansion", type=float, default=1.35)
++    parse.add_argument("--gmmap_fusion_drop_unsupported_crop", action="store_true")
+     parse.add_argument("--seed", type=int, default=0)
+     parse.add_argument("--deterministic", action="store_true")
+     parse.add_argument("--vlm_name", type=str, default="siglip-l-16-384")
+@@ -307,6 +340,13 @@ def main(args):
+         torch.backends.cudnn.benchmark = False
+         torch.backends.cudnn.deterministic = True
+         torch.use_deterministic_algorithms(True, warn_only=True)
++    if args.entity_geometry_source == "gmmap_structure":
++        if args.map_backend != "gmmap_instance":
++            raise ValueError("GMMap structural entities require --map_backend gmmap_instance")
++        if args.use_temp_geometrics or args.save_temp_geometrics:
++            raise ValueError(
++                "GMMap structural condition must not read or write OVI depth segments"
++            )
+ 
+     import consistent_gsm # type: ignore
+     import depth_segmentation_py # type: ignore
+@@ -469,7 +509,10 @@ def main(args):
+     #     os.makedirs(temp_feats)
+ 
+     logging.info("Using pre-processed instance seg data!")
+-    if not use_geos:
++    if args.entity_geometry_source == "gmmap_structure":
++        logging.info("Replacing OVI depth segments with online GMMap structural regions")
++        dep_segmentor = None
++    elif not use_geos:
+         dep_segmentor = depth_segmentation_py.DepthSegmentation_py(
+             H_depth,W_depth,cv2.CV_32FC1, K_depth
+         )
+@@ -564,6 +607,38 @@ def main(args):
+         gmmap_graph_boundary_evidence=args.gmmap_graph_boundary_evidence,
+     )
+ 
++    structure_config = GMMapStructureConfig(
++        support_mahalanobis_squared=args.gmmap_structure_support_m2,
++        graph_k_neighbors=args.gmmap_structure_graph_k,
++        graph_radius_scale=args.gmmap_structure_graph_radius_scale,
++        graph_normal_cosine=args.gmmap_structure_graph_normal_cosine,
++        graph_max_scale_ratio=args.gmmap_structure_graph_max_scale_ratio,
++        graph_plane_distance_m=args.gmmap_structure_graph_plane_distance_m,
++        graph_mahalanobis_squared=args.gmmap_structure_graph_m2,
++        boundary_strength_cut=args.gmmap_structure_boundary_cut,
++        minimum_region_pixels=args.gmmap_structure_min_region_pixels,
++    )
++    entity_fusion_config = EntityFusionConfig(
++        policy=args.gmmap_entity_fusion,
++        minimum_entity_pixels=args.gmmap_fusion_min_entity_pixels,
++        minimum_intersection_pixels=args.gmmap_fusion_min_intersection_pixels,
++        minimum_crop_fraction=args.gmmap_fusion_min_crop_fraction,
++        minimum_region_purity=args.gmmap_fusion_min_region_purity,
++        adaptive_split_crop_fraction=args.gmmap_fusion_split_crop_fraction,
++        adaptive_split_region_purity=args.gmmap_fusion_split_region_purity,
++        adaptive_split_combined_coverage=args.gmmap_fusion_split_coverage,
++        adaptive_boundary_band_pixels=args.gmmap_fusion_boundary_band_pixels,
++        union_minimum_crop_coverage=args.gmmap_fusion_union_crop_coverage,
++        union_minimum_region_purity=args.gmmap_fusion_union_region_purity,
++        union_maximum_expansion_ratio=args.gmmap_fusion_union_max_expansion,
++        retain_unsupported_crop=not args.gmmap_fusion_drop_unsupported_crop,
++    )
++    structural_predictions_dir = pjoin(result_dirs['folder'], 'gmmap_structure')
++    fused_entities_dir = pjoin(result_dirs['folder'], 'fused_entities')
++    if args.entity_geometry_source == "gmmap_structure":
++        os.makedirs(structural_predictions_dir, exist_ok=True)
++        os.makedirs(fused_entities_dir, exist_ok=True)
++
+     inst_dict = {}
+     frame_metrics = []
+     yx_grid = np.mgrid[0:H_depth, 0:W_depth] # (2, H, W)
+@@ -579,6 +654,10 @@ def main(args):
+         frame_start = time.perf_counter()
+         frame_vlm_s = 0.0
+         frame_vlm_queries = 0
++        structure_s = 0.0
++        entity_fusion_s = 0.0
++        structural_statistics = {}
++        fusion_statistics = {}
+         # NOTE img is in BGR, depth is in meters, pose is c2w
+         # rgb image has been wrapped to depth image
+         rgb_img, depth_scaled, pose = data_loader.getDataFromIndex(f_i)
+@@ -602,13 +681,45 @@ def main(args):
+         # pybind11 only accepts not unsigned int
+         inst_seg = inst_seg.astype(np.int32)
+ 
+-        # perform depth segmentation first
+-        if dep_segmentor is not None:
+-            segments_generator.SegmentDepth(depth_scaled, rgb_img, f_i)
+-
+-        segment_list = segments_generator.frameToSegmentsCropFormer(
+-            depth_scaled, K_depth, pose, f_i, inst_seg
+-        )
++        if args.entity_geometry_source == "gmmap_structure":
++            integration_start = time.perf_counter()
++            geometry_frame = backend_runtime.make_frame(
++                f_i, rgb_img, depth_scaled, pose, K_depth, inst_seg, ()
++            )
++            backend_runtime.integrate_geometry(geometry_frame)
++            structure_start = time.perf_counter()
++            structural_regions = backend_runtime.structural_regions(
++                geometry_frame, structure_config
++            )
++            structure_s = time.perf_counter() - structure_start
++            structural_statistics = dict(structural_regions.statistics)
++            fusion_start = time.perf_counter()
++            segment_list, fused_entity_map, fusion_statistics = (
++                segments_generator.frameToSegmentsGMMapStructure(
++                    depth_scaled,
++                    K_depth,
++                    pose,
++                    inst_seg,
++                    structural_regions,
++                    entity_fusion_config,
++                )
++            )
++            entity_fusion_s = time.perf_counter() - fusion_start
++            cv2.imwrite(
++                pjoin(structural_predictions_dir, f'{f_i:06d}.png'),
++                structural_regions.label_map.astype(np.uint16),
++            )
++            cv2.imwrite(
++                pjoin(fused_entities_dir, f'{f_i:06d}.png'),
++                fused_entity_map.astype(np.uint16),
++            )
++        else:
++            # Unmodified OVI depth segmentation and CropFormer fusion.
++            if dep_segmentor is not None:
++                segments_generator.SegmentDepth(depth_scaled, rgb_img, f_i)
++            segment_list = segments_generator.frameToSegmentsCropFormer(
++                depth_scaled, K_depth, pose, f_i, inst_seg
++            )
+ 
+         if len(segment_list) == 0:
+             logging.warning(f"[Skip] No segment found in frame {f_i}")
+@@ -618,11 +729,20 @@ def main(args):
+             if(seg_graph_confidence == 3):
+                 segment.calculateBBox()
+ 
++        backend_entity_map = (
++            fused_entity_map
++            if args.entity_geometry_source == "gmmap_structure"
++            else inst_seg
++        )
+         backend_frame = backend_runtime.make_frame(
+-            f_i, rgb_img, depth_scaled, pose, K_depth, inst_seg, segment_list
++            f_i, rgb_img, depth_scaled, pose, K_depth,
++            backend_entity_map, segment_list
+         )
+-        integration_start = time.perf_counter()
+-        backend_runtime.integrate(backend_frame)
++        if args.entity_geometry_source != "gmmap_structure":
++            integration_start = time.perf_counter()
++            backend_runtime.integrate(backend_frame)
++        else:
++            backend_runtime.integrate_instance_evidence(backend_frame)
+         for absorbed_id, canonical_id in backend_runtime.drain_instance_aliases():
+             merge_instance_feature_buffers(
+                 inst_dict, int(absorbed_id), int(canonical_id)
+@@ -786,10 +906,22 @@ def main(args):
+             'raycast_s': raycast_s,
+             'vlm_s': frame_vlm_s,
+             'vlm_queries': frame_vlm_queries,
++            'structure_s': structure_s,
++            'entity_fusion_s': entity_fusion_s,
+             'peak_rss_bytes': int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024),
+             'cuda_memory_allocated_bytes': int(torch.cuda.memory_allocated()) if torch.cuda.is_available() else 0,
+             'cuda_peak_memory_bytes': int(torch.cuda.max_memory_allocated()) if torch.cuda.is_available() else 0,
+             **map_statistics,
++            **{
++                'structure_' + key: value
++                for key, value in structural_statistics.items()
++                if isinstance(value, (int, float, np.integer, np.floating))
++            },
++            **{
++                'fusion_' + key: value
++                for key, value in fusion_statistics.items()
++                if isinstance(value, (int, float, np.integer, np.floating))
++            },
+         })
+ 
+     logging.info(f"Max VMem: {torch.cuda.max_memory_allocated() / 1024**3:.6f} GB")
+@@ -813,13 +945,17 @@ def main(args):
+ 
+     if frame_metrics:
+         with open(pjoin(result_dirs['folder'], 'timing_per_frame.csv'), 'w', newline='') as f:
+-            fields = ['frame_id', 'latency_s', 'integration_s', 'raycast_s', 'vlm_s', 'vlm_queries']
++            fields = [
++                'frame_id', 'latency_s', 'integration_s', 'structure_s',
++                'entity_fusion_s', 'raycast_s', 'vlm_s', 'vlm_queries'
++            ]
+             writer = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
+             writer.writeheader()
+             writer.writerows(frame_metrics)
+         with open(pjoin(result_dirs['folder'], 'memory_per_frame.csv'), 'w', newline='') as f:
+             fields = sorted(set().union(*(record.keys() for record in frame_metrics)) - {
+-                'latency_s', 'integration_s', 'raycast_s', 'vlm_s', 'vlm_queries'
++                'latency_s', 'integration_s', 'structure_s', 'entity_fusion_s',
++                'raycast_s', 'vlm_s', 'vlm_queries'
+             })
+             writer = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
+             writer.writeheader()
+@@ -840,6 +976,8 @@ def main(args):
+             'serialization': serialization,
+             'evaluation_surface': surface_artifact,
+             'surface_export_s': surface_export_s,
++            'entity_geometry_source': args.entity_geometry_source,
++            'entity_fusion_policy': args.gmmap_entity_fusion,
+         }
+         with open(pjoin(result_dirs['folder'], 'performance.json'), 'w') as f:
+             json.dump(performance, f, indent=2, sort_keys=True)
+diff --git a/scripts/utils/common_scannet_nyu.py b/scripts/utils/common_scannet_nyu.py
+index c80b809..ab3eb9a 100644
+--- a/scripts/utils/common_scannet_nyu.py
++++ b/scripts/utils/common_scannet_nyu.py
+@@ -12,6 +12,7 @@ sys.path.append("/usr/lib/python3/dist-packages")
+ from utils.semantic_const import NYU_40, COCO_PANOPTIC_133
+ from utils.common_utils import class_id_to_one_hot
+ from utils.common_utils import Segment
++from gmmapro.segmentation import fuse_cropformer_with_structure
+ 
+ NYU_41_text = ['Background'] + NYU_40
+ COCO_134_text = ['Background'] + COCO_PANOPTIC_133
+@@ -239,3 +240,64 @@ class SegmentsGenerator:
+         # vis_id_map(fused_seg, f'/home/zilong/Downloads/fused_seg_{frame_i}.png')
+ 
+         return segments_list
++
++    def frameToSegmentsGMMapStructure(
++        self,
++        depth_img,
++        camera_K,
++        pose_i,
++        seg_map,
++        structural_regions,
++        fusion_config,
++    ):
++        """Replace OVI depth segments with geometry-only GMMap regions."""
++        points_map = cv2.rgbd.depthTo3d(depth_img, camera_K)
++        fusion = fuse_cropformer_with_structure(
++            seg_map, structural_regions, fusion_config
++        )
++        segments = []
++        for entity in fusion.entities:
++            mask = np.asarray(entity.mask, dtype=bool)
++            points = points_map[mask].astype(np.float32).reshape(-1, 3)
++            if len(points) == 0:
++                continue
++            segment = Segment(
++                points,
++                True,
++                entity.source_cropformer_id,
++                1,
++                1.0,
++                max(0.0, float(entity.overlap_score)),
++                pose_i,
++                len(segments),
++                sem_feat=class_id_to_one_hot(1, num_classes=2),
++            )
++            segment.pixel_mask = mask
++            segment.source_cropformer_id = int(entity.source_cropformer_id)
++            segment.structural_region_ids = tuple(entity.structural_region_ids)
++            segment.fusion_operation = entity.operation
++            segments.append(segment)
++
++        # GMMap has already integrated all raw depth.  This residual segment is
++        # geometry-only for the optional common TSDF surface; it never receives
++        # GMMap instance evidence or semantics.
++        valid = np.isfinite(depth_img) & (depth_img > 0.0)
++        residual = valid & (fusion.label_map == 0)
++        if np.any(residual):
++            background = Segment(
++                points_map[residual].astype(np.float32).reshape(-1, 3),
++                False,
++                BackgroundSemId,
++                BackgroundSemId,
++                0.5,
++                1.0,
++                pose_i,
++                len(segments),
++                sem_feat=class_id_to_one_hot(0, num_classes=2),
++            )
++            background.pixel_mask = residual
++            background.source_cropformer_id = 0
++            background.structural_region_ids = ()
++            background.fusion_operation = "geometry-residual"
++            segments.append(background)
++        return segments, fusion.label_map, fusion.statistics

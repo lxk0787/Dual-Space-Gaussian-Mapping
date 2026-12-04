@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Thu, 30 Jul 2026 09:22:20 +0000
+Subject: [PATCH 20/24] Lock balanced GMMap track reuse threshold
+
+---
+ scripts/backend_runtime.py   | 2 +-
+ scripts/panoptic_mapping_.py | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index b1b7879..4707e12 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -87,7 +87,7 @@ class BackendRuntime:
+         gmmap_component_ambiguity_ratio=1.25,
+         gmmap_component_competition=True,
+         gmmap_global_one_to_one=True,
+-        gmmap_strong_many_to_one_threshold=0.75,
++        gmmap_strong_many_to_one_threshold=0.50,
+         gmmap_merge_min_score=0.20,
+         gmmap_merge_min_combined_score=0.60,
+         gmmap_merge_observations=0,
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 9720559..5618702 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -127,7 +127,7 @@ def parse_args():
+     parse.add_argument("--gmmap_component_ambiguity_ratio", type=float, default=1.25)
+     parse.add_argument("--gmmap_disable_component_competition", action="store_true")
+     parse.add_argument("--gmmap_disable_global_one_to_one", action="store_true")
+-    parse.add_argument("--gmmap_strong_many_to_one_threshold", type=float, default=0.75)
++    parse.add_argument("--gmmap_strong_many_to_one_threshold", type=float, default=0.50)
+     parse.add_argument("--gmmap_merge_min_score", type=float, default=0.20)
+     parse.add_argument("--gmmap_merge_min_combined_score", type=float, default=0.60)
+     parse.add_argument("--gmmap_merge_observations", type=int, default=0)

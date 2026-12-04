@@ -1,0 +1,187 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 07:35:06 +0000
+Subject: [PATCH 06/10] test: bound corrupted maps and permute fusion sources
+
+---
+ src/gmm_map/map_serialize.cpp    | 21 ++++++++++++++++++-
+ tests/component_api_test.cpp     | 35 ++++++++++++++++++++++++++++++--
+ tests/map_component_api_test.cpp | 29 ++++++++++++++++++++++++++
+ 3 files changed, 82 insertions(+), 3 deletions(-)
+
+diff --git a/src/gmm_map/map_serialize.cpp b/src/gmm_map/map_serialize.cpp
+index 3855de9..7ef358f 100644
+--- a/src/gmm_map/map_serialize.cpp
++++ b/src/gmm_map/map_serialize.cpp
+@@ -16,6 +16,10 @@ namespace gmm {
+         constexpr std::array<char, 8> kMapMagic = {
+             'G', 'M', 'M', 'A', 'P', 'I', '2', '\0'};
+         constexpr std::uint32_t kMapFormatVersion = 2;
++        constexpr std::uint64_t kMaxPersistedComponents = 2000000u;
++        constexpr std::uint64_t kMaxPersistedEvidenceTopK = 4096u;
++        constexpr std::uint64_t kMaxPersistedLineageEvents = 10000000u;
++        constexpr std::uint64_t kMaxPersistedLineageSources = 4096u;
+ 
+         template <typename T>
+         void writePod(std::ostream& stream, const T& value) {
+@@ -138,6 +142,12 @@ namespace gmm {
+         if (num_free_clusters < 0 || num_obstacle_clusters < 0) {
+             throw std::runtime_error("invalid negative component count");
+         }
++        const auto total_component_count =
++            static_cast<std::uint64_t>(num_free_clusters) +
++            static_cast<std::uint64_t>(num_obstacle_clusters);
++        if (total_component_count > kMaxPersistedComponents) {
++            throw std::runtime_error("persisted component count exceeds safety limit");
++        }
+ 
+         const bool track_color = readPod<bool>(stream);
+         if (versioned) {
+@@ -256,7 +266,8 @@ namespace gmm {
+                 if (component == component_index_.end() ||
+                     component->second->componentKind() !=
+                         ComponentKind::kOccupied ||
+-                    top_k == 0 || entry_count > top_k) {
++                    top_k == 0 || top_k > kMaxPersistedEvidenceTopK ||
++                    entry_count > top_k) {
+                     throw std::runtime_error(
+                         "invalid occupied instance evidence record");
+                 }
+@@ -279,6 +290,10 @@ namespace gmm {
+             }
+ 
+             const auto lineage_count = readPod<std::uint64_t>(stream);
++            if (lineage_count > kMaxPersistedLineageEvents) {
++                throw std::runtime_error(
++                    "persisted lineage count exceeds safety limit");
++            }
+             std::vector<LineageEvent> lineage;
+             lineage.reserve(static_cast<std::size_t>(lineage_count));
+             for (std::uint64_t i = 0; i < lineage_count; ++i) {
+@@ -295,6 +310,10 @@ namespace gmm {
+                 event.kind = static_cast<ComponentKind>(kind);
+                 event.result_id = readPod<ComponentId>(stream);
+                 const auto source_count = readPod<std::uint64_t>(stream);
++                if (source_count > kMaxPersistedLineageSources) {
++                    throw std::runtime_error(
++                        "persisted lineage source count exceeds safety limit");
++                }
+                 event.sources.reserve(static_cast<std::size_t>(source_count));
+                 for (std::uint64_t j = 0; j < source_count; ++j) {
+                     event.sources.push_back(
+diff --git a/tests/component_api_test.cpp b/tests/component_api_test.cpp
+index 9a78bd5..408ce04 100644
+--- a/tests/component_api_test.cpp
++++ b/tests/component_api_test.cpp
+@@ -1,6 +1,8 @@
+ #include "gmm_map/cluster.h"
+ #include "gmm_map/component_api.h"
+ 
++#include <algorithm>
++#include <array>
+ #include <cmath>
+ #include <cstdlib>
+ #include <stdexcept>
+@@ -36,7 +38,7 @@ int main() {
+     require(add.sequence == 1);
+     require(add.result_id == occupied.component_id);
+ 
+-    const auto& fuse = journal.recordFuse(
++    const auto fuse = journal.recordFuse(
+         100, gmm::ComponentKind::kOccupied,
+         {{9, 3.0}, {4, 1.0}, {7, 2.0}});
+     require(fuse.sequence == 2);
+@@ -47,9 +49,38 @@ int main() {
+     require(std::abs(fuse.sources[1].evidence_weight - 2.0 / 6.0) < 1e-12);
+     require(std::abs(fuse.sources[2].evidence_weight - 3.0 / 6.0) < 1e-12);
+ 
++    // All input permutations must produce the same stable source ordering and
++    // normalized evidence migration weights.
++    std::array<gmm::LineageSource, 3> permuted_sources = {
++        gmm::LineageSource{9, 3.0},
++        gmm::LineageSource{4, 1.0},
++        gmm::LineageSource{7, 2.0},
++    };
++    std::sort(permuted_sources.begin(), permuted_sources.end(),
++              [](const auto& lhs, const auto& rhs) {
++                  return lhs.component_id < rhs.component_id;
++              });
++    do {
++        const auto& permuted = journal.recordFuse(
++            200 + journal.events().size(), gmm::ComponentKind::kOccupied,
++            std::vector<gmm::LineageSource>(permuted_sources.begin(),
++                                            permuted_sources.end()));
++        require(permuted.sources.size() == fuse.sources.size());
++        for (std::size_t i = 0; i < fuse.sources.size(); ++i) {
++            require(permuted.sources[i].component_id ==
++                    fuse.sources[i].component_id);
++            require(std::abs(permuted.sources[i].evidence_weight -
++                             fuse.sources[i].evidence_weight) < 1e-12);
++        }
++    } while (std::next_permutation(
++        permuted_sources.begin(), permuted_sources.end(),
++        [](const auto& lhs, const auto& rhs) {
++            return lhs.component_id < rhs.component_id;
++        }));
++
+     const auto& remove =
+         journal.recordRemove(100, gmm::ComponentKind::kOccupied);
+-    require(remove.sequence == 3);
++    require(remove.sequence == 9);
+     require(remove.result_id == gmm::kInvalidComponentId);
+     require(remove.sources.size() == 1);
+     require(remove.sources.front().component_id == 100);
+diff --git a/tests/map_component_api_test.cpp b/tests/map_component_api_test.cpp
+index d848ff2..54981be 100644
+--- a/tests/map_component_api_test.cpp
++++ b/tests/map_component_api_test.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include <atomic>
+ #include <cmath>
++#include <cstring>
+ #include <cstdlib>
+ #include <iostream>
+ #include <list>
+@@ -61,6 +62,22 @@ gmm::map_param makeParameters() {
+     return parameters;
+ }
+ 
++void requireLoadFailure(const std::string& bytes) {
++    std::atomic<bool> update_occupied{true};
++    std::atomic<bool> update_free{true};
++    std::atomic<bool> fuse_across_frames{false};
++    gmm::GMMMap map(makeParameters(), &update_occupied, &update_free,
++                    &fuse_across_frames);
++    std::istringstream input(bytes, std::ios::binary);
++    bool rejected = false;
++    try {
++        map.load(input);
++    } catch (const std::exception&) {
++        rejected = true;
++    }
++    require(rejected);
++}
++
+ }  // namespace
+ 
+ int main() {
+@@ -160,6 +177,18 @@ int main() {
+     require(byte_accounting.lineage > 0);
+     require(byte_accounting.rtree_estimated > 0);
+ 
++    requireLoadFailure(saved_bytes.substr(0, saved_bytes.size() / 2));
++    std::string unsupported_version = saved_bytes;
++    const std::uint32_t invalid_version = 999u;
++    std::memcpy(&unsupported_version[8], &invalid_version,
++                sizeof(invalid_version));
++    requireLoadFailure(unsupported_version);
++    std::string excessive_components = saved_bytes;
++    const int invalid_component_count = 2000001;
++    std::memcpy(&excessive_components[12], &invalid_component_count,
++                sizeof(invalid_component_count));
++    requireLoadFailure(excessive_components);
++
+     std::atomic<bool> loaded_update_occupied{true};
+     std::atomic<bool> loaded_update_free{true};
+     std::atomic<bool> loaded_fuse_across_frames{false};

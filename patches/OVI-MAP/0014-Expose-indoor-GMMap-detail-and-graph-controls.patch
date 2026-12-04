@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 11:17:35 +0000
+Subject: [PATCH 14/24] Expose indoor GMMap detail and graph controls
+
+---
+ scripts/backend_runtime.py   | 22 ++++++++++++++++++++++
+ scripts/panoptic_mapping_.py | 22 ++++++++++++++++++++++
+ 2 files changed, 44 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 2cc88ba..146b6b9 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -86,8 +86,19 @@ class BackendRuntime:
+         gmmap_condition="common_surface",
+         gmmap_use_cuda=False,
+         gmmap_hellinger_occupied_scale=5.0,
++        gmmap_min_gaussian_length=0.5,
++        gmmap_frame_max_scale=4.0,
+         gmmap_fusion_max_scale=10.0,
+         gmmap_minimum_pixels=200,
++        gmmap_minimum_lines=8,
++        gmmap_preserve_details_far_objects=False,
++        gmmap_graph_iterations=0,
++        gmmap_graph_k_neighbors=8,
++        gmmap_graph_radius_scale=2.5,
++        gmmap_graph_smoothness=0.5,
++        gmmap_graph_normal_cosine=0.85,
++        gmmap_graph_max_scale_ratio=4.0,
++        gmmap_graph_boundary_evidence=2.0,
+     ):
+         self.backend_name = backend_name
+         self.gmmap_condition = gmmap_condition
+@@ -107,12 +118,23 @@ class BackendRuntime:
+                 num_threads=num_threads,
+                 use_cuda=gmmap_use_cuda,
+                 hellinger_occupied_scale=gmmap_hellinger_occupied_scale,
++                min_gaussian_length=gmmap_min_gaussian_length,
++                frame_max_scale=gmmap_frame_max_scale,
+                 fusion_max_scale=gmmap_fusion_max_scale,
+                 minimum_pixels=gmmap_minimum_pixels,
++                minimum_lines=gmmap_minimum_lines,
++                preserve_details_far_objects=gmmap_preserve_details_far_objects,
+                 config=AssociationConfig(
+                     top_k=top_k,
+                     lock_threshold=lock_threshold,
+                     max_mahalanobis_squared=max_mahalanobis_squared,
++                    graph_iterations=gmmap_graph_iterations,
++                    graph_k_neighbors=gmmap_graph_k_neighbors,
++                    graph_radius_scale=gmmap_graph_radius_scale,
++                    graph_smoothness=gmmap_graph_smoothness,
++                    graph_normal_cosine=gmmap_graph_normal_cosine,
++                    graph_max_scale_ratio=gmmap_graph_max_scale_ratio,
++                    graph_boundary_evidence=gmmap_graph_boundary_evidence,
+                 ),
+             )
+         else:
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index be1d161..fd3e3cc 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -128,8 +128,19 @@ def parse_args():
+         default="common_surface")
+     parse.add_argument("--gmmap_cuda", action="store_true")
+     parse.add_argument("--gmmap_hellinger_occupied_scale", type=float, default=5.0)
++    parse.add_argument("--gmmap_min_gaussian_length", type=float, default=0.5)
++    parse.add_argument("--gmmap_frame_max_scale", type=float, default=4.0)
+     parse.add_argument("--gmmap_fusion_max_scale", type=float, default=10.0)
+     parse.add_argument("--gmmap_minimum_pixels", type=int, default=200)
++    parse.add_argument("--gmmap_minimum_lines", type=int, default=8)
++    parse.add_argument("--gmmap_preserve_details_far_objects", action="store_true")
++    parse.add_argument("--gmmap_graph_iterations", type=int, default=0)
++    parse.add_argument("--gmmap_graph_k_neighbors", type=int, default=8)
++    parse.add_argument("--gmmap_graph_radius_scale", type=float, default=2.5)
++    parse.add_argument("--gmmap_graph_smoothness", type=float, default=0.5)
++    parse.add_argument("--gmmap_graph_normal_cosine", type=float, default=0.85)
++    parse.add_argument("--gmmap_graph_max_scale_ratio", type=float, default=4.0)
++    parse.add_argument("--gmmap_graph_boundary_evidence", type=float, default=2.0)
+     parse.add_argument("--seed", type=int, default=0)
+     parse.add_argument("--deterministic", action="store_true")
+     parse.add_argument("--vlm_name", type=str, default="siglip-l-16-384")
+@@ -430,8 +441,19 @@ def main(args):
+         gmmap_condition=args.gmmap_condition,
+         gmmap_use_cuda=args.gmmap_cuda,
+         gmmap_hellinger_occupied_scale=args.gmmap_hellinger_occupied_scale,
++        gmmap_min_gaussian_length=args.gmmap_min_gaussian_length,
++        gmmap_frame_max_scale=args.gmmap_frame_max_scale,
+         gmmap_fusion_max_scale=args.gmmap_fusion_max_scale,
+         gmmap_minimum_pixels=args.gmmap_minimum_pixels,
++        gmmap_minimum_lines=args.gmmap_minimum_lines,
++        gmmap_preserve_details_far_objects=args.gmmap_preserve_details_far_objects,
++        gmmap_graph_iterations=args.gmmap_graph_iterations,
++        gmmap_graph_k_neighbors=args.gmmap_graph_k_neighbors,
++        gmmap_graph_radius_scale=args.gmmap_graph_radius_scale,
++        gmmap_graph_smoothness=args.gmmap_graph_smoothness,
++        gmmap_graph_normal_cosine=args.gmmap_graph_normal_cosine,
++        gmmap_graph_max_scale_ratio=args.gmmap_graph_max_scale_ratio,
++        gmmap_graph_boundary_evidence=args.gmmap_graph_boundary_evidence,
+     )
+ 
+     inst_dict = {}

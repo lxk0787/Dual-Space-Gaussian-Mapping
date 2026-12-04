@@ -1,0 +1,12 @@
+{
+  "schema": "hierarchical_observed_support_cell_gate_v1",
+  "default_enabled": false,
+  "source_config": "configs/benchmark/hierarchical_observed_support_dev_v1.json",
+  "scenes": ["office0", "kitti360-0000"],
+  "condition": "same observed Gaussian models; additionally require actually observed cell to prevent sub-radius hole filling",
+  "indoor_cell_m": 0.04,
+  "outdoor_cell_m": 0.5,
+  "require_observed_cell": true,
+  "reason": "deterministic small-hole regression, not aggregate threshold tuning",
+  "semantics_policy": "unchanged from first hierarchy candidate"
+}

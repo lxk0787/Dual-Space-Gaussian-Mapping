@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-gate",
+  "method": "gmmap_ovi_lineage",
+  "preset": "indoor_ovi_label_lineage_conservative_modes_v4",
+  "parent_config": "configs/benchmark/ovi_label_lineage_local_modes_v3.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "motivation": "v3 improved AP50 but reduced mIoU because single-mode tentative fields could overwrite a complete parent Gaussian",
+  "change": {
+    "responsibility_tentative_minimum_modes": 2,
+    "responsibility_tentative_minimum_views": 2,
+    "minimum_depth_consistency": 0.7,
+    "fallback": "native top-1 when fewer than two persistent local modes survive"
+  },
+  "unchanged": [
+    "OVI CropFormer and depth segments",
+    "OVI online superpoint tracking and label-to-instance mapping",
+    "GMMap geometry parameters and top-K=8 evidence budget",
+    "object-level SigLIP and view coverage",
+    "common evaluation surface and official evaluator"
+  ],
+  "acceptance": {
+    "office0_instance_miou_min_delta_vs_v2": 0.0,
+    "office0_ap50_min_delta_vs_v2": 0.0,
+    "office0_unlabeled_must_not_increase": true
+  }
+}

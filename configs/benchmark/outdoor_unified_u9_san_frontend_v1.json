@@ -1,0 +1,25 @@
+{
+  "extends": "outdoor_unified_u7_geometry_identity_v1.json",
+  "condition": "U9 single official SAN-B16 frontend; original U7 map/publication/identity, unchanged FastSAM entities; NOT a pure representation ablation",
+  "input": {"semantic_source": "san"},
+  "segmentation": {
+    "san": {
+      "upstream_root": "/data/external/SAN",
+      "upstream_commit": "e19262d1a23992fc2cef934d6756b89ff50fe5c3",
+      "checkpoint": "/checkpoints/SAN/san_vit_b_16.pth",
+      "checkpoint_sha256": "d616d2767b206d66b70a7742398c9b818beaf9742e134894449196af11bf19da",
+      "keyframe_stride": 2,
+      "maximum_regions": 48,
+      "preprocess": "Official RGB short640 max2560; no TTA, no AMP; native dynamic vocabulary",
+      "confidence": "Official query-summed scores normalized across named classes, same argmax; not calibrated probability",
+      "object_language": "Single-forward final query vectors, soft foreground responsibility pooled onto unchanged FastSAM regions"
+    },
+    "inactive_inherited_settings": "lightweight block is not executed by semantic_source=san; no B0/NACLIP/RADIO ensemble",
+    "feature_persistence": "object_language_bank"
+  },
+  "provenance": {
+    "candidate": "U9",
+    "selection": "2026-09-19 pre-registered full three-dataset frontend transfer before any SAN accuracy. COCO-Stuff171 trained official B16; no benchmark GT in mapping.",
+    "acceptance": "Same per-scene nonregression gate as U8 versus U7. One candidate across all registered full scenes; retain all failures. End-to-end real-time not assumed."
+  }
+}

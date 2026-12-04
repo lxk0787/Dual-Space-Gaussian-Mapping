@@ -1,0 +1,40 @@
+{
+  "candidate": "U16O",
+  "backend": "scene_entity_owned",
+  "geometry_reference": "outdoor_unified_u7_geometry_identity_v1.json",
+  "condition": "U16 with separate pixel-owned decode coresets; full overlapping proposal support only for tracking, never directly for final ownership",
+  "parallel_entity": {
+    "maximum_proposals": 48,
+    "residual_patch_pixels": 112,
+    "minimum_depth_points": 3,
+    "maximum_mask_pixels": 4096,
+    "language_stride": 2,
+    "support_radius_m": 1.0,
+    "minimum_track_views": 2
+  },
+  "scene_entity": {
+    "reid_radius_m": 8.0,
+    "reid_support_radius_m": 0.5,
+    "reid_minimum_overlap": 0.5,
+    "reid_minimum_cosine": 0.85,
+    "reid_confirmations": 2,
+    "reid_maximum_age": 100,
+    "reid_maximum_candidates": 8,
+    "minimum_view_weight": 0.1
+  },
+  "tracker": {},
+  "encoder": {
+    "checkpoint": "/checkpoints/CLIP/ViT-B-16.pt",
+    "upstream_root": "/data/external/RayFronts",
+    "gaussian_sigma": 5.0,
+    "sliding": true
+  },
+  "gate": "One frozen configuration for all three complete registered development trajectories. All thresholds unchanged from U16; no scene-specific winner selection.",
+  "limitations": [
+    "Separate bounded owned geometric coreset adds runtime RAM; full tracking support remains transient snapshot-excluded state",
+    "Pixel ownership per view does not guarantee a correct proposal or perfect cross-view boundary",
+    "Language remains object/fragment level, no descriptors copied to points or Gaussians",
+    "Same nominal 48-mask budget retained for controlled support-path comparison",
+    "Cached frontend timings, one development seed; no real-time or significance claim"
+  ]
+}

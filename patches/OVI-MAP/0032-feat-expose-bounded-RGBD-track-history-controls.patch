@@ -1,0 +1,153 @@
+From 1d8ad7eef1579f6762c2a7e159c4ed2e77de2feb Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 4 Aug 2026 12:15:45 +0000
+Subject: [PATCH] feat: expose bounded RGBD track history controls
+
+---
+ scripts/backend_runtime.py   | 32 ++++++++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py | 31 +++++++++++++++++++++++++++++++
+ 2 files changed, 63 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 9c994a4..6e123d5 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -125,6 +125,7 @@ class BackendRuntime:
+         gmmap_partition_mode_hellinger_max=0.35,
+         gmmap_partition_mode_gap_m=0.04,
+         gmmap_partition_activation_likelihood_ratio=1.25,
++        gmmap_partition_world_reparent=False,
+         gmmap_track_first=False,
+         gmmap_track_first_window=5,
+         gmmap_track_first_component_weight=0.35,
+@@ -134,6 +135,13 @@ class BackendRuntime:
+         gmmap_track_first_minimum_cues=2,
+         gmmap_track_first_strong_reprojection=0.50,
+         gmmap_track_first_aabb_gap_m=0.08,
++        gmmap_track_first_observation_history=False,
++        gmmap_track_first_min_confirmed_observations=3,
++        gmmap_track_first_tentative_max_age=10,
++        gmmap_track_first_commit_consensus_ratio=0.60,
++        gmmap_track_first_history_points=256,
++        gmmap_track_first_depth_tolerance_m=0.05,
++        gmmap_track_first_depth_tolerance_relative=0.02,
+         gmmap_observation_replay_dir=None,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+@@ -297,6 +305,7 @@ class BackendRuntime:
+                     partition_mode_hellinger_max=gmmap_partition_mode_hellinger_max,
+                     partition_mode_gap_m=gmmap_partition_mode_gap_m,
+                     partition_activation_likelihood_ratio=gmmap_partition_activation_likelihood_ratio,
++                    partition_world_reparent=gmmap_partition_world_reparent,
+                     track_first_enabled=gmmap_track_first,
+                     track_first_window=gmmap_track_first_window,
+                     track_first_component_weight=gmmap_track_first_component_weight,
+@@ -306,6 +315,25 @@ class BackendRuntime:
+                     track_first_minimum_cues=gmmap_track_first_minimum_cues,
+                     track_first_strong_reprojection=gmmap_track_first_strong_reprojection,
+                     track_first_aabb_gap_m=gmmap_track_first_aabb_gap_m,
++                    track_first_observation_history=(
++                        gmmap_track_first_observation_history
++                    ),
++                    track_first_min_confirmed_observations=(
++                        gmmap_track_first_min_confirmed_observations
++                    ),
++                    track_first_tentative_max_age=(
++                        gmmap_track_first_tentative_max_age
++                    ),
++                    track_first_commit_consensus_ratio=(
++                        gmmap_track_first_commit_consensus_ratio
++                    ),
++                    track_first_history_points=gmmap_track_first_history_points,
++                    track_first_depth_tolerance_m=(
++                        gmmap_track_first_depth_tolerance_m
++                    ),
++                    track_first_depth_tolerance_relative=(
++                        gmmap_track_first_depth_tolerance_relative
++                    ),
+                     observation_replay_dir=gmmap_observation_replay_dir,
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+@@ -568,6 +596,10 @@ class BackendRuntime:
+         getter = getattr(self.backend, "association_audit_events", None)
+         return [] if getter is None else list(getter())
+
++    def partition_audit_events(self):
++        getter = getattr(self.backend, "partition_audit_events", None)
++        return [] if getter is None else list(getter())
++
+     def save_map_artifacts(self, output_folder):
+         if hasattr(self.backend, "save_artifacts"):
+             result = dict(self.backend.save_artifacts(str(output_folder)))
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index e7db767..f62c620 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -188,6 +188,7 @@ def parse_args():
+     parse.add_argument("--gmmap_partition_mode_hellinger_max", type=float, default=0.35)
+     parse.add_argument("--gmmap_partition_mode_gap_m", type=float, default=0.04)
+     parse.add_argument("--gmmap_partition_activation_likelihood_ratio", type=float, default=1.25)
++    parse.add_argument("--gmmap_partition_world_reparent", action="store_true")
+     parse.add_argument("--gmmap_track_first", action="store_true")
+     parse.add_argument("--gmmap_track_first_window", type=int, default=5)
+     parse.add_argument("--gmmap_track_first_component_weight", type=float, default=0.35)
+@@ -197,6 +198,13 @@ def parse_args():
+     parse.add_argument("--gmmap_track_first_minimum_cues", type=int, default=2)
+     parse.add_argument("--gmmap_track_first_strong_reprojection", type=float, default=0.50)
+     parse.add_argument("--gmmap_track_first_aabb_gap_m", type=float, default=0.08)
++    parse.add_argument("--gmmap_track_first_observation_history", action="store_true")
++    parse.add_argument("--gmmap_track_first_min_confirmed_observations", type=int, default=3)
++    parse.add_argument("--gmmap_track_first_tentative_max_age", type=int, default=10)
++    parse.add_argument("--gmmap_track_first_commit_consensus_ratio", type=float, default=0.60)
++    parse.add_argument("--gmmap_track_first_history_points", type=int, default=256)
++    parse.add_argument("--gmmap_track_first_depth_tolerance_m", type=float, default=0.05)
++    parse.add_argument("--gmmap_track_first_depth_tolerance_relative", type=float, default=0.02)
+     parse.add_argument("--gmmap_observation_replay_dir", type=str, default=None)
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+@@ -706,6 +714,7 @@ def main(args):
+         gmmap_partition_mode_hellinger_max=args.gmmap_partition_mode_hellinger_max,
+         gmmap_partition_mode_gap_m=args.gmmap_partition_mode_gap_m,
+         gmmap_partition_activation_likelihood_ratio=args.gmmap_partition_activation_likelihood_ratio,
++        gmmap_partition_world_reparent=args.gmmap_partition_world_reparent,
+         gmmap_track_first=args.gmmap_track_first,
+         gmmap_track_first_window=args.gmmap_track_first_window,
+         gmmap_track_first_component_weight=args.gmmap_track_first_component_weight,
+@@ -715,6 +724,19 @@ def main(args):
+         gmmap_track_first_minimum_cues=args.gmmap_track_first_minimum_cues,
+         gmmap_track_first_strong_reprojection=args.gmmap_track_first_strong_reprojection,
+         gmmap_track_first_aabb_gap_m=args.gmmap_track_first_aabb_gap_m,
++        gmmap_track_first_observation_history=args.gmmap_track_first_observation_history,
++        gmmap_track_first_min_confirmed_observations=(
++            args.gmmap_track_first_min_confirmed_observations
++        ),
++        gmmap_track_first_tentative_max_age=args.gmmap_track_first_tentative_max_age,
++        gmmap_track_first_commit_consensus_ratio=(
++            args.gmmap_track_first_commit_consensus_ratio
++        ),
++        gmmap_track_first_history_points=args.gmmap_track_first_history_points,
++        gmmap_track_first_depth_tolerance_m=args.gmmap_track_first_depth_tolerance_m,
++        gmmap_track_first_depth_tolerance_relative=(
++            args.gmmap_track_first_depth_tolerance_relative
++        ),
+         gmmap_observation_replay_dir=args.gmmap_observation_replay_dir,
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(
+@@ -1178,6 +1200,15 @@ def main(args):
+                 indent=2,
+                 sort_keys=True,
+             )
++        with open(
++            pjoin(result_dirs['folder'], 'partition_audit.json'), 'w'
++        ) as f:
++            json.dump(
++                backend_runtime.partition_audit_events(),
++                f,
++                indent=2,
++                sort_keys=True,
++            )
+
+     np.random.seed(args.seed)
+
+--
+2.25.1

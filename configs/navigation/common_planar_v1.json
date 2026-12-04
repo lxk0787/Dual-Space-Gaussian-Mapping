@@ -1,0 +1,28 @@
+{
+  "schema": "navigation-common-planar-v1",
+  "status": "frozen_before_new_runs",
+  "primary_method": "splatplan_native_free",
+  "selection_basis": "prior Stonehenge development paired experiment; not chosen on this test",
+  "methods": ["splatplan", "splatplan_native_free", "foci", "hrm", "cdc"],
+  "scene": "CDC-derived explicit ellipsoids, synthetic metric fixture, not a real sensor dataset",
+  "means": [[3, 3, 0], [6.5, 6, 0]],
+  "axes": [[0.5, 2, 3], [1, 2, 3]],
+  "workspace": [[0, 10], [-1, 11]],
+  "plane_z": 0,
+  "robot_radius": 0.2,
+  "goal_position_tolerance": 0.1,
+  "plane_tolerance": 0.0001,
+  "sample_spacing": 0.01,
+  "query_timeout_s": 180,
+  "seeds": [0, 1, 2],
+  "tasks": [
+    [[0.75, 0.25], [8.75, 0.25]],
+    [[0.75, 2.25], [8.25, 3.25]],
+    [[0.75, 9.25], [8.75, 9.25]],
+    [[1.25, 5.75], [8.75, 2.25]],
+    [[1.25, 9.25], [8.25, 1.25]],
+    [[1.75, 0.25], [8.25, 9.25]]
+  ],
+  "interpretation": "Common geometric navigation task only; CDC keeps differential-drive dynamics. Do not compare execution dynamics or claim all-original reproduction. Same success evaluator, report all failures and return-path latency. CPU threads=2, FOCI Warp CPU adaptation, MUMPS. Free is proposal-only, occupied collision veto unchanged.",
+  "free": {"source": "32 sequential rendered depth observations integrated by native GMMap", "max_nodes": 1200, "max_edge": 3.0, "fallback": "original Splat-Nav initialization on free optimization or validation failure, charged time"}
+}

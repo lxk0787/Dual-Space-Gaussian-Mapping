@@ -1,0 +1,17 @@
+{
+  "extends": "semantickitti_outdoor_v68_local_sliding_dev.json",
+  "condition": "v69 one-frame depth-consistent coarse-evidence abstention; no label propagation",
+  "segmentation": {"lightweight": {"recent_fine_support": {
+    "max_age": 1,
+    "pixel_radius": 1,
+    "depth_absolute_m": 0.1,
+    "depth_relative": 0.01,
+    "max_points": 20000
+  }}},
+  "protocol": {
+    "scope": "SemanticKITTI08 dev first100 only; no heldout or aggregate tuning",
+    "abstention": "Previous genuine local keyframe sensor points only; coarse parent semantic evidence becomes zero after current depth test. Current labels/confidence, appearance, identity, geometry and language bank inputs unchanged.",
+    "causality": "One selected frame lifetime, no propagated label, no self-renewal; empty fresh evidence clears memory; no GT",
+    "runtime": "Buffer bytes and processing cost reported; no end-to-end realtime claim"
+  }
+}

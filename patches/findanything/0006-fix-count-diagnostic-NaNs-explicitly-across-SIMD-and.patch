@@ -1,0 +1,65 @@
+From abff8a34e97966e92402e47213c0d1d811a2bf81 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 11 Sep 2026 13:47:01 +0000
+Subject: [PATCH] fix: count diagnostic NaNs explicitly across SIMD and scalar
+ layouts
+
+---
+ okvis_apps/src/findanything_gt_rgbd.cpp | 20 ++++++++++++++++++--
+ 1 file changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/okvis_apps/src/findanything_gt_rgbd.cpp b/okvis_apps/src/findanything_gt_rgbd.cpp
+index e5b6ecc..f38f3bd 100644
+--- a/okvis_apps/src/findanything_gt_rgbd.cpp
++++ b/okvis_apps/src/findanything_gt_rgbd.cpp
+@@ -7,6 +7,7 @@
+ #include <opencv2/imgcodecs.hpp>
+ #include <opencv2/imgproc.hpp>
+ #include <chrono>
++#include <cmath>
+ #include <filesystem>
+ #include <fstream>
+ #include <future>
+@@ -25,6 +26,17 @@ struct Observation {
+ };
+ using Frames = std::map<size_t, std::vector<okvis::CameraMeasurement>>;
+ 
++cv::Mat nanMask(const cv::Mat& depth) {
++  if (depth.type()!=CV_32FC1) throw std::runtime_error("Expected metric float32 diagnostic depth");
++  cv::Mat result(depth.size(),CV_8UC1);
++  // Do not use OpenCV compare(x,x,CMP_NE) as isnan: the available SIMD path
++  // returns false for unordered comparisons (unlike its scalar tail).
++  for (int y=0;y<depth.rows;++y)
++    for (int x=0;x<depth.cols;++x)
++      result.at<uint8_t>(y,x)=std::isnan(depth.at<float>(y,x))?255:0;
++  return result;
++}
++
+ size_t liveObjects(okvis::SubmappingInterface& mapping) {
+   size_t count=0;
+   for (const auto& item : mapping.seSubmapLookup_)
+@@ -47,7 +59,7 @@ void auditMasks(std::ostream& stream, const fs::path& output, int frameId,
+   // both comparisons and is consequently admitted by the native gate.
+   const cv::Mat nativeInvalid=(warped<nearPlane)|(warped>farPlane);
+   const cv::Mat finiteValid=(warped>=nearPlane)&(warped<=farPlane);
+-  const cv::Mat nanPixels=warped!=warped;
++  const cv::Mat nanPixels=nanMask(warped);
+   cv::Mat rawUnion=cv::Mat::zeros(depth.size(),CV_8UC1);
+   cv::Mat nativeUnion=rawUnion.clone(), finiteUnion=rawUnion.clone();
+   const int minimum=int(0.00049*depth.cols*depth.rows);
+@@ -202,7 +214,11 @@ int main(int argc, char** argv) {
+       if (!mapping.warpDepthImageToColor(isolated,isolated,cameraId,cameraId,emptyWarp))
+         throw std::runtime_error("CPU invalid-depth warp failed");
+       const cv::Mat emptyNativeInvalid=(emptyWarp<submapConfig.near_plane)|(emptyWarp>submapConfig.far_plane);
+-      if (cv::countNonZero(emptyWarp!=emptyWarp)!=width*height || cv::countNonZero(emptyNativeInvalid)!=0)
++      std::cout << "CPU invalid-depth counts: total=" << width*height
++                << " NaN=" << cv::countNonZero(nanMask(emptyWarp))
++                << " nativeInvalid=" << cv::countNonZero(emptyNativeInvalid)
++                << " near=" << submapConfig.near_plane << " far=" << submapConfig.far_plane << std::endl;
++      if (cv::countNonZero(nanMask(emptyWarp))!=width*height || cv::countNonZero(emptyNativeInvalid)!=0)
+         throw std::runtime_error("Native invalid-depth semantics changed; re-audit baseline");
+       std::cout << "CPU invalid-depth audit: zero input warps to NaN; native range gate admits all NaNs\n";
+       uint32_t count = 0;
+-- 
+2.25.1
+

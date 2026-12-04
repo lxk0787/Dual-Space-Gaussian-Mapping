@@ -1,0 +1,19 @@
+{
+  "extends": "semantickitti_outdoor_v62_fastsam_completion_dev.json",
+  "condition": "v64 local patch semantic completion; frozen v56 object descriptors and identity",
+  "segmentation": {"lightweight": {
+    "region_descriptor_provider": "masked_crop",
+    "dense_local_completion": true,
+    "dense_gaussian_sigma": 5.0,
+    "fusion_policy": "local_taxonomy_completion_likelihood_ratio"
+  }},
+  "protocol": {
+    "development_sequence": 8,
+    "development_frames": "0:100:1",
+    "no_test_aggregate_selection": true,
+    "evidence_gate": "Temporary dense OpenCLIP top1 must be an otherwise unreachable class and beat global runner-up by frozen ln(2); quality-adjusted probability >= frozen 0.1; within bounded proposal union only",
+    "protection": "Never overwrite frozen legacy thing labels; masked-crop object descriptors and native identity settings unchanged",
+    "cost": "One additional full-frame ViT-B-32 pass per semantic keyframe; no persistent patch feature map, no new checkpoint",
+    "acceptance": "Report frozen-query fixed19 and per-class TP/FP, native instance scores, timing and bytes. Promote only on semantic improvement without overwhelming added-class false positives or instance regression. Retain negative results."
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "schema": "three_branch_system_v1",
+  "name": "Three-branch continuous object-field mapping with exact support reuse",
+  "accepted_reference_commit": "29ca6c8",
+  "upstream": {
+    "ovi_commit": "6f2858a5c4e8354871b68c5f2265bc4393580894",
+    "ovi_branch": "dev/three-branch-runtime-v1",
+    "gmmap_commit": "d0eb8f615709e243618003ec28665ff85c34288a",
+    "gmmap_branch": "dev/value-only-support-query-v1",
+    "reproduction": "patches/README.md; runtime binding SHA separately recorded"
+  },
+  "geometry_branch": {
+    "implementation": "third_party/GMMap",
+    "representation": "anisotropic occupied/free Gaussians with stable native component IDs",
+    "free_identity_or_language": false
+  },
+  "mask_branch": {
+    "contract": "calibrated timestamped 2D entity masks, not permanent 3D identity",
+    "indoor_frontend": "OVI CropFormer + original depth segmentation",
+    "outdoor_frontend": "FastSAM-S + frozen outdoor observation/track adapter"
+  },
+  "fusion_module": {
+    "shared_readout": "gmmapro.core.gaussian_object_query.GaussianObjectQuery",
+    "responsibility": "gmmapro.core.object_responsibility.ObjectResponsibilityTable",
+    "query_lifecycle": "gmmapro.core.readout_cache.RevisionedReadout",
+    "language_storage": "object/region level, not copied into Gaussians",
+    "indoor_runtime": "gmmapro.representation.lineage_gmm.LineageGaussianBank",
+    "outdoor_runtime": "gmmapro.outdoor.field_backend.FieldBackend",
+    "identity_frontends_unified": false,
+    "semantic_frontends_unified": false
+  },
+  "profiles": {
+    "indoor": {
+      "runner": "scripts/run-replica-benchmark.py",
+      "method": "gmmap_ovi_instance_gmm",
+      "preset": "three_branch_indoor_v1",
+      "cuda_native_build": "/runs/gmmap-build-query-reuse-v1-cuda",
+      "parent_preset": "indoor_ovi_instance_gmm_2048_incremental_v25_responsibility_decoder",
+      "identity": "causal OVI TSDF/LabelVoxel identity with reversible object GMM lineage",
+      "semantics": "OVI view coverage + SigLIP object feature aggregation + frozen v25 text gate",
+      "surface": "common TSDF mesh; not a TSDF-free condition"
+    },
+    "outdoor": {
+      "runner": "scripts/run-outdoor-field-candidate.py",
+      "config": "configs/benchmark/outdoor_three_branch_query_reuse_v1.json",
+      "required_stage_argument": "R",
+      "identity": "frozen causal outdoor tracker + occupied graph + geometric cores",
+      "semantics": "frozen SegFormer/NACLIP region-odds hybrid; object language bank",
+      "surface": "native GMM export under frozen evaluation protocol"
+    }
+  },
+  "acceptance": {
+    "basis": "user accepts current development system and requests three-branch integration",
+    "reference": "reports/latest/unified_indoor_outdoor_u1_20261008/README.md",
+    "candidate": "U1c, without U1b soft core voting",
+    "original_strict_zero_regression_gate_passed": false,
+    "kitti360_0000_ap50_delta": -4.320185519907094e-05,
+    "scope": "frozen full-map readout on four development scenes, seed 0; not a new end-to-end main table"
+  },
+  "runtime_optimization": {
+    "reference_commit": "aea1d01",
+    "algorithm_changes": false,
+    "shared_support": true,
+    "values_only_when_available": true,
+    "reference_architecture": "configs/system/three_branch_v1.json"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "extends": "outdoor_unified_u7_geometry_identity_v1.json",
+  "segmentation": {"lightweight": {"structure_taxonomy_policy": "coarse_unknown_only_v2"}},
+  "provenance": {
+    "candidate": "U14",
+    "hypothesis": "Preserve all U7 primary/routing/instance policies and positive 2D predictions; coarse source names fill only unknown pixels after hybrid fusion. Same already-computed B0 index, no second forward.",
+    "registration": "2026-09-20 after U13 full Downtown/Gascola revealed positive semantic overwrite tradeoff; explicit new development candidate. All five full registered trajectories, one ontology/policy, no metric-specific threshold changes.",
+    "acceptance": "Same U8 nonregression gate versus U7. KITTI/SK may reuse only after all-source-label no-op proof and startup parity. Complete TG rerun required.",
+    "limitation": "Filling 2D unknowns may still alter multi-view 3D evidence competition; does not mathematically guarantee 3D mIoU increase. No U11/U12 partition, no U10 sampler."
+  }
+}

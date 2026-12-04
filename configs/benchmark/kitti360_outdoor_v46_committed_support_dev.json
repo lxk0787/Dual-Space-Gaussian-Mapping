@@ -1,0 +1,17 @@
+{
+  "extends": "kitti360_outdoor_v22_appearance_ellipsoid_dev.json",
+  "condition": "v46 development: committed local supports compete inside their occupied parent",
+  "status": "not promoted; KITTI360 sequence0000 development only",
+  "gmmap": {
+    "region_surface_local_override": true,
+    "region_surface_override_sources": "committed_support"
+  },
+  "protocol": {
+    "development_sequence": 0,
+    "mechanism": "same-parent committed local mode likelihood versus finalized parent confidence, unchanged support and margin",
+    "geometry_or_frontend_changed": false,
+    "existing_numeric_thresholds_changed": false,
+    "main_evaluation_changed": false,
+    "gt_used_for_inference": false
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "extends": "outdoor_unified_u3_missing_taxonomy_v1.json",
+  "condition": "U5 full-rate lightweight open-vocabulary observation diagnostic; same U3 geometry and decoder, no U4 local-density change",
+  "segmentation": {"lightweight": {"keyframe_stride": 1}},
+  "provenance": {
+    "candidate": "U5",
+    "selection": "Single fixed cadence change, first full Downtown development run; not promoted. No per-scene cadence or threshold selection.",
+    "motivation": "U3 emits no open-vocabulary observation on alternate selected frames. In a vocabulary with only sky shared with Cityscapes this degenerates to almost all unknown, not a functioning temporal semantic frontend.",
+    "tradeoff": "One shared B16 visual tower remains; double local encoder observation rate, not an extra backbone. Measure total CPU integration, object memory and live-inference cost.",
+    "validation_disclosure": "Gascola and SeasonalForestAutumn U3 results were already inspected; any U5 rerun is repeated transfer validation, not pristine heldout.",
+    "development_gate": "Downtown full103 semantic mIoU gain >=0.005, fmiou loss <=0.01, report all resource regressions; no significant superiority claim from this single development scene"
+  }
+}

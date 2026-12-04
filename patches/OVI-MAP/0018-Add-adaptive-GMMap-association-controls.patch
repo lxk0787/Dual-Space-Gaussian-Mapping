@@ -1,0 +1,204 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Thu, 30 Jul 2026 08:55:12 +0000
+Subject: [PATCH 18/24] Add adaptive GMMap association controls
+
+---
+ scripts/backend_runtime.py            | 30 ++++++++++++++
+ scripts/panoptic_mapping_.py          | 56 +++++++++++++++++++++++++++
+ scripts/tests/test_backend_runtime.py |  4 ++
+ 3 files changed, 90 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 51de590..9bc0ca0 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -83,6 +83,17 @@ class BackendRuntime:
+         top_k=4,
+         lock_threshold=0.20,
+         max_mahalanobis_squared=9.0,
++        gmmap_relative_component_support=0.10,
++        gmmap_component_ambiguity_ratio=1.25,
++        gmmap_component_competition=True,
++        gmmap_global_one_to_one=True,
++        gmmap_strong_many_to_one_threshold=0.75,
++        gmmap_merge_min_score=0.20,
++        gmmap_merge_min_combined_score=0.60,
++        gmmap_merge_observations=3,
++        gmmap_projection_sigma=0.0,
++        gmmap_projection_sigma_margin=0.05,
++        gmmap_raycast_frustum_margin_m=0.05,
+         gmmap_condition="common_surface",
+         gmmap_use_cuda=False,
+         gmmap_hellinger_occupied_scale=5.0,
+@@ -111,6 +122,8 @@ class BackendRuntime:
+         gmmap_boundary_detail_max_components=512,
+         gmmap_boundary_detail_max_total_components=4096,
+         gmmap_boundary_detail_covariance_floor=4.0e-4,
++        gmmap_boundary_large_sigma_m=0.12,
++        gmmap_boundary_support_sigma_scale=0.75,
+         gmmap_graph_iterations=0,
+         gmmap_graph_k_neighbors=8,
+         gmmap_graph_radius_scale=2.5,
+@@ -158,6 +171,17 @@ class BackendRuntime:
+                     top_k=top_k,
+                     lock_threshold=lock_threshold,
+                     max_mahalanobis_squared=max_mahalanobis_squared,
++                    relative_component_support=gmmap_relative_component_support,
++                    component_ambiguity_ratio=gmmap_component_ambiguity_ratio,
++                    component_competition=gmmap_component_competition,
++                    global_one_to_one=gmmap_global_one_to_one,
++                    strong_many_to_one_threshold=gmmap_strong_many_to_one_threshold,
++                    merge_min_score=gmmap_merge_min_score,
++                    merge_min_combined_score=gmmap_merge_min_combined_score,
++                    merge_observations=gmmap_merge_observations,
++                    projection_sigma=gmmap_projection_sigma,
++                    projection_sigma_margin=gmmap_projection_sigma_margin,
++                    raycast_frustum_margin_m=gmmap_raycast_frustum_margin_m,
+                     graph_iterations=gmmap_graph_iterations,
+                     graph_k_neighbors=gmmap_graph_k_neighbors,
+                     graph_radius_scale=gmmap_graph_radius_scale,
+@@ -182,6 +206,8 @@ class BackendRuntime:
+                     boundary_detail_covariance_floor=(
+                         gmmap_boundary_detail_covariance_floor
+                     ),
++                    boundary_large_sigma_m=gmmap_boundary_large_sigma_m,
++                    boundary_support_sigma_scale=gmmap_boundary_support_sigma_scale,
+                 ),
+             )
+         else:
+@@ -233,6 +259,10 @@ class BackendRuntime:
+     def raycast_instances(self, frame):
+         return self.backend.raycast_instances(frame)
+ 
++    def drain_instance_aliases(self):
++        drain = getattr(self.backend, "drain_instance_aliases", None)
++        return () if drain is None else drain()
++
+     def update_semantics(self, instance_id, embedding, weight, view_coverage=None):
+         self.backend.update_semantics(
+             int(instance_id), embedding, float(weight), view_coverage
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 5883c80..9f838e8 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -123,6 +123,17 @@ def parse_args():
+     parse.add_argument("--gmmap_lock_threshold", type=float, default=0.20)
+     parse.add_argument(
+         "--gmmap_max_mahalanobis_squared", type=float, default=9.0)
++    parse.add_argument("--gmmap_relative_component_support", type=float, default=0.10)
++    parse.add_argument("--gmmap_component_ambiguity_ratio", type=float, default=1.25)
++    parse.add_argument("--gmmap_disable_component_competition", action="store_true")
++    parse.add_argument("--gmmap_disable_global_one_to_one", action="store_true")
++    parse.add_argument("--gmmap_strong_many_to_one_threshold", type=float, default=0.75)
++    parse.add_argument("--gmmap_merge_min_score", type=float, default=0.20)
++    parse.add_argument("--gmmap_merge_min_combined_score", type=float, default=0.60)
++    parse.add_argument("--gmmap_merge_observations", type=int, default=3)
++    parse.add_argument("--gmmap_projection_sigma", type=float, default=0.0)
++    parse.add_argument("--gmmap_projection_sigma_margin", type=float, default=0.05)
++    parse.add_argument("--gmmap_raycast_frustum_margin_m", type=float, default=0.05)
+     parse.add_argument(
+         "--gmmap_condition", choices=("common_surface", "full_gmmap"),
+         default="common_surface")
+@@ -153,6 +164,8 @@ def parse_args():
+     parse.add_argument("--gmmap_boundary_detail_max_components", type=int, default=512)
+     parse.add_argument("--gmmap_boundary_detail_max_total_components", type=int, default=4096)
+     parse.add_argument("--gmmap_boundary_detail_covariance_floor", type=float, default=4.0e-4)
++    parse.add_argument("--gmmap_boundary_large_sigma_m", type=float, default=0.12)
++    parse.add_argument("--gmmap_boundary_support_sigma_scale", type=float, default=0.75)
+     parse.add_argument("--gmmap_graph_iterations", type=int, default=0)
+     parse.add_argument("--gmmap_graph_k_neighbors", type=int, default=8)
+     parse.add_argument("--gmmap_graph_radius_scale", type=float, default=2.5)
+@@ -248,6 +261,32 @@ def update_view_cov_map(
+     # logging.info(f"Add inst {glo_inst_id} with view overlap ratio {view_overlap_ratio:.2f}")
+     view_map[sph_coords[:, 0], sph_coords[:, 1]] = 1
+     return True, view_map
++
++
++def merge_instance_feature_buffers(inst_dict, absorbed_id, canonical_id):
++    """Transfer OVI's unchanged view/SigLIP history after a GMMap ID merge."""
++    if absorbed_id == canonical_id or absorbed_id not in inst_dict:
++        return
++    absorbed = inst_dict.pop(absorbed_id)
++    if canonical_id not in inst_dict:
++        inst_dict[canonical_id] = absorbed
++        return
++    canonical = inst_dict[canonical_id]
++    canonical_count = len(canonical.get('frame_id', []))
++    absorbed_count = len(absorbed.get('frame_id', []))
++    for key in ('frame_id', 'feat', 'pose', 'vis_area', 'box_2d'):
++        canonical.setdefault(key, []).extend(absorbed.get(key, []))
++    if 'view_map' in absorbed:
++        if 'view_map' not in canonical:
++            canonical['view_map'] = absorbed['view_map']
++        elif canonical['view_map'].shape == absorbed['view_map'].shape:
++            canonical['view_map'] = np.maximum(
++                canonical['view_map'], absorbed['view_map']
++            )
++    if absorbed_count > canonical_count:
++        for key in ('bbox_c', 'bbox_s', 'bbox_rot'):
++            if key in absorbed:
++                canonical[key] = absorbed[key]
+     
+ 
+ def main(args):
+@@ -457,6 +496,17 @@ def main(args):
+         top_k=args.gmmap_top_k,
+         lock_threshold=args.gmmap_lock_threshold,
+         max_mahalanobis_squared=args.gmmap_max_mahalanobis_squared,
++        gmmap_relative_component_support=args.gmmap_relative_component_support,
++        gmmap_component_ambiguity_ratio=args.gmmap_component_ambiguity_ratio,
++        gmmap_component_competition=not args.gmmap_disable_component_competition,
++        gmmap_global_one_to_one=not args.gmmap_disable_global_one_to_one,
++        gmmap_strong_many_to_one_threshold=args.gmmap_strong_many_to_one_threshold,
++        gmmap_merge_min_score=args.gmmap_merge_min_score,
++        gmmap_merge_min_combined_score=args.gmmap_merge_min_combined_score,
++        gmmap_merge_observations=args.gmmap_merge_observations,
++        gmmap_projection_sigma=args.gmmap_projection_sigma,
++        gmmap_projection_sigma_margin=args.gmmap_projection_sigma_margin,
++        gmmap_raycast_frustum_margin_m=args.gmmap_raycast_frustum_margin_m,
+         gmmap_condition=args.gmmap_condition,
+         gmmap_use_cuda=args.gmmap_cuda,
+         gmmap_hellinger_occupied_scale=args.gmmap_hellinger_occupied_scale,
+@@ -493,6 +543,8 @@ def main(args):
+         gmmap_boundary_detail_covariance_floor=(
+             args.gmmap_boundary_detail_covariance_floor
+         ),
++        gmmap_boundary_large_sigma_m=args.gmmap_boundary_large_sigma_m,
++        gmmap_boundary_support_sigma_scale=args.gmmap_boundary_support_sigma_scale,
+         gmmap_graph_iterations=args.gmmap_graph_iterations,
+         gmmap_graph_k_neighbors=args.gmmap_graph_k_neighbors,
+         gmmap_graph_radius_scale=args.gmmap_graph_radius_scale,
+@@ -561,6 +613,10 @@ def main(args):
+         )
+         integration_start = time.perf_counter()
+         backend_runtime.integrate(backend_frame)
++        for absorbed_id, canonical_id in backend_runtime.drain_instance_aliases():
++            merge_instance_feature_buffers(
++                inst_dict, int(absorbed_id), int(canonical_id)
++            )
+         integration_s = time.perf_counter() - integration_start
+ 
+         # Ray casting to get the global instance map from the super points
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 633a8ac..e4f03d4 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -82,6 +82,9 @@ class FullBackend:
+         with open(path, "wb") as output:
+             output.write(b"full-gmmap")
+ 
++    def drain_instance_aliases(self):
++        return ((9, 3),)
++
+ 
+ def test_full_condition_never_touches_tsdf(tmp_path):
+     runtime = BackendRuntime.__new__(BackendRuntime)
+@@ -91,6 +94,7 @@ def test_full_condition_never_touches_tsdf(tmp_path):
+     runtime._surface_backend = NoTsdfNode()
+     runtime.backend = FullBackend()
+     assert runtime.integrate(object()) == ("gmmap",)
++    assert runtime.drain_instance_aliases() == ((9, 3),)
+     runtime.clear_temporary_memory()
+     assert runtime.generate_instance_mesh(tmp_path, "7")
+     assert (tmp_path / "instance_points_gmmap_full_7.ply").read_bytes() == b"full-gmmap"

@@ -1,0 +1,15 @@
+{
+  "extends": "semantickitti_outdoor_v70_dual_local_region_dev.json",
+  "condition": "v71 shared native B16 forward for dense scalar semantics and object mask descriptors",
+  "segmentation": {"lightweight": {
+    "region_descriptor_provider": "native_shared_naclip",
+    "model": "native-shared-ViT-B-16",
+    "pretrained": "OpenAI-5806e77c"
+  }},
+  "protocol": {
+    "scope": "seq08 fixed dev100; next dataset probes on registered0000/Downtown only",
+    "changed": "Remove B32 visual/text model entirely; both region vectors and local scalar semantics use existing native B16 checkpoint. SegFormer-B0 structural branch retained, not a single-model system.",
+    "language": "New B16 object bank; no B32 features, no dense language map, no language on free Gaussians",
+    "gate": "Frozen thresholds, same masks/geometry/query packets; retain failures and runtime regressions. Native sliding local scalars must equal independent forward."
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "extends": "semantickitti_outdoor_v56_fastsam_language_dev.json",
+  "condition": "v61 fixed FastSAM proposals with existing same-logit taxonomy completion; no spatial identity split",
+  "segmentation": {
+    "lightweight": {
+      "retain_region_class_scores": true,
+      "fusion_policy": "taxonomy_likelihood_ratio",
+      "minimum_log_likelihood_ratio": 0.6931471805599453
+    }
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "development_frames": "0:100:1",
+    "no_test_aggregate_selection": true,
+    "motivation": "Cityscapes dense taxonomy cannot predict every SemanticKITTI class; route missing names using existing same-region likelihood ratio, not class-specific GT thresholds",
+    "extra_clip_calls": 0,
+    "historical_mechanism": "reuse frozen v35 routing logic with independently improved class-agnostic proposal input"
+  }
+}

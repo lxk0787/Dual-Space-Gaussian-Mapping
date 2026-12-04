@@ -1,0 +1,9 @@
+{
+  "extends": "semantickitti_outdoor_v51_verified_proposals_dev.json",
+  "condition": "v53 trace-verified fast eSAM global plus aspect crops, frozen semantic evidence",
+  "protocol": {
+    "instance_proposal_cache_required": "/runs/deadline-20260912-outdoor-dev/esam-verified-aspect/seq08",
+    "change": "Same predeclared aspect-crop mechanism as v49, now with correct external/internal trace contract",
+    "status": "development-only; no promotion from oracle recall alone"
+  }
+}

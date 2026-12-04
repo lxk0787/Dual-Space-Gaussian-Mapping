@@ -1,0 +1,215 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 07:51:26 +0000
+Subject: [PATCH 07/10] feat: expose deterministic CUDA mapping backend
+
+---
+ CMakeLists.txt               |  5 ++-
+ src/python/bindings.cpp      | 69 ++++++++++++++++++++++++++++--------
+ tests/python_binding_test.py | 10 ++++++
+ 3 files changed, 69 insertions(+), 15 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 6d7f4df..13511c8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -154,7 +154,10 @@ if (GMMAP_BUILD_PYTHON)
+     find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
+     find_package(pybind11 CONFIG REQUIRED)
+     pybind11_add_module(gmmap_cpp src/python/bindings.cpp)
+-    target_link_libraries(gmmap_cpp PRIVATE gmm_map)
++    target_link_libraries(gmmap_cpp PRIVATE gmm_map ${CUDA_OPTS})
++    if (GMMAP_BUILD_CUDA)
++        target_compile_definitions(gmmap_cpp PRIVATE GMMAP_WITH_CUDA=1)
++    endif()
+     set_target_properties(gmmap_cpp PROPERTIES
+         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/python")
+     if (GMMAP_BUILD_TESTS)
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 7bc0255..27feaff 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -1,4 +1,7 @@
+ #include "gmm_map/map.h"
++#ifdef GMMAP_WITH_CUDA
++#include "gmm_map_cuda/map.h"
++#endif
+ 
+ #include <pybind11/numpy.h>
+ #include <pybind11/pybind11.h>
+@@ -53,6 +56,7 @@ struct MapConfig {
+     bool update_occupied = true;
+     bool update_free = true;
+     bool fuse_across_frames = true;
++    bool use_cuda = false;
+ };
+ 
+ void validateConfig(const MapConfig& config) {
+@@ -184,8 +188,28 @@ public:
+           update_occupied_(config.update_occupied),
+           update_free_(config.update_free),
+           fuse_across_frames_(config.fuse_across_frames),
+-          map_(makeParameters(config), &update_occupied_, &update_free_,
+-               &fuse_across_frames_) {}
++          cuda_enabled_(config.use_cuda) {
++#ifdef GMMAP_WITH_CUDA
++        if (config.use_cuda) {
++            gmm::map_cuda_param cuda_parameters;
++            map_ = std::make_unique<gmm::GMMMapCuda>(
++                makeParameters(config), cuda_parameters, &update_occupied_,
++                &update_free_, &fuse_across_frames_, &cuda_enabled_);
++        } else {
++            map_ = std::make_unique<gmm::GMMMap>(
++                makeParameters(config), &update_occupied_, &update_free_,
++                &fuse_across_frames_);
++        }
++#else
++        if (config.use_cuda) {
++            throw std::invalid_argument(
++                "this gmmap_cpp module was built without CUDA support");
++        }
++        map_ = std::make_unique<gmm::GMMMap>(
++            makeParameters(config), &update_occupied_, &update_free_,
++            &fuse_across_frames_);
++#endif
++    }
+ 
+     void integrateDepth(
+         const py::array_t<float,
+@@ -230,7 +254,16 @@ public:
+                 "depth must contain finite non-negative metres");
+         }
+         py::gil_scoped_release release;
+-        map_.insertFrame(depth_map, pose);
++#ifdef GMMAP_WITH_CUDA
++        if (config_.use_cuda) {
++            static_cast<gmm::GMMMapCuda*>(map_.get())->insertFrameCuda(
++                depth_map, pose);
++        } else {
++            map_->insertFrame(depth_map, pose);
++        }
++#else
++        map_->insertFrame(depth_map, pose);
++#endif
+     }
+ 
+     py::list queryComponents(
+@@ -241,7 +274,7 @@ public:
+         bool occupied) const {
+         const gmm::Rect bounds(readVector3(lower, "lower"),
+                                readVector3(upper, "upper"));
+-        const auto snapshots = map_.queryComponents(
++        const auto snapshots = map_->queryComponents(
+             bounds, occupied ? gmm::ComponentKind::kOccupied
+                              : gmm::ComponentKind::kFree);
+         py::list result;
+@@ -255,23 +288,24 @@ public:
+                              std::uint64_t instance_id, double weight,
+                              std::uint64_t observations,
+                              std::size_t top_k) {
+-        map_.addInstanceEvidence(component_id, instance_id, weight,
+-                                 observations, top_k);
++        map_->addInstanceEvidence(component_id, instance_id, weight,
++                                  observations, top_k);
+     }
+ 
+     py::dict componentStatistics() const {
+-        const auto statistics = map_.componentStatistics();
++        const auto statistics = map_->componentStatistics();
+         py::dict result;
+         result["occupied_components"] = statistics.occupied_components;
+         result["free_components"] = statistics.free_components;
+         result["occupied_evidence_entries"] =
+             statistics.occupied_evidence_entries;
+         result["lineage_events"] = statistics.lineage_events;
++        result["cuda_enabled"] = config_.use_cuda;
+         return result;
+     }
+ 
+     py::dict byteAccounting() const {
+-        const auto accounting = map_.byteAccounting();
++        const auto accounting = map_->byteAccounting();
+         py::dict result;
+         result["occupied_component_objects"] =
+             accounting.occupied_component_objects;
+@@ -287,7 +321,7 @@ public:
+ 
+     py::list lineageEvents() const {
+         py::list result;
+-        for (const auto& event : map_.lineageEvents()) {
++        for (const auto& event : map_->lineageEvents()) {
+             py::dict record;
+             record["sequence"] = event.sequence;
+             record["operation"] = static_cast<std::uint8_t>(event.operation);
+@@ -309,7 +343,7 @@ public:
+         if (!stream) {
+             throw std::runtime_error("unable to open map output: " + path);
+         }
+-        map_.save(stream);
++        map_->save(stream);
+     }
+ 
+     void load(const std::string& path) {
+@@ -317,11 +351,11 @@ public:
+         if (!stream) {
+             throw std::runtime_error("unable to open map input: " + path);
+         }
+-        map_.load(stream);
++        map_->load(stream);
+     }
+ 
+     std::uint64_t serializedSizeBytes() const {
+-        return map_.serializedSizeBytes();
++        return map_->serializedSizeBytes();
+     }
+ 
+ private:
+@@ -329,13 +363,19 @@ private:
+     std::atomic<bool> update_occupied_;
+     std::atomic<bool> update_free_;
+     std::atomic<bool> fuse_across_frames_;
+-    gmm::GMMMap map_;
++    std::atomic<bool> cuda_enabled_;
++    std::unique_ptr<gmm::GMMMap> map_;
+ };
+ 
+ }  // namespace
+ 
+ PYBIND11_MODULE(gmmap_cpp, module) {
+     module.doc() = "Stable GMMap instance-backend interface";
++#ifdef GMMAP_WITH_CUDA
++    module.attr("cuda_build") = true;
++#else
++    module.attr("cuda_build") = false;
++#endif
+ 
+     py::class_<MapConfig>(module, "MapConfig")
+         .def(py::init<>())
+@@ -371,7 +411,8 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+         GMMAP_CONFIG_FIELD(free_space_distance_scale)
+         GMMAP_CONFIG_FIELD(update_occupied)
+         GMMAP_CONFIG_FIELD(update_free)
+-        GMMAP_CONFIG_FIELD(fuse_across_frames);
++        GMMAP_CONFIG_FIELD(fuse_across_frames)
++        GMMAP_CONFIG_FIELD(use_cuda);
+ #undef GMMAP_CONFIG_FIELD
+ 
+     py::class_<InstanceMap>(module, "InstanceMap")
+diff --git a/tests/python_binding_test.py b/tests/python_binding_test.py
+index 6cbbab9..ac3459f 100644
+--- a/tests/python_binding_test.py
++++ b/tests/python_binding_test.py
+@@ -62,3 +62,13 @@ try:
+     assert loaded_occupied[0]["instance_evidence"][7] == (0.5, 1)
+ finally:
+     os.unlink(map_path)
++
++cuda_config = gmmap_cpp.MapConfig()
++cuda_config.use_cuda = True
++if not gmmap_cpp.cuda_build:
++    try:
++        gmmap_cpp.InstanceMap(cuda_config)
++    except ValueError as error:
++        assert "built without CUDA support" in str(error)
++    else:
++        raise AssertionError("CPU-only gmmap_cpp accepted use_cuda=True")

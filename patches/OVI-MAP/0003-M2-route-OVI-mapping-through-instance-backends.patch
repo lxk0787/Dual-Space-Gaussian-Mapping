@@ -1,0 +1,395 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 06:54:19 +0000
+Subject: [PATCH 03/24] M2: route OVI mapping through instance backends
+
+---
+ scripts/backend_runtime.py            | 192 ++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py          |  53 ++++---
+ scripts/tests/test_backend_runtime.py |  58 ++++++++
+ 3 files changed, 281 insertions(+), 22 deletions(-)
+ create mode 100644 scripts/backend_runtime.py
+ create mode 100644 scripts/tests/test_backend_runtime.py
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+new file mode 100644
+index 0000000..4875ed5
+--- /dev/null
++++ b/scripts/backend_runtime.py
+@@ -0,0 +1,192 @@
++"""Single backend boundary for the controlled OVI/GMMap ablation."""
++
++from pathlib import Path
++import sys
++
++import numpy as np
++from plyfile import PlyData, PlyElement
++
++
++PROJECT_ROOT = Path(__file__).resolve().parents[3]
++PROJECT_SRC = PROJECT_ROOT / "src"
++if str(PROJECT_SRC) not in sys.path:
++    sys.path.insert(0, str(PROJECT_SRC))
++
++from gmmapro.backends import (  # noqa: E402
++    AssociationConfig,
++    GMMapInstanceBackend,
++    OviTsdfBackend,
++)
++from gmmapro.contracts import FrameInput, LiftedEntity  # noqa: E402
++
++
++def instance_color(instance_id):
++    if instance_id <= 0 or instance_id > np.iinfo(np.uint16).max:
++        raise ValueError("instance ID must fit the official uint16 mesh protocol")
++    value = (int(instance_id) * 2654435761) & 0xFFFFFF
++    return np.array(
++        [(value >> 16) & 255, (value >> 8) & 255, value & 255],
++        dtype=np.uint8,
++    )
++
++
++def _write_labeled_surface(path, positions, colors, labels, faces):
++    vertex_dtype = [
++        ("x", "f4"),
++        ("y", "f4"),
++        ("z", "f4"),
++        ("red", "u1"),
++        ("green", "u1"),
++        ("blue", "u1"),
++        ("label", "u2"),
++    ]
++    vertices = np.empty(len(positions), dtype=vertex_dtype)
++    vertices["x"], vertices["y"], vertices["z"] = positions.T
++    vertices["red"], vertices["green"], vertices["blue"] = colors.T
++    vertices["label"] = labels.astype(np.uint16)
++    face_records = np.empty(len(faces), dtype=[("vertex_indices", "O")])
++    face_records["vertex_indices"] = [np.asarray(face, dtype=np.int32) for face in faces]
++    output = PlyData(
++        [
++            PlyElement.describe(vertices, "vertex"),
++            PlyElement.describe(face_records, "face"),
++        ],
++        text=False,
++    )
++    output.comments.append("GMMap labels on OVI common TSDF surface")
++    output.write(path)
++
++
++class BackendRuntime:
++    def __init__(
++        self,
++        backend_name,
++        gsm_node,
++        intrinsics,
++        height,
++        width,
++        max_depth_m,
++        num_threads,
++        top_k=4,
++        lock_threshold=0.20,
++        max_mahalanobis_squared=9.0,
++    ):
++        self.backend_name = backend_name
++        self.gsm_node = gsm_node
++        self._surface_backend = OviTsdfBackend(gsm_node)
++        if backend_name == "ovi_tsdf":
++            self.backend = self._surface_backend
++        elif backend_name == "gmmap_instance":
++            self.backend = GMMapInstanceBackend.from_camera(
++                height,
++                width,
++                intrinsics,
++                max_depth_m=max_depth_m,
++                num_threads=num_threads,
++                config=AssociationConfig(
++                    top_k=top_k,
++                    lock_threshold=lock_threshold,
++                    max_mahalanobis_squared=max_mahalanobis_squared,
++                ),
++            )
++        else:
++            raise ValueError("unknown map backend: {}".format(backend_name))
++
++    @staticmethod
++    def make_frame(frame_id, rgb, depth, pose, intrinsics, entity_map, segments):
++        entities = []
++        for segment in segments:
++            points_camera = np.asarray(segment.points, dtype=np.float32).reshape(-1, 3)
++            points_world = (
++                points_camera @ pose[:3, :3].T + pose[:3, 3].reshape(1, 3)
++            ).astype(np.float32)
++            local_id = int(segment.index) + 1
++            # Association consumes the exact depth-refined points above. This
++            # approximate mask is metadata only; official view selection still
++            # consumes the unchanged CropFormer entity map.
++            entity_mask = np.asarray(entity_map == int(segment.instance_label))
++            entities.append(
++                LiftedEntity(
++                    entity_id=local_id,
++                    mask=entity_mask,
++                    points_world=points_world,
++                    is_thing=bool(segment.is_thing),
++                    upstream_segment=segment,
++                )
++            )
++        return FrameInput(
++            frame_id=int(frame_id),
++            rgb=np.asarray(rgb),
++            depth_m=np.asarray(depth, dtype=np.float32),
++            world_from_camera=np.asarray(pose, dtype=np.float32),
++            intrinsics=np.asarray(intrinsics, dtype=np.float32),
++            entity_masks=np.asarray(entity_map, dtype=np.int32),
++            entities=tuple(entities),
++        )
++
++    def integrate(self, frame):
++        if self.backend_name == "gmmap_instance":
++            # Geometry-only common-surface control. The TSDF node receives the
++            # same segments, but no TSDF raycast/LabelVoxel value is ever read by
++            # GMMap association or reprojection.
++            self._surface_backend.integrate(frame)
++        return self.backend.integrate(frame)
++
++    def raycast_instances(self, frame):
++        return self.backend.raycast_instances(frame)
++
++    def update_semantics(self, instance_id, embedding, weight, view_coverage=None):
++        self.backend.update_semantics(
++            int(instance_id), embedding, float(weight), view_coverage
++        )
++
++    def get_instance_color(self, instance_id):
++        if self.backend_name == "ovi_tsdf":
++            return np.asarray(self.gsm_node.getInstanceColor(int(instance_id)))
++        return instance_color(int(instance_id))
++
++    def clear_temporary_memory(self):
++        self.gsm_node.clearTemporaryMemory()
++
++    def generate_instance_mesh(self, output_folder, frame_num):
++        output_folder = Path(output_folder)
++        output_folder.mkdir(parents=True, exist_ok=True)
++        if self.backend_name == "ovi_tsdf":
++            return self.gsm_node.generateMesh(
++                str(output_folder), str(frame_num), False, False, True
++            )
++
++        # Extract identical TSDF geometry via the label color scheme, then read
++        # positions/faces only. Persisted LabelVoxel labels and colors are
++        # intentionally ignored and cannot flow into the GMMap prediction.
++        success = self.gsm_node.generateMesh(
++            str(output_folder), str(frame_num), True, False, False
++        )
++        if not success:
++            return False
++        geometry_path = output_folder / "label_mesh_{}.ply".format(frame_num)
++        geometry = PlyData.read(str(geometry_path))
++        positions = np.stack(
++            [
++                geometry["vertex"]["x"],
++                geometry["vertex"]["y"],
++                geometry["vertex"]["z"],
++            ],
++            axis=-1,
++        ).astype(np.float32)
++        faces = geometry["face"]["vertex_indices"]
++        labels = self.backend.label_points(positions)
++        if np.any(labels > np.iinfo(np.uint16).max):
++            raise RuntimeError("GMMap instance ID exceeds official uint16 mesh format")
++        colors = np.full((len(labels), 3), 200, dtype=np.uint8)
++        for instance_id in np.unique(labels):
++            if int(instance_id) != 0:
++                colors[labels == instance_id] = instance_color(int(instance_id))
++        output_path = output_folder / "instance_mesh_{}.ply".format(frame_num)
++        _write_labeled_surface(str(output_path), positions, colors, labels, faces)
++        return True
++
++    def memory_breakdown(self):
++        if hasattr(self.backend, "memory_breakdown"):
++            return self.backend.memory_breakdown()
++        return {"total_accounted": self.backend.memory_bytes()}
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 5ed2adf..0475660 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -1,4 +1,4 @@
+-import os, sys, time, argparse, pickle, logging, copy
++import os, sys, time, argparse, pickle, logging, copy, json
+ from os.path import join as pjoin
+ from tqdm import tqdm
+ import warnings
+@@ -17,6 +17,7 @@ from utils.data_loaders import ScannetLoader, ReplicaLoader
+ from visualizations.vis_utils import vis_id_map
+ 
+ from vl_models import VLModel
++from backend_runtime import BackendRuntime
+ 
+ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+ 
+@@ -114,6 +115,13 @@ def parse_args():
+         help="use geometric confidence")
+     parse.add_argument("--label_confidence", action='store_true', 
+         help="use label confidence")  
++    parse.add_argument(
++        "--map_backend", choices=("ovi_tsdf", "gmmap_instance"),
++        default="ovi_tsdf", help="controlled instance-map representation")
++    parse.add_argument("--gmmap_top_k", type=int, default=4)
++    parse.add_argument("--gmmap_lock_threshold", type=float, default=0.20)
++    parse.add_argument(
++        "--gmmap_max_mahalanobis_squared", type=float, default=9.0)
+     return parse.parse_args()
+ 
+ 
+@@ -358,6 +366,13 @@ def main(args):
+     gsm_node.initializeCameraRayCaster(
+         K_depth, H_depth, W_depth, 0.01, ray_cast_max_depth, num_threads
+     )
++    backend_runtime = BackendRuntime(
++        args.map_backend, gsm_node, K_depth, H_depth, W_depth,
++        ray_cast_max_depth, num_threads,
++        top_k=args.gmmap_top_k,
++        lock_threshold=args.gmmap_lock_threshold,
++        max_mahalanobis_squared=args.gmmap_max_mahalanobis_squared,
++    )
+ 
+     inst_dict = {}
+     yx_grid = np.mgrid[0:H_depth, 0:W_depth] # (2, H, W)
+@@ -408,22 +423,13 @@ def main(args):
+             if(seg_graph_confidence == 3):
+                 segment.calculateBBox()
+ 
+-            # all segs except bg are 'thing' and with a 1.0 inst_conf
+-            gsm_node.insertSegmentsOpen(
+-                segment.points, segment.box_points, 
+-                segment.instance_label, segment.class_label, 
+-                segment.sem_feat, 
+-                segment.inst_confidence, segment.overlap_ratio, 
+-                pose, segment.is_thing, segment.segment_label
+-            )
+-    
+-        # update the global segment map with the new segments
+-        gsm_node.integrateFrame()
++        backend_frame = backend_runtime.make_frame(
++            f_i, rgb_img, depth_scaled, pose, K_depth, inst_seg, segment_list
++        )
++        backend_runtime.integrate(backend_frame)
+ 
+         # Ray casting to get the global instance map from the super points
+-        glo_inst_map = gsm_node.raycastInstancePredictions(
+-            pose, inst_seg, depth_scaled
+-        )
++        glo_inst_map = backend_runtime.raycast_instances(backend_frame)
+ 
+         if not select_by_vis:
+             depth_scaled[~valid_d_mask] = 0.0
+@@ -555,10 +561,14 @@ def main(args):
+             inst_dict[glo_inst_id]['feat'].append(roi_feat)
+             inst_dict[glo_inst_id]['pose'].append(pose)
+             inst_dict[glo_inst_id]['vis_area'].append(overlap_area)
++            backend_runtime.update_semantics(
++                int(glo_inst_id), roi_feat, float(overlap_area),
++                cur_inst_info.get('view_map')
++            )
+             # inst_dict[glo_inst_id]['overlap_ratio'].append(pano_in_inst_ratio)
+                 
+         # clean idle mem
+-        gsm_node.clearTemporaryMemory()
++        backend_runtime.clear_temporary_memory()
+ 
+     logging.info(f"Max VMem: {torch.cuda.max_memory_allocated() / 1024**3:.6f} GB")
+     gsm_node.outputLog(f"Time taken per frame: {(time.time() - time_s)/len(frame_ids):.2f} seconds")
+@@ -569,10 +579,9 @@ def main(args):
+ 
+     logging.info("Start mesh generation!")
+     # flags: label_mesh, sem_mesh, inst_mesh
+-    gsm_node.generateMesh(
+-        exp_results, str(num_frames), 
+-        False, False, True
+-    )
++    backend_runtime.generate_instance_mesh(exp_results, str(num_frames))
++    with open(pjoin(exp_results, 'map_memory_breakdown.json'), 'w') as f:
++        json.dump(backend_runtime.memory_breakdown(), f, indent=2, sort_keys=True)
+ 
+     np.random.seed(0)
+ 
+@@ -606,7 +615,7 @@ def main(args):
+             inst_bbox2ds = [inst_bbox2ds[i] for i in top_indices]
+             vis_scores = vis_scores[top_indices]
+         
+-        inst_color = gsm_node.getInstanceColor(glo_inst_id)
++        inst_color = backend_runtime.get_instance_color(glo_inst_id)
+ 
+         inst_sem_dict[glo_inst_id] = {
+             'feat': all_feats,
+@@ -633,4 +642,4 @@ def main(args):
+ if __name__=="__main__":
+     # set files path
+     args = parse_args()
+-    main(args)
+\ No newline at end of file
++    main(args)
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+new file mode 100644
+index 0000000..583d30f
+--- /dev/null
++++ b/scripts/tests/test_backend_runtime.py
+@@ -0,0 +1,58 @@
++import numpy as np
++from plyfile import PlyData
++
++from backend_runtime import BackendRuntime, _write_labeled_surface
++
++
++class GeometryOnlyNode:
++    def __init__(self):
++        self.raycast_called = False
++
++    def generateMesh(
++        self, output_folder, frame_num, save_label, save_semantic, save_instance
++    ):
++        assert save_label and not save_semantic and not save_instance
++        positions = np.array(
++            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
++            dtype=np.float32,
++        )
++        # Deliberately hostile TSDF labels/colors. The output must not contain
++        # either value after GMMap relabeling.
++        colors = np.full((3, 3), 17, dtype=np.uint8)
++        labels = np.full(3, 777, dtype=np.uint16)
++        faces = np.array([[0, 1, 2]], dtype=np.int32)
++        _write_labeled_surface(
++            str(output_folder) + "/label_mesh_" + str(frame_num) + ".ply",
++            positions,
++            colors,
++            labels,
++            faces,
++        )
++        return True
++
++    def raycastInstancePredictions(self, *args):
++        self.raycast_called = True
++        raise AssertionError("TSDF label raycast leaked into GMMap condition")
++
++
++class PointLabelBackend:
++    def label_points(self, positions):
++        np.testing.assert_allclose(
++            positions,
++            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
++        )
++        return np.array([3, 3, 0], dtype=np.uint32)
++
++
++def test_common_surface_discards_all_tsdf_labels(tmp_path):
++    runtime = BackendRuntime.__new__(BackendRuntime)
++    runtime.backend_name = "gmmap_instance"
++    runtime.gsm_node = GeometryOnlyNode()
++    runtime.backend = PointLabelBackend()
++
++    assert runtime.generate_instance_mesh(tmp_path, "2")
++    output = PlyData.read(tmp_path / "instance_mesh_2.ply")
++    labels = np.asarray(output["vertex"]["label"])
++    np.testing.assert_array_equal(labels, [3, 3, 0])
++    assert 777 not in labels
++    assert not runtime.gsm_node.raycast_called

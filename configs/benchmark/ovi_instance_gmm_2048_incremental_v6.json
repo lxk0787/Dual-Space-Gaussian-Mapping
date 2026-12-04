@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "condition": "continuous incremental instance GMM v6",
+  "status": "office0 development candidate; confirmation scenes remain frozen",
+  "development_scene": "office0",
+  "confirmation_scenes": ["room0", "office2"],
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v4_fast.json",
+  "surface_query": {
+    "label_voxel_m": 0.01,
+    "coreset_voxel_m": 0.01,
+    "query_representative": "first deterministic raw depth sample in cell",
+    "exact_sufficient_statistics": ["count", "sum_xyz", "outer_sum_upper"]
+  },
+  "persistent_conflict_support": {
+    "model_cell_m": 0.04,
+    "minimum_independent_views": 2,
+    "conflicts_only": true,
+    "all_tentative_conflicts_preserve_coverage": true,
+    "changes_ovi_identity": false
+  },
+  "storage": {
+    "retain_redundant_raw_1cm_cells": false,
+    "retain_reversible_lineage_4cm_moments": true,
+    "language_embeddings": "object table only",
+    "free_gaussian_instance_evidence": false
+  },
+  "runner_preset": "indoor_ovi_instance_gmm_2048_incremental_v6"
+}

@@ -1,0 +1,230 @@
+From 607ed434edb59e3eb4035dc32480b94d3b73b0ab Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Mon, 26 Oct 2026 11:35:35 +0000
+Subject: [PATCH] Extend official Splat corridor and spline pipeline to
+ rotating ellipsoid support
+
+---
+ splatplan/splatplan.py     | 14 +++++-
+ splatplan/splatplan_so3.py | 72 +++++++++++++++++++++++++++++++
+ splatplan/spline_so3.py    | 87 ++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 172 insertions(+), 1 deletion(-)
+ create mode 100644 splatplan/splatplan_so3.py
+ create mode 100644 splatplan/spline_so3.py
+
+diff --git a/splatplan/splatplan.py b/splatplan/splatplan.py
+index 1df14c8..c2e9294 100644
+--- a/splatplan/splatplan.py
++++ b/splatplan/splatplan.py
+@@ -153,10 +153,18 @@ class SplatPlan():
+             means = data['means']
+ 
+         # Perform the intersection test
++        pose_body = 'body_rotation' in data
+         intersection_output = compute_intersection_linear_motion(segment[0], delta_x, rots, scales, means, 
+-                                R_B=None, S_B=self.radius, collision_type='sphere', 
++                                R_B=data.get('body_rotation'), S_B=data.get('body_scales', self.radius), collision_type='ellipsoid' if pose_body else 'sphere',
+                                 mode='bisection', N=10)
+ 
++        def physical_offset(A, centers, rotations, axes):
++            # Uninflated occupied support plane. Robot support is imposed by
++            # the pose spline solver, so do not inflate the obstacle twice.
++            n = A.reshape(-1, 3)
++            local = torch.bmm(rotations.transpose(1, 2), n[..., None]).squeeze(-1)
++            return (n * centers).sum(-1) - torch.linalg.norm(local * axes, dim=-1)
++
+         # With the intersections computed, we can iterate through them and keep a minimal amount of halfspaces
+ 
+         A = []
+@@ -176,6 +184,8 @@ class SplatPlan():
+ 
+         if K_opt.numel() == 1:
+             A_cut, b_cut, _ = compute_polytope(deltas, Q_opt.unsqueeze(0), K_opt.unsqueeze(0), mu_A)
++            if pose_body:
++                b_cut = physical_offset(A_cut, means, rots, scales)
+             A.append(A_cut)
+             b.append(b_cut)
+ 
+@@ -187,6 +197,8 @@ class SplatPlan():
+ 
+                 # Compute the halfspace for the min distance ellipsoid
+                 A_cut, b_cut, _ = compute_polytope(deltas[min_idx].unsqueeze(0), Q_opt[min_idx].unsqueeze(0), min_K.unsqueeze(0), mu_A[min_idx].unsqueeze(0))
++                if pose_body:
++                    b_cut = physical_offset(A_cut, means[min_idx:min_idx+1], rots[min_idx:min_idx+1], scales[min_idx:min_idx+1])
+     
+                 # Find all ellipsoids that are inside the halfspace. Remember that this halfspace is inflated!
+                 A_cut_inflated = A_cut / torch.linalg.norm(A_cut, dim=-1, keepdim=True)
+diff --git a/splatplan/splatplan_so3.py b/splatplan/splatplan_so3.py
+new file mode 100644
+index 0000000..0b5ce65
+--- /dev/null
++++ b/splatplan/splatplan_so3.py
+@@ -0,0 +1,72 @@
++"""Full pose migration of SplatPlan's A*/collision-set/corridor/spline pipeline.
++
++Retains official GSplatCollisionSet, intersection/decomposition and spline
++matrix construction. The physical corridors have radius=0; exact rotated
++robot support is imposed by the SO(3) spline solver, never by a circumsphere.
++"""
++import time
++import numpy as np
++import torch
++from splatplan.splatplan import SplatPlan
++from polytopes.collision_set import GSplatCollisionSet
++from splatplan.spline_so3 import SplinePlannerSO3
++from gmmapro.navigation.pose_spline_contract import PoseAStar,unwrap_poses,evaluate_spans,certify_spans,span_envelope
++from gmmapro.navigation.se3_body import interpolate
++from gmmapro.navigation.pose_spline_contract import pose7,evaluate_pose_spline
++from gmmapro.navigation.ellipsoid_planner import minkowski_outer
++
++
++class SplatPlanSO3(SplatPlan):
++    def __init__(self,gsplat,collision,domain,*,seed_seconds=15.):
++        self.gsplat,self.collision,self.domain=gsplat,collision,domain
++        for name in ('means','covs','rots','scales'):
++            if hasattr(gsplat,name):setattr(gsplat,name,getattr(gsplat,name).double())
++        self.device=torch.device('cpu');self.radius=0.;self.vmax=self.amax=1.
++        self.collision_set=GSplatCollisionSet(gsplat,1.,1.,0.,self.device)
++        self.initializer=PoseAStar(collision,domain,timeout=seed_seconds)
++        self.spline_planner=SplinePlannerSO3(collision.body,domain)
++
++    def generate_path(self,start,goal):
++        tick=time.perf_counter();route=self.initializer.create_path(start,goal)
++        if len(route)==2:route=np.array([route[0],interpolate(*route,.5),route[1]])
++        seed=unwrap_poses(route);seed_time=time.perf_counter()-tick
++        polytopes=[];free_count=0;tick=time.perf_counter()
++        for a,b in zip(seed[:-1],seed[1:]):
++            cp=np.linspace(a,b,7);p,Q,*_=span_envelope(cp,self.collision.body);cell=None
++            atlas=self.collision.atlas
++            if atlas is not None:
++                for j in sorted(atlas.tree.query_ball_point(p[:3],atlas.max_radius)):
++                    candidate=atlas.cells[j]
++                    if np.all(candidate.A@p[:3]+np.sqrt(np.einsum('ni,ij,nj->n',candidate.A,Q,candidate.A))<candidate.b-1e-6):cell=candidate;break
++            if cell is not None:A,B=cell.A,cell.b;free_count+=1
++            else:
++                segment=np.array([a[:3],b[:3]])
++                if np.linalg.norm(segment[1]-segment[0])<1e-7:
++                    segment=segment+np.array([[-1e-6,0,0],[1e-6,0,0]])
++                data=self.collision_set.compute_set_one_step(torch.tensor(segment,dtype=torch.float64))
++                mid=(a+b)/2
++                angle=min(np.pi,np.linalg.norm(a[3:]-b[3:])/2)
++                rho=2*self.collision.body.reach*np.sin(angle/2)
++                shape=self.collision.body.shape(pose7(mid))
++                if rho>1e-12:shape=minkowski_outer(shape,np.eye(3)*rho*rho)
++                eig,rot=np.linalg.eigh(shape)
++                data.update(body_rotation=torch.tensor(rot,dtype=torch.float64),body_scales=torch.tensor(np.sqrt(eig),dtype=torch.float64))
++                A,B=self.get_polytope_from_outputs(data);A,B=A.numpy().astype(float),B.numpy().astype(float)
++            # Physical workspace; robot support is added by the new optimizer.
++            A=np.vstack([A,np.eye(3),-np.eye(3)]);B=np.r_[B,self.domain.hi,-self.domain.lo]
++            polytopes.append((A,B))
++        poly_time=time.perf_counter()-tick;tick=time.perf_counter()
++        duration=max(4.,3*np.linalg.norm(np.diff(seed[:,:3],axis=0),axis=1).sum(),3*np.linalg.norm(np.diff(seed[:,3:],axis=0),axis=1).sum())
++        spans,info=self.spline_planner.optimize_pose_spline(polytopes,seed,duration)
++        optimization=time.perf_counter()-tick
++        certificate=certify_spans(spans,self.collision,self.domain)
++        self.spans,self.duration=spans,duration
++        return evaluate_spans(spans),dict(info,times_astar=seed_time,times_polytope=poly_time,times_opt=optimization,
++            duration_s=duration,native_spline_certificate=certificate,free_corridors=free_count,spans=spans.tolist(),
++            polytopes=[dict(A=A.tolist(),b=b.tolist()) for A,b in polytopes],initial_route=route.tolist(),
++            upstream_entry='splatplan.splatplan_so3.SplatPlanSO3 -> GSplatCollisionSet / SplatPlan.get_polytope_from_outputs / SplinePlannerSO3',
++            initializer='PoseAStar')
++
++    def evaluate_x(self,t):return evaluate_pose_spline(self.spans,self.duration,t)[0]
++    def evaluate_dx(self,t):return evaluate_pose_spline(self.spans,self.duration,t)[1]
++    def max_time(self):return self.duration
+diff --git a/splatplan/spline_so3.py b/splatplan/spline_so3.py
+new file mode 100644
+index 0000000..c722dd4
+--- /dev/null
++++ b/splatplan/spline_so3.py
+@@ -0,0 +1,87 @@
++"""SO(3) migration of official SplinePlanner: Bezier/C3 + Clarabel SCP.
++
++Rotating support is nonlinear, so the original position QP becomes a sequence
++of convex conic programs. Original get_qp_matrices supplies smoothness and C3
++continuity for position AND rotation-vector polynomials. Taylor remainder
++bounds certify entire curves, not just rotating control points.
++"""
++import numpy as np
++import torch
++import cvxpy as cvx
++from scipy.linalg import qr
++from splatplan.spline_utils import SplinePlanner,get_qp_matrices
++from gmmapro.navigation.pose_spline_contract import pose7
++from gmmapro.navigation.se3_refinement import left_jacobian
++
++
++class SplinePlannerSO3(SplinePlanner):
++    def __init__(self,body,domain,iterations=5):
++        super().__init__(spline_deg=6,N_sec=21,device=torch.device('cpu'))
++        self.body,self.domain=body,domain;self.iterations=iterations
++
++    def optimize_pose_spline(self,polytopes,seed,duration):
++        S=len(polytopes);K=self.spline_deg+1
++        if S<2:raise ValueError('two sections minimum (upstream matrix assumption)')
++        t=lambda a:torch.as_tensor(a,dtype=torch.float64)
++        lists=[[self.time_pts[key]]*S for key in ['time_pts','d_time_pts','dd_time_pts','ddd_time_pts','dddd_time_pts']]
++        polys=[(t(A),t(b)) for A,b in polytopes]
++        _,_,C,d,Q=get_qp_matrices(*lists,polys,t(seed[0,:3]),t(seed[-1,:3]),torch.device('cpu'))
++        _,_,Cr,dr,Qr=get_qp_matrices(*lists,polys,t(seed[0,3:]),t(seed[-1,3:]),torch.device('cpu'))
++        C,d,Q,Cr,dr,Qr=[x.numpy().astype(float) for x in [C,d,Q,Cr,dr,Qr]]
++        size=S*K*3;u=cvx.Variable(size);v=cvx.Variable(size)
++        if hasattr(self.domain,'support'):
++            ground=np.zeros((S*K,size))
++            for i in range(S):ground[i*K:(i+1)*K,i*K*3+2*K:(i+1)*K*3]=np.eye(K)
++            C=np.vstack([C,ground]);d=np.r_[d,np.full(S*K,self.domain.support.z)]
++        def independent(A,b):
++            # Upstream matrices contain unused zero rows. Ground constraints
++            # also duplicate endpoint/continuity rows; remove only redundancy.
++            _,R,piv=qr(A.T,pivoting=True,mode='economic')
++            rank=np.sum(np.abs(np.diag(R))>1e-9)
++            keep=np.sort(piv[:rank]);Ar,br=A[keep],b[keep]
++            witness=np.linalg.lstsq(Ar,br,rcond=None)[0]
++            if np.max(np.abs(A@witness-b))>1e-7:raise ValueError('inconsistent spline equalities')
++            return Ar,br
++        C,d=independent(C,d);Cr,dr=independent(Cr,dr)
++        P=[cvx.vstack([u[i*K*3+k*K:i*K*3+(k+1)*K] for k in range(3)]).T for i in range(S)]
++        W=[cvx.vstack([v[i*K*3+k*K:i*K*3+(k+1)*K] for k in range(3)]).T for i in range(S)]
++        initial=np.array([np.linspace(a,b,K) for a,b in zip(seed[:-1],seed[1:])]);current=initial.copy()
++        L=self.body.reach**2/self.body.axes.min()+self.body.reach
++        dt=duration/S;history=[];success=False;accepted_violation=None
++        for iteration in range(self.iterations):
++            constraints=[C@u==d,Cr@v==dr]
++            for i,(A,b) in enumerate(polytopes):
++                anchor=current[i,:,3:].mean(0)
++                g,J=self.body.plane_constraints(pose7(np.r_[np.zeros(3),anchor]),A,b)
++                G=J[:,3:]@left_jacobian(anchor)
++                for j in range(K):
++                    dw=W[i][j]-anchor
++                    # Convex Taylor majorant + Bezier hull/Jensen certifies
++                    # the complete rotating curve, without shared slack.
++                    constraints.append(A@P[i][j]+g+G@dw+.5*L*np.linalg.norm(A,axis=1)*cvx.sum_squares(dw)<=-1e-7)
++                    if hasattr(self.domain,'support'):
++                        constraints.append(cvx.norm(W[i][j,:2])<=self.domain.max_tilt)
++                # Convex hull derivative bounds => continuous speed/acceleration.
++                for j in range(K-1):
++                    constraints.extend([cvx.norm((K-1)*(P[i][j+1]-P[i][j])/dt)<=1.,
++                        cvx.norm((K-1)*(W[i][j+1]-W[i][j])/dt)<=1.])
++                for j in range(K-2):
++                    constraints.extend([cvx.norm((K-1)*(K-2)*(P[i][j+2]-2*P[i][j+1]+P[i][j])/dt**2)<=1.,
++                        cvx.norm((K-1)*(K-2)*(W[i][j+2]-2*W[i][j+1]+W[i][j])/dt**2)<=1.5])
++            target=np.concatenate([cp[:,3:].T.ravel() for cp in initial])
++            cost=cvx.quad_form(u,cvx.psd_wrap(Q))+.05*cvx.quad_form(v,cvx.psd_wrap(Qr))+.001*cvx.sum_squares(v-target)
++            problem=cvx.Problem(cvx.Minimize(cost),constraints)
++            try:problem.solve(solver='CLARABEL',verbose=False,max_iter=200)
++            except cvx.error.SolverError as error:
++                history.append(dict(status='solver_error',error=str(error)));break
++            history.append(dict(status=problem.status,objective=float(problem.value) if problem.value is not None and np.isfinite(problem.value) else None))
++            if problem.status not in ('optimal','optimal_inaccurate'):break
++            candidate=np.array([np.c_[u.value[i*K*3:(i+1)*K*3].reshape(3,K).T,v.value[i*K*3:(i+1)*K*3].reshape(3,K).T] for i in range(S)])
++            violation=max(float(np.max(c.violation())) for c in constraints)
++            history[-1]['constraint_violation']=violation
++            if violation>1e-5:break
++            change=np.linalg.norm(candidate-current);current=candidate;success=True;accepted_violation=violation
++            if change<1e-5:break
++        return current,dict(solver_success=success,scp_history=history,iterations=len(history),
++            constraint_violation=accepted_violation,retained_previous_iterate=success and history[-1]['status'] not in ('optimal','optimal_inaccurate'),
++            solver_status=history[-1]['status'],spline_type='degree6 Bezier xyz + Exp(rotvec), C3 continuous')
+-- 
+2.25.1
+

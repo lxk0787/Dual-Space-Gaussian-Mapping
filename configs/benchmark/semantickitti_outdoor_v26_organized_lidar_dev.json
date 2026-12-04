@@ -1,0 +1,29 @@
+{
+  "extends": "semantickitti_outdoor_v22_frozen_transfer.json",
+  "condition": "SemanticKITTI native-organized LiDAR GMMap v26 development",
+  "status": "sequence 08 development only; do not inspect public train aggregate while selecting geometry",
+  "gmmap": {
+    "geometry_source": "organized_lidar_atlas",
+    "max_depth_m": 80.0,
+    "organized_lidar": {
+      "sectors": 4,
+      "width": 512,
+      "height": 64,
+      "horizontal_fov_deg": 100.0,
+      "vertical_up_deg": 5.0,
+      "vertical_down_deg": 25.0,
+      "min_range_m": 1.0,
+      "max_range_m": 80.0
+    },
+    "preserve_details_far_objects": true,
+    "preserve_details_min_range_m": 20.0,
+    "minimum_pixels": 12,
+    "minimum_lines": 3
+  },
+  "protocol": {
+    "development_sequence": 8,
+    "geometry_change_only": true,
+    "semantic_frontend": "frozen shared NARADIO cache; not part of mapping timing",
+    "heldout_sequences_used_for_tuning": false
+  }
+}

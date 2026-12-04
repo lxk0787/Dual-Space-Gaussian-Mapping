@@ -1,0 +1,16 @@
+{
+  "schema": "common-3d-gaussian-navigation-v1",
+  "scene_asset": "/data/external/navigation_benchmarks/stonehenge/foci_official.ply",
+  "scene_units": "raw FOCI PLY units; no metric conversion",
+  "tasks": 30,
+  "seeds": [0, 1, 2],
+  "robot": {"type": "ellipsoid", "semi_axes": [0.01, 0.006, 0.006], "yaw": true, "splatnav_original": "bounding sphere radius=0.01", "foci_body_gaussians": 3},
+  "unknown_policy": "reject",
+  "continuous_validation_spacing": 0.01,
+  "goal_position_tolerance": 0.10,
+  "goal_orientation_tolerance_rad": 0.20,
+  "timeout_s": 180,
+  "methods": ["splatnav_original", "splatnav_ellipsoid_native_free", "foci_ellipsoid", "foci_ellipsoid_native_free", "astar_grid", "straight_line"],
+  "comparisons": {"splatnav_paper": ["Splat-Plan", "SFC-1", "SFC-2", "SFC-3", "SFC-4", "RRT*"], "foci_paper": ["FOCI", "initialization ablations"]},
+  "fairness": "All rows use the same asset/tasks/robot envelope and validation. Splat-Nav original keeps its sphere API; the ellipsoid-native row uses a conservative ellipsoid outer radius for that API. This is disclosed, not claimed as native ellipsoid support. A* and straight line are algorithmic controls, not paper reimplementations."
+}

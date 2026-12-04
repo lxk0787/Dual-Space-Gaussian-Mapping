@@ -1,0 +1,61 @@
+From c65e20f7856fd82ae183a3f70fb9d8be27421f39 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 4 Aug 2026 08:04:23 +0000
+Subject: [PATCH] Add conservative reversible partition decoder gates
+
+---
+ scripts/backend_runtime.py   | 6 ++++++
+ scripts/panoptic_mapping_.py | 6 ++++++
+ 2 files changed, 12 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 0a8de38..d8c16ad 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -120,6 +120,8 @@ class BackendRuntime:
+         gmmap_partition_max_sigma_m=0.08,
+         gmmap_partition_support_sigma=2.0,
+         gmmap_partition_association_weight=1.0,
++        gmmap_partition_decode_min_likelihood=0.35,
++        gmmap_partition_override_margin=0.05,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+         gmmap_online_track_raw_boundary_constraints=False,
+@@ -275,6 +277,10 @@ class BackendRuntime:
+                     partition_max_sigma_m=gmmap_partition_max_sigma_m,
+                     partition_support_sigma=gmmap_partition_support_sigma,
+                     partition_association_weight=gmmap_partition_association_weight,
++                    partition_decode_min_likelihood=(
++                        gmmap_partition_decode_min_likelihood
++                    ),
++                    partition_override_margin=gmmap_partition_override_margin,
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+                         gmmap_online_track_min_positive_frames
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 8b669ff..6242a29 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -183,6 +183,8 @@ def parse_args():
+     parse.add_argument("--gmmap_partition_max_sigma_m", type=float, default=0.08)
+     parse.add_argument("--gmmap_partition_support_sigma", type=float, default=2.0)
+     parse.add_argument("--gmmap_partition_association_weight", type=float, default=1.0)
++    parse.add_argument("--gmmap_partition_decode_min_likelihood", type=float, default=0.35)
++    parse.add_argument("--gmmap_partition_override_margin", type=float, default=0.05)
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+     parse.add_argument(
+@@ -684,6 +686,10 @@ def main(args):
+         gmmap_partition_max_sigma_m=args.gmmap_partition_max_sigma_m,
+         gmmap_partition_support_sigma=args.gmmap_partition_support_sigma,
+         gmmap_partition_association_weight=args.gmmap_partition_association_weight,
++        gmmap_partition_decode_min_likelihood=(
++            args.gmmap_partition_decode_min_likelihood
++        ),
++        gmmap_partition_override_margin=args.gmmap_partition_override_margin,
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(
+             args.gmmap_online_track_min_positive_frames
+-- 
+2.25.1
+

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "status": "strict-oracle-matched-development-validation",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_surface_v4",
+  "parent": "configs/benchmark/ovi_instance_gmm_2048_surface_v3.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "single_change": "Fit the final per-instance GMM to the exact frozen surface vertices and multiplicities instead of unweighted 1 cm cell centroids",
+  "unchanged": [
+    "complete OVI online identity, merges, view coverage and object-level SigLIP",
+    "official OVI point-label decision, common surface, postprocess and evaluator",
+    "GMM component budget 2048, covariance floor 1 cm, support 3 sigma and independent per-instance fitter",
+    "all launcher parameters from surface v3"
+  ],
+  "accounting": {
+    "compact_map": "native occupied/free GMMap plus object table plus fixed-width GMM model",
+    "resume_audit_state": "exact frozen source vertices are separately serialized under /runs and excluded from compact-map bytes",
+    "ovi_shadow": "online control dependency reported separately and excluded from compact-map bytes"
+  },
+  "interpretation": "strict controlled representation replacement, not autonomous GMMap and not the full-GMMap condition"
+}

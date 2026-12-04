@@ -1,0 +1,92 @@
+{
+  "schema": "three_branch_converged_release_v1",
+  "name": "Converged indoor outdoor ellipsoid mapping",
+  "source_reference_commit": "39199f564d46cb90d8cc09e0af2a53fedf1de85a",
+  "frozen_algorithm_reference_commit": "1969265",
+  "engineering_revision": "real_capture_adapter_exact_ward_v1",
+  "original_source_lock": "configs/system/three_branch_converged_v1.baseline_1969265.lock.json",
+  "selection_policy": "one frozen online profile per domain; no scene-wise algorithm selection",
+  "runtime_reference": "configs/system/three_branch_coherent_v1.json",
+  "lock": "configs/system/three_branch_converged_v1.lock.json",
+  "upstream": {
+    "ovi_commit": "df91117f156725474a35735c3cdd25988c571877",
+    "ovi_branch": "dev/shape-merge-v1",
+    "gmmap_commit": "cda44b385c67764a8c5d3b1d26fac36d3a19a93f",
+    "gmmap_branch": "dev/coherent-support-v1",
+    "reproduction": "patches/README.md"
+  },
+  "profiles": {
+    "indoor": {
+      "runner": "scripts/run-replica-benchmark.py",
+      "method": "gmmap_ovi_instance_gmm",
+      "preset": "three_branch_indoor_v1",
+      "cuda_native_build": "/runs/gmmap-build-shape-coherent-v1-cuda",
+      "parent_preset": "indoor_ovi_instance_gmm_2048_incremental_v25_responsibility_decoder",
+      "identity": "causal OVI TSDF/LabelVoxel identity with reversible object GMM lineage",
+      "semantics": "OVI view coverage + SigLIP object feature aggregation + frozen v25 text gate",
+      "surface": "common TSDF mesh; not a TSDF-free condition"
+    },
+    "outdoor": {
+      "runner": "scripts/run-outdoor-field-candidate.py",
+      "config": "configs/benchmark/outdoor_three_branch_coherent_v1.json",
+      "required_stage_argument": "R",
+      "identity": "frozen causal outdoor tracker + occupied graph + geometric cores",
+      "semantics": "frozen SegFormer/NACLIP region-odds hybrid; object language bank",
+      "surface": "native GMM export under frozen evaluation protocol"
+    }
+  },
+  "shared_core": {
+    "geometry": "native anisotropic occupied/free Gaussians and stable lineage",
+    "masks": "class-agnostic observations with domain-specific frontend adapters",
+    "fusion": "causal identity, sparse object responsibility, object/region language",
+    "readout": "gmmapro.core.gaussian_object_query.GaussianObjectQuery",
+    "free_identity_or_language": false,
+    "per_gaussian_language_embeddings": false,
+    "identity_frontends_unified": false,
+    "semantic_frontends_unified": false
+  },
+  "accepted_engineering": {
+    "online_default": [
+      "revisioned query reuse",
+      "coherent exact native query",
+      "segmented CSR reduction",
+      "unique-parent decoding"
+    ],
+    "auxiliary_support_when_explicitly_used": [
+      "lossless packed_keys receipts",
+      "streamed publication",
+      "atomic checkpoints",
+      "validated bulk recovery"
+    ],
+    "auxiliary_receipts_created_by_online_default": false
+  },
+  "development_extensions": {
+    "finite_observed_support": {
+      "enabled_in_online_default": false,
+      "validation_scenes": [
+        "office0",
+        "kitti360-0000"
+      ],
+      "scope": "frozen complete surface readout; not integrated end-to-end online",
+      "indoor_factor": "both with frozen object semantics",
+      "outdoor_factor": "query-only with frozen semantics",
+      "runner": "scripts/run-hierarchical-support-v2.py",
+      "config": "configs/benchmark/hierarchical_observed_support_dev_v2.json",
+      "engineering_report": "reports/latest/hierarchical_observed_support_v4_20261009/README.md"
+    }
+  },
+  "not_promoted": [
+    "nonzero shape-merge candidate",
+    "two-stream semantic veto",
+    "unowned-region semantic overrides",
+    "U1b soft core voting",
+    "F/D diffusion"
+  ],
+  "limits": [
+    "best-supported engineering selection, not a claim of winning every metric",
+    "indoor TSDF identity and surface remain",
+    "outdoor hybrid semantics and semantic-conditioned core merging remain",
+    "U1c strict zero-regression gate versus old R did not pass; user-accepted integration preserved",
+    "no new full-dataset accuracy evaluation or end-to-end real-time claim"
+  ]
+}

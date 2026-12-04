@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 08:40:09 +0000
+Subject: [PATCH 12/24] feat: expose GMMap geometry detail controls
+
+---
+ scripts/backend_runtime.py   | 6 ++++++
+ scripts/panoptic_mapping_.py | 6 ++++++
+ 2 files changed, 12 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 6b77476..652eb2f 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -85,6 +85,9 @@ class BackendRuntime:
+         max_mahalanobis_squared=9.0,
+         gmmap_condition="common_surface",
+         gmmap_use_cuda=False,
++        gmmap_hellinger_occupied_scale=5.0,
++        gmmap_fusion_max_scale=10.0,
++        gmmap_minimum_pixels=200,
+     ):
+         self.backend_name = backend_name
+         self.gmmap_condition = gmmap_condition
+@@ -102,6 +105,9 @@ class BackendRuntime:
+                 max_depth_m=max_depth_m,
+                 num_threads=num_threads,
+                 use_cuda=gmmap_use_cuda,
++                hellinger_occupied_scale=gmmap_hellinger_occupied_scale,
++                fusion_max_scale=gmmap_fusion_max_scale,
++                minimum_pixels=gmmap_minimum_pixels,
+                 config=AssociationConfig(
+                     top_k=top_k,
+                     lock_threshold=lock_threshold,
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index ab26092..5623fd5 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -127,6 +127,9 @@ def parse_args():
+         "--gmmap_condition", choices=("common_surface", "full_gmmap"),
+         default="common_surface")
+     parse.add_argument("--gmmap_cuda", action="store_true")
++    parse.add_argument("--gmmap_hellinger_occupied_scale", type=float, default=5.0)
++    parse.add_argument("--gmmap_fusion_max_scale", type=float, default=10.0)
++    parse.add_argument("--gmmap_minimum_pixels", type=int, default=200)
+     parse.add_argument("--seed", type=int, default=0)
+     parse.add_argument("--deterministic", action="store_true")
+     parse.add_argument("--vlm_name", type=str, default="siglip-l-16-384")
+@@ -426,6 +429,9 @@ def main(args):
+         max_mahalanobis_squared=args.gmmap_max_mahalanobis_squared,
+         gmmap_condition=args.gmmap_condition,
+         gmmap_use_cuda=args.gmmap_cuda,
++        gmmap_hellinger_occupied_scale=args.gmmap_hellinger_occupied_scale,
++        gmmap_fusion_max_scale=args.gmmap_fusion_max_scale,
++        gmmap_minimum_pixels=args.gmmap_minimum_pixels,
+     )
+ 
+     inst_dict = {}

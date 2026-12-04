@@ -1,0 +1,125 @@
+From ecc550cdccc17a7fe336daca57add2eb1b32ff26 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 4 Aug 2026 02:18:59 +0000
+Subject: [PATCH] feat: expose confirmed conflict-detail refinement
+
+---
+ scripts/backend_runtime.py   | 30 +++++++++++++++++++++++
+ scripts/panoptic_mapping_.py | 46 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 76 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index e0aa39a..a32dfb0 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -100,6 +100,15 @@ class BackendRuntime:
+         gmmap_spatial_anchor_max_total=8192,
+         gmmap_spatial_anchor_variance_floor=1.0e-4,
+         gmmap_spatial_anchor_association_weight=1.0,
++        gmmap_conflict_detail=False,
++        gmmap_conflict_detail_min_points=8,
++        gmmap_conflict_detail_max_children_per_parent=4,
++        gmmap_conflict_detail_max_components_per_frame=64,
++        gmmap_conflict_detail_max_total_components=4096,
++        gmmap_conflict_detail_covariance_floor=1.0e-4,
++        gmmap_conflict_detail_max_sigma_m=0.08,
++        gmmap_conflict_detail_min_confirmations=1,
++        gmmap_conflict_detail_min_instance_observations=1,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+         gmmap_online_track_raw_boundary_constraints=False,
+@@ -215,6 +224,27 @@ class BackendRuntime:
+                     spatial_anchor_association_weight=(
+                         gmmap_spatial_anchor_association_weight
+                     ),
++                    conflict_detail_enabled=gmmap_conflict_detail,
++                    conflict_detail_min_points=gmmap_conflict_detail_min_points,
++                    conflict_detail_max_children_per_parent=(
++                        gmmap_conflict_detail_max_children_per_parent
++                    ),
++                    conflict_detail_max_components_per_frame=(
++                        gmmap_conflict_detail_max_components_per_frame
++                    ),
++                    conflict_detail_max_total_components=(
++                        gmmap_conflict_detail_max_total_components
++                    ),
++                    conflict_detail_covariance_floor=(
++                        gmmap_conflict_detail_covariance_floor
++                    ),
++                    conflict_detail_max_sigma_m=gmmap_conflict_detail_max_sigma_m,
++                    conflict_detail_min_confirmations=(
++                        gmmap_conflict_detail_min_confirmations
++                    ),
++                    conflict_detail_min_instance_observations=(
++                        gmmap_conflict_detail_min_instance_observations
++                    ),
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+                         gmmap_online_track_min_positive_frames
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index d218922..118f0da 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -149,6 +149,29 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_spatial_anchor_association_weight", type=float, default=1.0
+     )
++    parse.add_argument("--gmmap_conflict_detail", action="store_true")
++    parse.add_argument("--gmmap_conflict_detail_min_points", type=int, default=8)
++    parse.add_argument(
++        "--gmmap_conflict_detail_max_children_per_parent", type=int, default=4
++    )
++    parse.add_argument(
++        "--gmmap_conflict_detail_max_components_per_frame", type=int, default=64
++    )
++    parse.add_argument(
++        "--gmmap_conflict_detail_max_total_components", type=int, default=4096
++    )
++    parse.add_argument(
++        "--gmmap_conflict_detail_covariance_floor", type=float, default=1.0e-4
++    )
++    parse.add_argument(
++        "--gmmap_conflict_detail_max_sigma_m", type=float, default=0.08
++    )
++    parse.add_argument(
++        "--gmmap_conflict_detail_min_confirmations", type=int, default=1
++    )
++    parse.add_argument(
++        "--gmmap_conflict_detail_min_instance_observations", type=int, default=1
++    )
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+     parse.add_argument(
+@@ -601,6 +624,29 @@ def main(args):
+         gmmap_spatial_anchor_association_weight=(
+             args.gmmap_spatial_anchor_association_weight
+         ),
++        gmmap_conflict_detail=args.gmmap_conflict_detail,
++        gmmap_conflict_detail_min_points=args.gmmap_conflict_detail_min_points,
++        gmmap_conflict_detail_max_children_per_parent=(
++            args.gmmap_conflict_detail_max_children_per_parent
++        ),
++        gmmap_conflict_detail_max_components_per_frame=(
++            args.gmmap_conflict_detail_max_components_per_frame
++        ),
++        gmmap_conflict_detail_max_total_components=(
++            args.gmmap_conflict_detail_max_total_components
++        ),
++        gmmap_conflict_detail_covariance_floor=(
++            args.gmmap_conflict_detail_covariance_floor
++        ),
++        gmmap_conflict_detail_max_sigma_m=(
++            args.gmmap_conflict_detail_max_sigma_m
++        ),
++        gmmap_conflict_detail_min_confirmations=(
++            args.gmmap_conflict_detail_min_confirmations
++        ),
++        gmmap_conflict_detail_min_instance_observations=(
++            args.gmmap_conflict_detail_min_instance_observations
++        ),
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(
+             args.gmmap_online_track_min_positive_frames
+-- 
+2.25.1
+

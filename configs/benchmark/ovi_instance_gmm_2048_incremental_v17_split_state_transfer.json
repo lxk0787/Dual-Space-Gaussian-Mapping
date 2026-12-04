@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v17_split_state_transfer",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v16_two_view_cannot_link.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "changes": {
+    "transfer_object_level_history_on_child_creation": true
+  },
+  "rationale": "v16 improved AP75 and merge/fragment errors but resolver children never appeared in OVI's unchanged semantic raycast, so they lacked object semantic history. v17 deep-copies the already selected object-level OVI view/SigLIP prior once, without new VLM queries or per-Gaussian language features.",
+  "scientific_boundary": {
+    "identity_and_geometry": "v16 unchanged",
+    "semantic_owner": "OVI object-level SigLIP unchanged",
+    "new_vlm_queries": 0,
+    "per_gaussian_language_features": false,
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "not_tuned_on": ["room0", "office1", "Replica aggregate", "ScanNet aggregate"]
+  }
+}

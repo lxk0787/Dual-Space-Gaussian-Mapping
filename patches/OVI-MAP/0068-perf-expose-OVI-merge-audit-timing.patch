@@ -1,0 +1,50 @@
+From f98f0fdf7ef07348db289f9ac1894ff4e1138454 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 3 Sep 2026 08:27:33 +0000
+Subject: [PATCH] perf: expose OVI merge audit timing
+
+---
+ scripts/backend_runtime.py | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 35704b0..a2be6f7 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -541,6 +541,7 @@ class BackendRuntime:
+             "runtime_ovi_association_shadow_us": 0,
+             "runtime_backend_geometry_us": 0,
+             "runtime_backend_evidence_us": 0,
++            "runtime_ovi_merge_auditor_us": 0,
+         }
+         self._surface_backend = OviTsdfBackend(
+             gsm_node,
+@@ -1352,6 +1353,7 @@ class BackendRuntime:
+             timings = self._last_runtime_timing_us = {}
+         timings["runtime_common_surface_us"] = 0
+         timings["runtime_ovi_association_shadow_us"] = 0
++        timings["runtime_ovi_merge_auditor_us"] = 0
+         association_source = getattr(
+             self, "gmmap_association_source", "native"
+         )
+@@ -1559,6 +1561,7 @@ class BackendRuntime:
+                             self._ovi_to_internal_instance[ovi_id]
+                         )
+                 if merge_auditor is not None and merge_auditor.config.enabled:
++                    merge_audit_started = time.perf_counter()
+                     from gmmapro.tracking import LineageAuditObservation
+                     observations = []
+                     for label, internal, source_group, entity in zip(
+@@ -1593,6 +1596,9 @@ class BackendRuntime:
+                         int(label_to_internal.get(int(label), internal))
+                         for label, internal in zip(segment_labels, internal_ids)
+                     ]
++                    timings["runtime_ovi_merge_auditor_us"] = int(
++                        (time.perf_counter() - merge_audit_started) * 1.0e6
++                    )
+                 self.backend.set_external_evidence_label_map(label_to_internal)
+                 if getattr(
+                     self, "gmmap_online_ovi_surface_incremental", False
+-- 
+2.25.1
+

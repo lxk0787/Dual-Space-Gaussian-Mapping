@@ -1,0 +1,8 @@
+{
+  "extends": "kitti360_outdoor_v17_dev.json",
+  "condition": "KITTI-360 sequence-0000 v17 semantic ablation: no Gaussian adjacency refinement",
+  "status": "semantic development candidate; instance decoder and all inputs frozen",
+  "gmmap": {
+    "semantic_graph_refinement": false
+  }
+}

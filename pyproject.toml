@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gmmapro"
+version = "0.1.0"
+description = "GMMap-backed open-vocabulary instance-semantic mapping research harness"
+requires-python = ">=3.8,<3.9"
+dependencies = ["numpy<2", "pyyaml>=6", "psutil>=5.9", "scipy<2", "plyfile"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

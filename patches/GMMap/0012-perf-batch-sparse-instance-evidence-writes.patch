@@ -1,0 +1,247 @@
+From ac167a8f3460cb3a0d2ec41746b0d2f2726162b3 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Wed, 5 Aug 2026 09:46:42 +0000
+Subject: [PATCH] perf: batch sparse instance evidence writes
+
+---
+ include/gmm_map/map.h            |  6 ++++
+ src/gmm_map/map.cpp              | 52 ++++++++++++++++++++++++++++++++
+ src/python/bindings.cpp          | 40 ++++++++++++++++++++++++
+ tests/map_component_api_test.cpp | 28 +++++++++++++++++
+ tests/python_binding_test.py     | 37 +++++++++++++++++++++++
+ 5 files changed, 163 insertions(+)
+
+diff --git a/include/gmm_map/map.h b/include/gmm_map/map.h
+index f62a4ff..febd075 100644
+--- a/include/gmm_map/map.h
++++ b/include/gmm_map/map.h
+@@ -324,6 +324,12 @@ namespace gmm {
+                                  InstanceId instance_id, double weight,
+                                  std::uint64_t observations = 1,
+                                  std::size_t top_k = 4);
++        void addInstanceEvidenceBatch(
++            const std::vector<ComponentId>& component_ids,
++            const std::vector<InstanceId>& instance_ids,
++            const std::vector<double>& weights,
++            const std::vector<std::uint64_t>& observations,
++            std::size_t top_k = 4);
+         void setBoundaryStrength(ComponentId component_id, FP strength);
+         FP boundaryStrength(ComponentId component_id) const;
+         void insertBoundaryOccupiedComponents(
+diff --git a/src/gmm_map/map.cpp b/src/gmm_map/map.cpp
+index 2e7ecda..4319e3b 100644
+--- a/src/gmm_map/map.cpp
++++ b/src/gmm_map/map.cpp
+@@ -1532,6 +1532,58 @@ namespace gmm {
+         evidence->second.add(instance_id, weight, observations);
+     }
+ 
++    void GMMMap::addInstanceEvidenceBatch(
++        const std::vector<ComponentId>& component_ids,
++        const std::vector<InstanceId>& instance_ids,
++        const std::vector<double>& weights,
++        const std::vector<std::uint64_t>& observations,
++        std::size_t top_k) {
++        const auto size = component_ids.size();
++        if (instance_ids.size() != size || weights.size() != size ||
++            observations.size() != size || top_k == 0) {
++            throw std::invalid_argument(
++                "instance evidence batch requires aligned arrays and positive top-K");
++        }
++        const std::lock_guard<std::mutex> geometry_guard(geometry_lock);
++        const std::lock_guard<std::mutex> component_guard(component_api_lock_);
++        // Validate the complete batch before mutating any evidence. This keeps
++        // free-space rejection and malformed input atomic across the pybind call.
++        for (std::size_t index = 0; index < size; ++index) {
++            const auto component = component_index_.find(component_ids[index]);
++            if (component == component_index_.end()) {
++                throw std::out_of_range("unknown component ID");
++            }
++            if (component->second->componentKind() != ComponentKind::kOccupied) {
++                throw std::logic_error(
++                    "free components cannot carry instance evidence");
++            }
++            if (instance_ids[index] == kInvalidInstanceId ||
++                !std::isfinite(weights[index]) || weights[index] <= 0.0 ||
++                observations[index] == 0) {
++                throw std::invalid_argument(
++                    "instance evidence requires positive IDs, finite weight and observations");
++            }
++            const auto evidence = occupied_instance_evidence_.find(component_ids[index]);
++            if (evidence != occupied_instance_evidence_.end() &&
++                evidence->second.maxEntries() != top_k) {
++                throw std::invalid_argument(
++                    "top-K must remain fixed for a component lifetime");
++            }
++        }
++        for (std::size_t index = 0; index < size; ++index) {
++            auto evidence = occupied_instance_evidence_.find(component_ids[index]);
++            if (evidence == occupied_instance_evidence_.end()) {
++                evidence = occupied_instance_evidence_
++                               .emplace(component_ids[index],
++                                        SparseInstanceEvidence(
++                                            ComponentKind::kOccupied, top_k))
++                               .first;
++            }
++            evidence->second.add(
++                instance_ids[index], weights[index], observations[index]);
++        }
++    }
++
+     void GMMMap::setBoundaryStrength(ComponentId component_id, FP strength) {
+         if (!std::isfinite(strength) || strength < 0 || strength > 1) {
+             throw std::invalid_argument(
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 7261a99..702d5f5 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -319,6 +319,42 @@ public:
+                                   observations, top_k);
+     }
+ 
++    void addInstanceEvidenceBatch(
++        const py::array_t<std::uint64_t,
++            py::array::c_style | py::array::forcecast>& component_ids,
++        const py::array_t<std::uint64_t,
++            py::array::c_style | py::array::forcecast>& instance_ids,
++        const py::array_t<double,
++            py::array::c_style | py::array::forcecast>& weights,
++        const py::array_t<std::uint64_t,
++            py::array::c_style | py::array::forcecast>& observations,
++        std::size_t top_k) {
++        const auto components = component_ids.unchecked<1>();
++        const auto instances = instance_ids.unchecked<1>();
++        const auto evidence_weights = weights.unchecked<1>();
++        const auto observation_counts = observations.unchecked<1>();
++        const auto size = components.shape(0);
++        if (instances.shape(0) != size || evidence_weights.shape(0) != size ||
++            observation_counts.shape(0) != size || top_k == 0) {
++            throw std::invalid_argument(
++                "instance evidence batch requires aligned 1-D arrays and positive top-K");
++        }
++        std::vector<gmm::ComponentId> component_values(size);
++        std::vector<gmm::InstanceId> instance_values(size);
++        std::vector<double> weight_values(size);
++        std::vector<std::uint64_t> observation_values(size);
++        for (py::ssize_t index = 0; index < size; ++index) {
++            component_values[index] = components(index);
++            instance_values[index] = instances(index);
++            weight_values[index] = evidence_weights(index);
++            observation_values[index] = observation_counts(index);
++        }
++        py::gil_scoped_release release;
++        map_->addInstanceEvidenceBatch(
++            component_values, instance_values, weight_values,
++            observation_values, top_k);
++    }
++
+     void setBoundaryStrength(std::uint64_t component_id, float strength) {
+         map_->setBoundaryStrength(component_id, strength);
+     }
+@@ -582,6 +618,10 @@ PYBIND11_MODULE(gmmap_cpp, module) {
+              py::arg("component_id"), py::arg("instance_id"),
+              py::arg("weight"), py::arg("observations") = 1,
+              py::arg("top_k") = 4)
++        .def("add_instance_evidence_batch", &InstanceMap::addInstanceEvidenceBatch,
++             py::arg("component_ids"), py::arg("instance_ids"),
++             py::arg("weights"), py::arg("observations"),
++             py::arg("top_k") = 4)
+         .def("set_boundary_strength", &InstanceMap::setBoundaryStrength,
+              py::arg("component_id"), py::arg("strength"))
+         .def("add_boundary_components", &InstanceMap::addBoundaryComponents,
+diff --git a/tests/map_component_api_test.cpp b/tests/map_component_api_test.cpp
+index 6b7ba5e..d820a30 100644
+--- a/tests/map_component_api_test.cpp
++++ b/tests/map_component_api_test.cpp
+@@ -156,6 +156,34 @@ int main() {
+     }
+     require(rejected_unknown);
+ 
++    map.addInstanceEvidenceBatch(
++        {occupied.front().component_id, occupied.front().component_id},
++        {10, 11}, {2.0, 3.0}, {1, 2}, 3);
++    const auto batch_evidence = map.instanceEvidence(
++        occupied.front().component_id);
++    require(batch_evidence.size() == 3);
++    const auto before_atomic_batch = batch_evidence;
++    bool rejected_free_batch = false;
++    try {
++        map.addInstanceEvidenceBatch(
++            {occupied.front().component_id, free_components.front().component_id},
++            {10, 10}, {1.0, 1.0}, {1, 1}, 3);
++    } catch (const std::logic_error&) {
++        rejected_free_batch = true;
++    }
++    require(rejected_free_batch);
++    const auto after_atomic_batch = map.instanceEvidence(
++        occupied.front().component_id);
++    require(after_atomic_batch.size() == before_atomic_batch.size());
++    for (std::size_t index = 0; index < after_atomic_batch.size(); ++index) {
++        require(after_atomic_batch[index].instance_id ==
++                before_atomic_batch[index].instance_id);
++        require(after_atomic_batch[index].weight ==
++                before_atomic_batch[index].weight);
++        require(after_atomic_batch[index].observations ==
++                before_atomic_batch[index].observations);
++    }
++
+     const auto lineage = map.lineageEvents();
+     bool saw_fusion = false;
+     for (const auto& event : lineage) {
+diff --git a/tests/python_binding_test.py b/tests/python_binding_test.py
+index bc692ca..53272de 100644
+--- a/tests/python_binding_test.py
++++ b/tests/python_binding_test.py
+@@ -45,12 +45,49 @@ occupied = all_components(instance_map, True)
+ assert occupied[0]["instance_evidence"][7] == (0.5, 1)
+ assert occupied[0]["boundary_strength"] == 0.75
+ 
++if len(occupied) >= 2:
++    batch_ids = np.array(
++        [occupied[0]["component_id"], occupied[1]["component_id"]],
++        dtype=np.uint64,
++    )
++    instance_map.add_instance_evidence_batch(
++        batch_ids,
++        np.array([8, 9], dtype=np.uint64),
++        np.array([1.25, 2.5], dtype=np.float64),
++        np.array([2, 3], dtype=np.uint64),
++        top_k=3,
++    )
++    batch_components = {
++        item["component_id"]: item for item in all_components(instance_map, True)
++    }
++    assert batch_components[int(batch_ids[0])]["instance_evidence"][8] == (1.25, 2)
++    assert batch_components[int(batch_ids[1])]["instance_evidence"][9] == (2.5, 3)
++
+ try:
+     instance_map.add_instance_evidence(free[0]["component_id"], 7, 0.5)
+ except RuntimeError:
+     pass
+ else:
+     raise AssertionError("free Gaussian accepted instance evidence")
++before_atomic = {
++    item["component_id"]: item for item in all_components(instance_map, True)
++}[component_id]["instance_evidence"].copy()
++try:
++    instance_map.add_instance_evidence_batch(
++        np.array([component_id, free[0]["component_id"]], dtype=np.uint64),
++        np.array([77, 77], dtype=np.uint64),
++        np.array([1.0, 1.0], dtype=np.float64),
++        np.array([1, 1], dtype=np.uint64),
++        top_k=3,
++    )
++except RuntimeError:
++    pass
++else:
++    raise AssertionError("batch accepted free Gaussian evidence")
++after_atomic = {
++    item["component_id"]: item for item in all_components(instance_map, True)
++}[component_id]["instance_evidence"]
++assert after_atomic == before_atomic
+ try:
+     instance_map.set_boundary_strength(free[0]["component_id"], 1.0)
+ except RuntimeError:
+-- 
+2.25.1
+

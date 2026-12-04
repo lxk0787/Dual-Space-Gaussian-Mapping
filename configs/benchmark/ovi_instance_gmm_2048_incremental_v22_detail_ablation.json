@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "status": "office0-only-development-ablation",
+  "method": "gmmap_ovi_instance_gmm",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v12_hard_seed_soft_budget.json",
+  "development_scene": "office0",
+  "seed": 0,
+  "frames": {"start": 0, "end": 500, "step": 10},
+  "fixed": {
+    "identity_owner": "official OVI online identity; merge auditor disabled",
+    "semantic_owner": "unchanged OVI view coverage and object-level SigLIP",
+    "component_budget": 2048,
+    "native_geometry": "complete RGB-D occupied/free GMMap",
+    "free_gaussian_instance_or_semantic_evidence": false,
+    "per_gaussian_language_features": false
+  },
+  "cells": {
+    "A": {"preset": "indoor_ovi_instance_gmm_2048_incremental_v12_hard_seed_soft_budget", "model_cell_m": 0.04, "minimum_cells_per_component": 8, "size_exponent": 0.5},
+    "B": {"preset": "indoor_ovi_instance_gmm_2048_incremental_v22a_fine_coreset", "model_cell_m": 0.02, "minimum_cells_per_component": 8, "size_exponent": 0.5},
+    "C": {"preset": "indoor_ovi_instance_gmm_2048_incremental_v22b_small_mode_capacity", "model_cell_m": 0.04, "minimum_cells_per_component": 4, "size_exponent": 0.5},
+    "D": {"preset": "indoor_ovi_instance_gmm_2048_incremental_v22c_fine_small_modes", "model_cell_m": 0.02, "minimum_cells_per_component": 4, "size_exponent": 0.5},
+    "E": {"preset": "indoor_ovi_instance_gmm_2048_incremental_v22d_fair_fine_modes", "model_cell_m": 0.02, "minimum_cells_per_component": 4, "size_exponent": 0.35}
+  },
+  "selection": "Select once on office0 50 frames using instance mIoU, AP25, AP50 and semantic mIoU; reject any candidate that materially increases fragmentation or latency. office1 is held out.",
+  "rationale": "The v19 audit failure is not a Gaussian-capacity failure: a late identity child without its own semantic views removed 419464 office1 surface vertices. This ablation returns identity to OVI and tests whether causal 4 cm moment reduction and an eight-cell split floor are the remaining small/thin-object bottlenecks. Finer cells preserve input moments; the Gaussian covariance and size remain data-adaptive."
+}

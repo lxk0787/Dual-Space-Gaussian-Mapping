@@ -1,0 +1,110 @@
+From 55bd212b8d507af7fd102485240bb0903f4c8492 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Wed, 14 Oct 2026 14:40:56 +0000
+Subject: [PATCH] Expose native Cholesky factor and validity for geometry-only
+ planning
+
+---
+ include/gmm_map/map.h            | 4 ++++
+ src/gmm_map/map.cpp              | 5 +++++
+ src/python/bindings.cpp          | 5 +++++
+ tests/map_component_api_test.cpp | 4 ++++
+ tests/python_binding_test.py     | 5 +++++
+ 5 files changed, 23 insertions(+)
+
+diff --git a/include/gmm_map/map.h b/include/gmm_map/map.h
+index 93d3bf9..592bb2d 100644
+--- a/include/gmm_map/map.h
++++ b/include/gmm_map/map.h
+@@ -19,6 +19,10 @@ namespace gmm {
+         FP mixture_weight = 0;
+         V mean = V::Zero();
+         M covariance = M::Zero();
++        // Exact stored factor avoids a second float32 LL^T reconstruction.
++        // A failed native LLT must never become a valid planning certificate.
++        M covariance_factor = M::Zero();
++        bool covariance_factor_valid = false;
+         Rect bounds;
+         std::vector<InstanceEvidence> instance_evidence;
+         FP boundary_strength = 0;
+diff --git a/src/gmm_map/map.cpp b/src/gmm_map/map.cpp
+index f625906..0991ed9 100644
+--- a/src/gmm_map/map.cpp
++++ b/src/gmm_map/map.cpp
+@@ -1591,6 +1591,11 @@ namespace gmm {
+         snapshot.mixture_weight = cluster->W;
+         snapshot.mean = cluster->Mean();
+         snapshot.covariance = cluster->Cov();
++        snapshot.covariance_factor = cluster->CovL();
++        snapshot.covariance_factor_valid =
++            cluster->cov_llt.info() == Eigen::Success &&
++            snapshot.covariance_factor.allFinite() &&
++            (snapshot.covariance_factor.diagonal().array() > 0).all();
+         snapshot.bounds = cluster->BBox;
+         const auto evidence =
+             occupied_instance_evidence_.find(cluster->component_id);
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+index 034f845..49df5f9 100644
+--- a/src/python/bindings.cpp
++++ b/src/python/bindings.cpp
+@@ -186,10 +186,12 @@ py::dict snapshotToPython(const gmm::ComponentSnapshot& snapshot) {
+ 
+     py::array_t<float> mean(3);
+     py::array_t<float> covariance({3, 3});
++    py::array_t<float> covariance_factor({3, 3});
+     py::array_t<float> bounds_min(3);
+     py::array_t<float> bounds_max(3);
+     auto mean_view = mean.mutable_unchecked<1>();
+     auto covariance_view = covariance.mutable_unchecked<2>();
++    auto factor_view = covariance_factor.mutable_unchecked<2>();
+     auto bounds_min_view = bounds_min.mutable_unchecked<1>();
+     auto bounds_max_view = bounds_max.mutable_unchecked<1>();
+     for (py::ssize_t row = 0; row < 3; ++row) {
+@@ -198,10 +200,13 @@ py::dict snapshotToPython(const gmm::ComponentSnapshot& snapshot) {
+         bounds_max_view(row) = snapshot.bounds.max()(row);
+         for (py::ssize_t column = 0; column < 3; ++column) {
+             covariance_view(row, column) = snapshot.covariance(row, column);
++            factor_view(row, column) = snapshot.covariance_factor(row, column);
+         }
+     }
+     result["mean"] = std::move(mean);
+     result["covariance"] = std::move(covariance);
++    result["covariance_factor"] = std::move(covariance_factor);
++    result["covariance_factor_valid"] = snapshot.covariance_factor_valid;
+     result["bounds_min"] = std::move(bounds_min);
+     result["bounds_max"] = std::move(bounds_max);
+     result["occupancy_mean"] =
+diff --git a/tests/map_component_api_test.cpp b/tests/map_component_api_test.cpp
+index d820a30..df309cb 100644
+--- a/tests/map_component_api_test.cpp
++++ b/tests/map_component_api_test.cpp
+@@ -99,6 +99,10 @@ int main() {
+     auto occupied = map.queryComponents(query_bounds,
+                                         gmm::ComponentKind::kOccupied);
+     require(occupied.size() == 1);
++    require(occupied.front().covariance_factor_valid);
++    require((occupied.front().covariance_factor *
++             occupied.front().covariance_factor.transpose()).isApprox(
++                 occupied.front().covariance, 1e-6f));
+     const gmm::ComponentId original_id = occupied.front().component_id;
+     require(original_id != gmm::kInvalidComponentId);
+ 
+diff --git a/tests/python_binding_test.py b/tests/python_binding_test.py
+index c9e7d5f..f55450f 100644
+--- a/tests/python_binding_test.py
++++ b/tests/python_binding_test.py
+@@ -78,6 +78,11 @@ assert {item["component_id"]: item["is_free"] for item in snapshots} == {
+     item["component_id"]: item["is_free"] for item in occupied + free}
+ assert occupied
+ assert free
++for snapshot in occupied + free:
++    factor = snapshot["covariance_factor"].astype(np.float64)
++    assert snapshot["covariance_factor_valid"]
++    assert np.all(np.diag(factor) > 0)
++    np.testing.assert_allclose(factor @ factor.T, snapshot["covariance"], rtol=1e-6, atol=1e-7)
+ component_id = occupied[0]["component_id"]
+ instance_map.add_instance_evidence(component_id, 7, 0.5, top_k=3)
+ instance_map.set_boundary_strength(component_id, 0.75)
+-- 
+2.25.1
+

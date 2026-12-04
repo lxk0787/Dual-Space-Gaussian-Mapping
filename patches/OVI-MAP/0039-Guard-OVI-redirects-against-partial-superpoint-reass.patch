@@ -1,0 +1,65 @@
+From a9b034bbd7c1725e5ff7a3ebde518a6006b37b33 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 6 Aug 2026 11:37:11 +0000
+Subject: [PATCH] Guard OVI redirects against partial superpoint reassignment
+
+---
+ .../consistent_gsm/src/global_segment_map_py.cpp     | 10 ++++++----
+ scripts/backend_runtime.py                           | 12 +++++-------
+ 2 files changed, 11 insertions(+), 11 deletions(-)
+
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+index c59314d..85fc617 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+@@ -526,18 +526,20 @@ pybind11::dict GlobalSegmentMap_py::frameInstanceAssociations()
+     for (const auto& item : preintegration_instance_assignments_) {
+         const Label current_label = resolve_label(item.first);
+         const InstanceLabel current_instance = fusion->getInstanceLabel(current_label);
+-        if (item.second != BackgroundLabel && current_instance != BackgroundLabel &&
+-            item.second != current_instance) {
++        if (item.second != BackgroundLabel && current_instance != BackgroundLabel) {
++            // Include unchanged members as well.  If one superpoint leaves an
++            // instance while another remains, that is a label-local split, not
++            // permission to merge the complete old object into the new ID.
+             redirect_targets[item.second].insert(current_instance);
+         }
+     }
+     for (const auto& item : redirect_targets) {
+-        if (item.second.size() == 1u) {
++        if (item.second.size() == 1u && *item.second.begin() != item.first) {
+             pybind11::tuple pair(2);
+             pair[0] = pybind11::int_(item.first);
+             pair[1] = pybind11::int_(*item.second.begin());
+             instance_redirects.append(pair);
+-        } else {
++        } else if (item.second.size() > 1u) {
+             pybind11::dict conflict;
+             conflict["previous_instance_id"] = pybind11::int_(item.first);
+             conflict["current_instance_ids"] = item.second;
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 5c662fe..b5a5248 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -640,13 +640,11 @@ class BackendRuntime:
+             packet = self._surface_backend.frame_instance_associations()
+             split_conflicts = list(packet.get("instance_split_conflicts", ()))
+             self._ovi_association_split_conflicts += len(split_conflicts)
+-            if split_conflicts:
+-                raise RuntimeError(
+-                    "OVI changed one prior instance into multiple instances; "
+-                    "exact GMMap evidence migration is undefined: {}".format(
+-                        split_conflicts
+-                    )
+-                )
++            # A partial superpoint reassignment is not a whole-object alias.
++            # Current entities still receive the exact new OVI ID below; old
++            # sparse evidence is left auditable instead of destructively
++            # merging two objects.  Responsibility/top-K updates can supersede
++            # it locally in later observations.
+             redirects = tuple(
+                 (int(source), int(target))
+                 for source, target in packet.get("instance_redirects", ())
+-- 
+2.25.1
+

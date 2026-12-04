@@ -1,0 +1,32 @@
+{
+  "schema": "outdoor-u7-road-focus-v1",
+  "registered_utc": "2026-09-22",
+  "base_candidate": "U7",
+  "candidate": "U17",
+  "development": ["KITTI-360/0000", "SemanticKITTI/08"],
+  "complete_registered_trajectories": {"KITTI-360/0000": 955, "SemanticKITTI/08": 4071},
+  "single_configuration": true,
+  "seed": 0,
+  "tartanground_reference_four": ["Downtown", "FactoryWeather", "ConstructionSite", "AbandonedCable"],
+  "rayfronts_official_environment_names": {
+    "Downtown": "Downtown",
+    "FactoryWeather": "Factory",
+    "ConstructionSite": "ConstructionSiteOvercast",
+    "AbandonedCable": "AbandonedCableDay"
+  },
+  "tartanground_input_disclosure": "Pinned RayFronts YAML defaults Data_ground/P0000; local runs use registered Data_omni/P0000 sensor manifests. Environment-family aliases do not prove original paper trajectory identity; protocol/input adapters remain disclosed for all methods.",
+  "tartanground_additional_transfer": {
+    "Gascola": "Rural rough terrain, foliage and exposed ground: examine variable-range anisotropic surface support",
+    "SeasonalForestAutumn": "Forest, trunks, rocks and irregular surfaces: examine sparse geometry and small vertical structures"
+  },
+  "selection_disclosure": "Additional environments already registered in outdoor_common_environments_v1.json before their earlier evaluations; not newly unseen test scenes or selected by this candidate's scores. Retain all original four and report extras separately, including losses.",
+  "tartanground_instance_gt": "No verified persistent 3D instance GT; no fabricated instance AP",
+  "protocols": "Unchanged outdoor_three_fullscene_v1.json and existing RayFronts evaluator manifests. No class deletion, altered GT support, new distance threshold, or cross-dataset pooled mIoU.",
+  "development_gate": {
+    "accuracy": "Both full road trajectories required before any promotion; report mIoU/f-mIoU/mAcc and complete native instance metrics, all regressions",
+    "resources": "Report actual serialized native+semantic+object support bytes and separate cached frontend/mapping/end-to-end costs; no real-time claim from cached throughput",
+    "statistics": "One development trajectory per dataset/seed0 is not statistical significance; multi-scene/multi-seed external validation remains required"
+  },
+  "baselines": ["GMMap-U7", "RayFronts", "OVI-adapted", "FindAnything-adapted", "FindAnything-StereoSmall-adapted", "NACLIP-3D", "Trident-3D"],
+  "baseline_policy": "Reuse validated same-protocol completed predictions. Native semantic-only methods remain instance N/A. DAAAM sparse native-object diagnostic is not a fair dense main-table baseline."
+}

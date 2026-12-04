@@ -1,0 +1,16 @@
+{
+  "schema": "unified-gaussian-query-u1c-development-v1",
+  "parent": "indoor_outdoor_unification_u1.json",
+  "algorithm": "shared A@R query with causal local exclusion before object argmax",
+  "constraint": "nearest occupied committed seed forbids competing entity seen in same historical frame",
+  "unknown": "uncommitted seed stays unknown; excluded mass is never renormalized into winner",
+  "soft_core_votes": false,
+  "threshold_changes": {},
+  "gt_used": false,
+  "identity_prior": "existing frontend graph commitment retained; this does not unify identity formation",
+  "indoor_adapter": "serialized object-conditioned atoms lack entity co-visibility receipts; no inferred exclusions",
+  "selection": "four declared development trajectories, seed 0",
+  "online_claim": false,
+  "default_promotion": false,
+  "pass_condition": "all U1 non-regression metrics; no scene-wise fallback"
+}

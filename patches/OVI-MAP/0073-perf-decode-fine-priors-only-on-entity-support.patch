@@ -1,0 +1,103 @@
+From 5b1675699513da85a4497933335821183da9a9f1 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Fri, 4 Sep 2026 02:54:54 +0000
+Subject: [PATCH] perf: decode fine priors only on entity support
+
+---
+ scripts/backend_runtime.py            | 29 +++++++++++++++++++++++----
+ scripts/tests/test_backend_runtime.py | 25 +++++++++++++++++------
+ 2 files changed, 44 insertions(+), 10 deletions(-)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index ea68565..fab128f 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -1075,16 +1075,37 @@ class BackendRuntime:
+         if self.backend_name != "gmmap_instance":
+             raise AssertionError("prior projection requires GMMap backend")
+         started = time.perf_counter()
+-        result = self.backend.raycast_instances(
+-            frame, stabilize_tracks=False, include_decode=True
+-        )
++        depth = np.asarray(frame.depth_m, dtype=np.float32)
++        support = np.zeros(depth.shape, dtype=bool)
++        for entity in frame.entities:
++            if entity.is_thing:
++                support |= np.asarray(entity.mask, dtype=bool)
++        support &= np.isfinite(depth) & (depth > 0.0)
++        result = np.zeros(depth.shape, dtype=np.uint32)
++        rows, columns = np.nonzero(support)
++        if len(rows):
++            values = depth[rows, columns]
++            intrinsics = np.asarray(frame.intrinsics, np.float32)
++            points_camera = np.column_stack((
++                (columns.astype(np.float32) - intrinsics[0, 2])
++                * values / intrinsics[0, 0],
++                (rows.astype(np.float32) - intrinsics[1, 2])
++                * values / intrinsics[1, 1],
++                values,
++            ))
++            pose = np.asarray(frame.world_from_camera, np.float32)
++            points_world = np.ascontiguousarray(
++                points_camera @ pose[:3, :3].T + pose[:3, 3],
++                dtype=np.float32,
++            )
++            result[rows, columns] = self.backend.label_points(points_world)
+         timings = getattr(self, "_last_runtime_timing_us", None)
+         if timings is None:
+             timings = self._last_runtime_timing_us = {}
+         timings["runtime_fine_prior_projection_us"] = int(
+             (time.perf_counter() - started) * 1.0e6
+         )
+-        return np.asarray(result, dtype=np.uint32)
++        return result
+ 
+     @staticmethod
+     def _depth_world_points(frame):
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index 839f16b..f8c8f23 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -912,11 +912,9 @@ def test_prior_instance_projection_never_reads_ovi_surface_backend():
+     expected = np.array([[0, 7], [3, 0]], dtype=np.uint32)
+ 
+     class Backend:
+-        def raycast_instances(self, frame, stabilize_tracks, include_decode):
+-            assert frame == "frame"
+-            assert stabilize_tracks is False
+-            assert include_decode is True
+-            return expected
++        def label_points(self, points):
++            assert points.shape == (2, 3)
++            return np.asarray([7, 3], dtype=np.uint32)
+ 
+     class ForbiddenSurface:
+         def raycast_instances(self, frame):
+@@ -927,8 +925,23 @@ def test_prior_instance_projection_never_reads_ovi_surface_backend():
+     runtime.backend = Backend()
+     runtime._surface_backend = ForbiddenSurface()
+     runtime._last_runtime_timing_us = {}
++    frame = SimpleNamespace(
++        depth_m=np.ones((2, 2), np.float32),
++        intrinsics=np.eye(3, dtype=np.float32),
++        world_from_camera=np.eye(4, dtype=np.float32),
++        entities=(
++            SimpleNamespace(
++                is_thing=True,
++                mask=np.asarray([[False, True], [True, False]]),
++            ),
++            SimpleNamespace(
++                is_thing=False,
++                mask=np.ones((2, 2), bool),
++            ),
++        ),
++    )
+ 
+-    actual = runtime.prior_instance_projection("frame")
++    actual = runtime.prior_instance_projection(frame)
+ 
+     np.testing.assert_array_equal(actual, expected)
+     assert runtime._last_runtime_timing_us["runtime_fine_prior_projection_us"] >= 0
+-- 
+2.25.1
+

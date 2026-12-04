@@ -1,0 +1,81 @@
+From e6d311064f9053e5c50b46ca8b877f52f2def960 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 3 Sep 2026 07:06:25 +0000
+Subject: [PATCH] feat: expose calibrated sparse semantic decoding
+
+---
+ scripts/backend_runtime.py   | 12 ++++++++++++
+ scripts/panoptic_mapping_.py | 20 ++++++++++++++++++++
+ 2 files changed, 32 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index e5950e2..c4c7f87 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -190,6 +190,9 @@ class BackendRuntime:
+         gmmap_sparse_semantic_maximum_modes_per_object_class=8,
+         gmmap_sparse_semantic_override_minimum_score=0.55,
+         gmmap_sparse_semantic_override_margin=0.15,
++        gmmap_sparse_semantic_decode_policy="legacy_max",
++        gmmap_sparse_semantic_override_minimum_posterior=0.50,
++        gmmap_sparse_semantic_override_bayes_factor=5.0,
+         gmmap_sparse_semantic_boundary_band_px=3,
+         gmmap_sparse_semantic_small_region_pixels=5000,
+         gmmap_preserve_ovi_semantic_raycast=False,
+@@ -762,6 +765,15 @@ class BackendRuntime:
+                     sparse_semantic_override_margin=(
+                         gmmap_sparse_semantic_override_margin
+                     ),
++                    sparse_semantic_decode_policy=(
++                        gmmap_sparse_semantic_decode_policy
++                    ),
++                    sparse_semantic_override_minimum_posterior=(
++                        gmmap_sparse_semantic_override_minimum_posterior
++                    ),
++                    sparse_semantic_override_bayes_factor=(
++                        gmmap_sparse_semantic_override_bayes_factor
++                    ),
+                     lineage_gmm_external_validity_resolver=(
+                         gmmap_online_ovi_surface_incremental
+                     ),
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 96728dd..3f7e65b 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -329,6 +329,17 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_sparse_semantic_override_margin", type=float, default=0.15
+     )
++    parse.add_argument(
++        "--gmmap_sparse_semantic_decode_policy",
++        choices=("legacy_max", "confidence_bayes"), default="legacy_max",
++    )
++    parse.add_argument(
++        "--gmmap_sparse_semantic_override_minimum_posterior",
++        type=float, default=0.50,
++    )
++    parse.add_argument(
++        "--gmmap_sparse_semantic_override_bayes_factor", type=float, default=5.0,
++    )
+     parse.add_argument(
+         "--gmmap_sparse_semantic_boundary_band_px", type=int, default=3
+     )
+@@ -1074,6 +1085,15 @@ def main(args):
+         gmmap_sparse_semantic_override_margin=(
+             args.gmmap_sparse_semantic_override_margin
+         ),
++        gmmap_sparse_semantic_decode_policy=(
++            args.gmmap_sparse_semantic_decode_policy
++        ),
++        gmmap_sparse_semantic_override_minimum_posterior=(
++            args.gmmap_sparse_semantic_override_minimum_posterior
++        ),
++        gmmap_sparse_semantic_override_bayes_factor=(
++            args.gmmap_sparse_semantic_override_bayes_factor
++        ),
+         gmmap_sparse_semantic_boundary_band_px=(
+             args.gmmap_sparse_semantic_boundary_band_px
+         ),
+-- 
+2.25.1
+

@@ -1,0 +1,13 @@
+{
+  "extends": "semantickitti_outdoor_v34_cached_graph_control_dev.json",
+  "condition": "v39 fixed-unary Bhattacharyya graph diffusion; cached mapping-only development",
+  "gmmap": {"graph_update_rule": "anchored_bilateral"},
+  "protocol": {
+    "change": "fixed original evidence/confidence at every iteration; multiply geometric edge by original-class Bhattacharyya affinity",
+    "new_numeric_thresholds": false,
+    "activation_geometry_instance_thresholds_unchanged": true,
+    "selection_metric": "official fixed-19 semantic mIoU with f-mIoU and instance F1@50 non-regression checks",
+    "only_development_sequence": 8,
+    "status": "opt-in candidate; not promoted; both positive and negative results retained"
+  }
+}

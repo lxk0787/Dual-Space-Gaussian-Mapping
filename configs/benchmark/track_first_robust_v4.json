@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "status": "source validation pending; office0 gate only",
+  "development_scene": "office0",
+  "frames": {"start": 0, "end": 500, "step": 10},
+  "seed": 0,
+  "methods": {
+    "D4": {
+      "preset": "indoor_track_first_robust_v4",
+      "description": "bidirectional RGB-D coverage, persistent bounded support, typed constraints; no partition"
+    },
+    "E4": {
+      "preset": "indoor_track_first_robust_partition_v4",
+      "description": "D4 plus unchanged world-reparented decode-only partition"
+    }
+  },
+  "frozen_track_first": {
+    "window": 5,
+    "minimum_confirmed_observations": 3,
+    "tentative_max_consecutive_misses": 10,
+    "commit_consensus_ratio": 0.60,
+    "history_points_per_observation": 256,
+    "persistent_support_points": 2048,
+    "support_voxel_m": 0.04,
+    "projection_splat_radius_px": 2,
+    "projection_min_support": 16,
+    "depth_tolerance_m": 0.05,
+    "depth_tolerance_relative": 0.02,
+    "affinity_weights": {
+      "interior_component_coverage": 0.45,
+      "bidirectional_history_coverage": 0.45,
+      "native_instance_label": 0.0,
+      "aabb": 0.10
+    }
+  },
+  "controlled_inputs": {
+    "rgb_depth_pose": "frozen OVI cache",
+    "cropformer": "frozen OVI cache",
+    "vlm": "siglip-l-16-384",
+    "entity_fusion": "union",
+    "evaluation_surface": "OVI common TSDF surface; labels cannot flow back"
+  },
+  "gate": {
+    "D4_instance_ap50_minimum": 0.359,
+    "D4_fragmentation_maximum": 0.135,
+    "D4_unlabeled_maximum": 0.468,
+    "E4_max_ap50_drop_from_D4": 0.02,
+    "E4_partition_rollback_ratio_below": 0.30,
+    "no_room0_or_long_run_before_pass": true
+  }
+}

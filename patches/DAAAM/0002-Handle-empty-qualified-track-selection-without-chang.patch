@@ -1,0 +1,43 @@
+From ac3c6b7425e486ea602ec72290a1b9a48396c4e8 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Tue, 22 Sep 2026 03:25:13 +0000
+Subject: [PATCH] Handle empty qualified-track selection without changing
+ eligibility
+
+---
+ src/daaam/assignment/workers/min_frames_max_size.py | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/daaam/assignment/workers/min_frames_max_size.py b/src/daaam/assignment/workers/min_frames_max_size.py
+index ceda4c9..6376cba 100644
+--- a/src/daaam/assignment/workers/min_frames_max_size.py
++++ b/src/daaam/assignment/workers/min_frames_max_size.py
+@@ -56,7 +56,7 @@ class MinFramesMaxSizeAssignmentWorker(MinFramesAssignmentWorker):
+ 			"[AssignmentWorker]: setup optimization problem", self.worker_logger.debug
+ 		):
+ 			
+-			greedy_selected_groups, valid_tracks, qualified_track_ids, track_observations, tracks_by_frame = self.select_prompt_images_greedy(
++			greedy_result = self.select_prompt_images_greedy(
+ 			frame_history,
+ 			corrections,
+ 			frame_dims,
+@@ -64,6 +64,9 @@ class MinFramesMaxSizeAssignmentWorker(MinFramesAssignmentWorker):
+ 			prompted_track_ids,
+ 			start_frame_count
+ 			)
++			if greedy_result is None:
++				return None
++			greedy_selected_groups, valid_tracks, qualified_track_ids, track_observations, tracks_by_frame = greedy_result
+ 			min_number_frames = len(greedy_selected_groups)
+ 			if not qualified_track_ids:
+ 				self.worker_logger.warning("WARNING: No qualified tracks found. Skipping optimization.")
+@@ -312,4 +315,4 @@ class MinFramesMaxSizeAssignmentWorker(MinFramesAssignmentWorker):
+ 
+ 		# self.worker_logger.debug(f"Track {track.id} - Position score: {position_score:.3f}/{position_score_weight}, Size score: {size_score:.3f}/{size_score_weight}")
+ 
+-		return position_score_weight * position_score + size_score_weight * size_score
+\ No newline at end of file
++		return position_score_weight * position_score + size_score_weight * size_score
+-- 
+2.25.1
+

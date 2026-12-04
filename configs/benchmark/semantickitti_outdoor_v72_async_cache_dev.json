@@ -1,0 +1,10 @@
+{
+  "extends": "semantickitti_outdoor_v71_shared_native_dev.json",
+  "condition": "v72 exact local-mode implementation with bounded lossless asynchronous prediction-cache compression",
+  "runtime": {"async_prediction_cache": true},
+  "protocol": {
+    "scope": "seq08 dev100 seed0, exact arrays against frozen v71 required",
+    "changed": "One cache worker, at most two copied snapshots, backpressure and flush before evaluation; no semantic/instance/geometry thresholds changed",
+    "timing": "frame cache-write time is submit/copy/backpressure; separate worker duration and final flush must be reported; include final flush in amortized latency"
+  }
+}

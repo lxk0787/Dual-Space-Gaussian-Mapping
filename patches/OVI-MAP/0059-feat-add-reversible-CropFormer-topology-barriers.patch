@@ -1,0 +1,216 @@
+From a60161c9205ff8c4647c329af2d2315517303fb5 Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 27 Aug 2026 12:03:54 +0000
+Subject: [PATCH 59/60] feat: add reversible CropFormer topology barriers
+
+---
+ scripts/backend_runtime.py            | 79 +++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py          | 30 ++++++++++
+ scripts/tests/test_backend_runtime.py | 22 ++++++++
+ 3 files changed, 131 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index 9ceb04e..451e1be 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -170,6 +170,11 @@ class BackendRuntime:
+         gmmap_lineage_gmm_minimum_cell_views=1,
+         gmmap_lineage_gmm_minimum_cell_views_conflicts_only=False,
+         gmmap_lineage_gmm_retain_raw_cells=True,
++        gmmap_lineage_gmm_boundary_topology=False,
++        gmmap_lineage_gmm_boundary_voxel_m=0.04,
++        gmmap_lineage_gmm_boundary_radius_m=0.06,
++        gmmap_lineage_gmm_boundary_minimum_views=2,
++        gmmap_lineage_gmm_boundary_window_frames=10,
+         gmmap_preserve_ovi_semantic_raycast=False,
+         gmmap_final_ovi_surface_compaction=False,
+         gmmap_online_ovi_surface_gmm=False,
+@@ -357,6 +362,9 @@ class BackendRuntime:
+         self.gmmap_online_ovi_surface_query_threads = int(
+             gmmap_online_ovi_surface_query_threads
+         )
++        self.gmmap_lineage_gmm_boundary_topology = bool(
++            gmmap_lineage_gmm_boundary_topology
++        )
+         self.gmmap_parallel_ovi_gmmap_integration = bool(
+             gmmap_parallel_ovi_gmmap_integration
+         )
+@@ -655,6 +663,21 @@ class BackendRuntime:
+                     lineage_gmm_retain_raw_cells=(
+                         gmmap_lineage_gmm_retain_raw_cells
+                     ),
++                    lineage_gmm_boundary_topology=(
++                        gmmap_lineage_gmm_boundary_topology
++                    ),
++                    lineage_gmm_boundary_voxel_m=(
++                        gmmap_lineage_gmm_boundary_voxel_m
++                    ),
++                    lineage_gmm_boundary_radius_m=(
++                        gmmap_lineage_gmm_boundary_radius_m
++                    ),
++                    lineage_gmm_boundary_minimum_views=(
++                        gmmap_lineage_gmm_boundary_minimum_views
++                    ),
++                    lineage_gmm_boundary_window_frames=(
++                        gmmap_lineage_gmm_boundary_window_frames
++                    ),
+                     lineage_gmm_external_validity_resolver=(
+                         gmmap_online_ovi_surface_incremental
+                     ),
+@@ -868,6 +891,53 @@ class BackendRuntime:
+             points_camera @ pose[:3, :3].T + pose[:3, 3], dtype=np.float32
+         )
+ 
++    @staticmethod
++    def _cropformer_positive_boundary_points(frame):
++        """Lift only boundaries between two positive CropFormer entities.
++
++        Background silhouettes are deliberately excluded: they are common on
++        walls and at image borders and would recreate the old over-broad depth
++        cutting failure.  The returned points are negative topology evidence
++        only; the original depth frame remains untouched for native GMMap.
++        """
++        labels = frame.constraint_masks
++        if labels is None:
++            return np.empty((0, 3), np.float32)
++        labels = np.asarray(labels, np.int32)
++        depth = np.asarray(frame.depth_m, np.float32)
++        if labels.shape != depth.shape:
++            raise ValueError("CropFormer constraint and depth shapes differ")
++        boundary = np.zeros(labels.shape, dtype=bool)
++        vertical = (
++            (labels[1:] > 0) & (labels[:-1] > 0)
++            & (labels[1:] != labels[:-1])
++        )
++        horizontal = (
++            (labels[:, 1:] > 0) & (labels[:, :-1] > 0)
++            & (labels[:, 1:] != labels[:, :-1])
++        )
++        boundary[1:] |= vertical
++        boundary[:-1] |= vertical
++        boundary[:, 1:] |= horizontal
++        boundary[:, :-1] |= horizontal
++        valid = boundary & np.isfinite(depth) & (depth > 0.0)
++        rows, columns = np.nonzero(valid)
++        if len(rows) == 0:
++            return np.empty((0, 3), np.float32)
++        values = depth[rows, columns]
++        intrinsics = np.asarray(frame.intrinsics, np.float32)
++        points_camera = np.column_stack((
++            (columns.astype(np.float32) - intrinsics[0, 2])
++            * values / intrinsics[0, 0],
++            (rows.astype(np.float32) - intrinsics[1, 2])
++            * values / intrinsics[1, 1],
++            values,
++        ))
++        pose = np.asarray(frame.world_from_camera, np.float32)
++        return np.ascontiguousarray(
++            points_camera @ pose[:3, :3].T + pose[:3, 3], dtype=np.float32
++        )
++
+     @staticmethod
+     def _surface_cell_statistics(points_world, voxel_m):
+         """Reduce a depth surface to exact per-cell sufficient statistics."""
+@@ -1471,6 +1541,15 @@ class BackendRuntime:
+                 self._ovi_online_surface_query_us += int(
+                     (time.perf_counter() - query_started) * 1.0e6
+                 )
++                if getattr(
++                    self, "gmmap_lineage_gmm_boundary_topology", False
++                ):
++                    boundary_points = self._cropformer_positive_boundary_points(
++                        frame
++                    )
++                    self.backend.observe_identity_gmm_boundaries(
++                        boundary_points, view_key=int(frame.frame_id)
++                    )
+                 if getattr(
+                     self, "gmmap_online_ovi_surface_incremental", False
+                 ):
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 2330acf..af221d0 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -273,6 +273,21 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_lineage_gmm_drop_raw_cells", action="store_true"
+     )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_topology", action="store_true"
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_voxel_m", type=float, default=0.04
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_radius_m", type=float, default=0.06
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_minimum_views", type=int, default=2
++    )
++    parse.add_argument(
++        "--gmmap_lineage_gmm_boundary_window_frames", type=int, default=10
++    )
+     parse.add_argument("--gmmap_preserve_ovi_semantic_raycast", action="store_true")
+     parse.add_argument("--gmmap_final_ovi_surface_compaction", action="store_true")
+     parse.add_argument("--gmmap_online_ovi_surface_gmm", action="store_true")
+@@ -958,6 +973,21 @@ def main(args):
+         gmmap_lineage_gmm_retain_raw_cells=(
+             not args.gmmap_lineage_gmm_drop_raw_cells
+         ),
++        gmmap_lineage_gmm_boundary_topology=(
++            args.gmmap_lineage_gmm_boundary_topology
++        ),
++        gmmap_lineage_gmm_boundary_voxel_m=(
++            args.gmmap_lineage_gmm_boundary_voxel_m
++        ),
++        gmmap_lineage_gmm_boundary_radius_m=(
++            args.gmmap_lineage_gmm_boundary_radius_m
++        ),
++        gmmap_lineage_gmm_boundary_minimum_views=(
++            args.gmmap_lineage_gmm_boundary_minimum_views
++        ),
++        gmmap_lineage_gmm_boundary_window_frames=(
++            args.gmmap_lineage_gmm_boundary_window_frames
++        ),
+         gmmap_preserve_ovi_semantic_raycast=(
+             args.gmmap_preserve_ovi_semantic_raycast
+         ),
+diff --git a/scripts/tests/test_backend_runtime.py b/scripts/tests/test_backend_runtime.py
+index a207d98..25d4fe1 100644
+--- a/scripts/tests/test_backend_runtime.py
++++ b/scripts/tests/test_backend_runtime.py
+@@ -1,9 +1,31 @@
+ from types import SimpleNamespace
+ 
+ import numpy as np
++from types import SimpleNamespace
+ from plyfile import PlyData
+ 
+ from backend_runtime import BackendRuntime, _write_labeled_surface
++
++
++def test_cropformer_boundary_lifts_only_positive_positive_edges():
++    depth = np.ones((3, 4), np.float32)
++    labels = np.asarray([
++        [0, 1, 1, 0],
++        [0, 1, 2, 0],
++        [0, 1, 2, 0],
++    ], np.int32)
++    frame = SimpleNamespace(
++        constraint_masks=labels,
++        depth_m=depth,
++        intrinsics=np.eye(3, dtype=np.float32),
++        world_from_camera=np.eye(4, dtype=np.float32),
++    )
++    points = BackendRuntime._cropformer_positive_boundary_points(frame)
++    # The internal 1|2 seam contributes both sides where it exists (the first
++    # row only contributes the lower label-2 endpoint). Edges to background
++    # are deliberately ignored.
++    assert len(points) == 5
++    assert set(points[:, 0].astype(int).tolist()) == {1, 2}
+ from causal_lineage_commit import CausalLineageCommit
+ 
+ 
+-- 
+2.25.1
+

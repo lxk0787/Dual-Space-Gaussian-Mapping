@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "status": "office0-development-gate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_v1",
+  "development_scene": "office0",
+  "diagnostic_scenes_after_gate": ["office1", "office2", "room0"],
+  "seed": 0,
+  "frames": {"start": 0, "end": 2000, "step": 10},
+  "association_owner": "official OVI online superpoint and global-instance fusion",
+  "semantic_frontend": "official OVI LabelVoxel raycast only for unchanged view coverage and object-level SigLIP selection",
+  "final_instance_representation": "causally observed stable OVI lineages, independently fitted per resolved object into a 2048-component GMM bank",
+  "evaluation_surface": "identical OVI common TSDF geometry relabeled exclusively by the GMM bank",
+  "gmm": {
+    "component_budget": 2048,
+    "coreset_voxel_m": 0.01,
+    "covariance_floor_m": 0.01,
+    "support_sigma": 3.0,
+    "minimum_points_per_component": 8,
+    "split_refinement_steps": 3,
+    "size_exponent": 0.5,
+    "score_mode": "mahalanobis_support"
+  },
+  "invariants": {
+    "cropformer": "official unchanged cache",
+    "ovi_depth_segmentation": "official unchanged",
+    "ovi_online_tracking": "official unchanged",
+    "view_coverage": "official unchanged shadow control",
+    "siglip": "official unchanged object-level aggregation",
+    "cross_instance_gmm_fusion": false,
+    "shared_native_gaussian_instance_evidence": false,
+    "free_gaussian_instance_evidence": false,
+    "gaussian_language_embedding": false,
+    "labelvoxel_final_decode": false,
+    "trackfirst": false,
+    "responsibility_field": false,
+    "anchors": false,
+    "partitions": false
+  },
+  "office0_frozen_references": {
+    "ovi": {"instance_miou": 0.291, "ap25": 0.585, "ap50": 0.415},
+    "ovi_label_gmm_2048_oracle": {"instance_miou": 0.294, "ap25": 0.571, "ap50": 0.405}
+  },
+  "acceptance": {
+    "instance_miou_min": 0.274,
+    "ap25_min": 0.551,
+    "ap50_min": 0.385,
+    "interpretation": "within 0.02 absolute of the frozen OVI-label GMM-2048 oracle on mIoU and AP50; AP25 uses the same tolerance"
+  },
+  "restrictions": [
+    "do not tune on office1, office2, room0, or a multi-scene aggregate",
+    "do not describe this common-surface semantic-shadow control as full GMMap",
+    "expand only after office0 passes the frozen gate"
+  ]
+}

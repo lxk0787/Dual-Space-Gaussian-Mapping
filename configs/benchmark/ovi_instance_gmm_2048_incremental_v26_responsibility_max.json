@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "status": "office0-room0-development-candidate",
+  "method": "gmmap_ovi_instance_gmm",
+  "preset": "indoor_ovi_instance_gmm_2048_incremental_v26_responsibility_max",
+  "inherits": "configs/benchmark/ovi_instance_gmm_2048_incremental_v25_responsibility_decoder.json",
+  "development_scenes": ["office0", "room0"],
+  "seeds": [0, 1, 2],
+  "changes": {
+    "component_weight_mode": "responsibility_confidence",
+    "decode_score_mode": "max_occupancy_support",
+    "score": "max over components of log(mean component identity responsibility) - 0.5 * Mahalanobis distance squared"
+  },
+  "mechanism": {
+    "identity_distribution": "sparse, reversible, independent-view categorical evidence at contested surface cells",
+    "component_confidence": "identity mass divided by pre-responsibility geometric confidence mass",
+    "same_instance_component_aggregation": "maximum",
+    "object_size_prior": false,
+    "semantic_feature_per_gaussian": false,
+    "free_gaussian_identity_or_semantic_evidence": false
+  },
+  "scientific_boundary": {
+    "tuned_on": ["office0", "room0"],
+    "not_tuned_on": ["office1", "office2", "office3", "office4", "room1", "room2", "Replica aggregate", "ScanNet aggregate"],
+    "frozen_inputs": ["RGB-D", "GT pose", "CropFormer", "depth segmentation", "OVI association", "view coverage", "SigLIP", "fitted GMM records", "evaluation surface", "evaluation code"]
+  }
+}

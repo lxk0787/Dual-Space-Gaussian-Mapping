@@ -1,0 +1,34 @@
+{
+  "status": "comparison_contract_not_completed_benchmark",
+  "mapping_frozen": true,
+  "seeds": [0, 1, 2],
+  "scene_bootstrap_repeats": 10000,
+  "map_contracts": {
+    "bounded_solids": "Finite obstacle ellipsoids with specified scale; mathematical collision checks apply to these sets only.",
+    "native_evidence": "Native occupied/free weight, conditional occupancy, variance and R-tree support. Conversion to calibrated planning risk is pending. Never alias to solid 2-sigma union."
+  },
+  "tracks": [
+    {
+      "id": "official_reproduction",
+      "methods": ["Splat-Plan", "SFC-1", "SFC-2", "SFC-3", "SFC-4", "RRT-star", "FOCI", "HRM", "CDC-gamma-optimized", "CDC-gamma-outer-updated", "CDC-separating-hyperplane"],
+      "rules": "Original code, robot, units, tasks, dynamics and scene for each paper. No ranking of incompatible rows.",
+      "available_result": "reports/latest/navigation_longrange_paper_20261013: Splat-Plan/SFC-1/SFC-2 Stonehenge dense only",
+      "missing": ["remaining Splat-Nav scenes and baselines", "FOCI official MA27 run", "HRM official build/benchmark", "CDC official acados MPC"]
+    },
+    {
+      "id": "common_geometry_planners",
+      "scenes": ["Replica office0", "Replica room0", "KITTI-360 0000", "SemanticKITTI 0008", "paper Stonehenge", "paper narrow-passage fixtures"],
+      "rules": "Same explicit map contract, bounds, physical robot, start/goal, collision validation, unknown-space policy and budget. Adapted methods labeled, solver changes disclosed.",
+      "robot_conditions": ["sphere translation to match Splat-Plan", "union-of-ellipsoids xyz+yaw", "full SE3/articulated only when implemented for all compared methods"],
+      "native_long_range_bins_m": [[30, 60], [60, 120], [120, 250], [250, 500]]
+    },
+    {
+      "id": "free_information_ablation",
+      "arms": ["common optimized collision + overlap + standard seed", "same + free cell seed", "same + free supported corridor", "same + revision-aware local certificate reuse"],
+      "rules": "Hold robot, hard occupied contract, optimizer, endpoint policy, failures and unknown policy fixed. Separate observed-native free evidence from free cells derived from a common occupancy grid.",
+      "status": "seed mechanism tested on common grid only; remaining arms not implemented"
+    }
+  ],
+  "metrics": ["solver_feasible_rate", "continuous_geometric_certificate_rate", "independent_collision_rate_where_GT_exists", "goal_position_error", "goal_orientation_error", "paired_success_path_length", "execution_duration_if_time_parameterized", "minimum_clearance_with_units", "velocity_acceleration_angular_limits", "build_time", "seed_time", "optimization_time", "validation_time", "end_to_end_P50_P95", "graph_bytes", "certificate_bytes", "peak_RSS_VRAM", "unknown_support_fraction"],
+  "reporting": "All scene/seed/failures retained; paired comparisons on common validated successes; one-scene CI not described as cross-scene generalization. No robot execution authorized by these offline experiments."
+}

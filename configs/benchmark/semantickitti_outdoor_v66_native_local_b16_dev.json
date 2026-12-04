@@ -1,0 +1,14 @@
+{
+  "extends": "semantickitti_outdoor_v65_local_tree_trunk_dev.json",
+  "condition": "v66 independent native NACLIP B16 local taxonomy evidence; not official full-system NACLIP",
+  "segmentation": {"lightweight": {
+    "local_encoder_provider": "native_naclip",
+    "local_encoder_checkpoint": "/checkpoints/CLIP/ViT-B-16.pt"
+  }},
+  "protocol": {
+    "development_frames": "seq08 0:100:1 only; front-end first",
+    "change": "Pinned native NACLIP visual tower and template-ensemble text, OpenAI B16 weights; fixed224 input; v56 cropped object bank untouched",
+    "thresholds": "Keep v65 ln2,0.1,proposal union and thing protection unchanged; no heldout tuning",
+    "acceptance": "First count raw-top1/gated/fused true and false positives on frozen dev sensor queries; new classes must improve correct recall before full map run. Do not declare reachability or tiny overall changes successful."
+  }
+}

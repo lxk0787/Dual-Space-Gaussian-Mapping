@@ -1,0 +1,519 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 27 Jul 2026 06:43:20 +0000
+Subject: [PATCH 05/10] M2: expose GMMap instance backend to Python
+
+---
+ CMakeLists.txt               |  18 ++
+ src/python/bindings.cpp      | 394 +++++++++++++++++++++++++++++++++++
+ tests/python_binding_test.py |  64 ++++++
+ 3 files changed, 476 insertions(+)
+ create mode 100644 src/python/bindings.cpp
+ create mode 100644 tests/python_binding_test.py
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0c26477..6d7f4df 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.19)
+ option(GMMAP_BUILD_CUDA "Build CUDA version" OFF)
+ option(GMMAP_BUILD_EXAMPLES "Build example programs" OFF)
+ option(GMMAP_BUILD_TESTS "Build deterministic unit tests" OFF)
++option(GMMAP_BUILD_PYTHON "Build the Python mapping interface" OFF)
+ 
+ if (GMMAP_BUILD_CUDA)
+     set(CMAKE_CUDA_COMPILER /usr/local/cuda/bin/nvcc)
+@@ -147,6 +148,23 @@ target_link_libraries(gmm_map
+                     fmt::fmt
+                     ${LIBS_OPT}
+                     )
++
++if (GMMAP_BUILD_PYTHON)
++    set(PYBIND11_FINDPYTHON ON)
++    find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
++    find_package(pybind11 CONFIG REQUIRED)
++    pybind11_add_module(gmmap_cpp src/python/bindings.cpp)
++    target_link_libraries(gmmap_cpp PRIVATE gmm_map)
++    set_target_properties(gmmap_cpp PROPERTIES
++        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/python")
++    if (GMMAP_BUILD_TESTS)
++        add_test(NAME gmmap_python_binding_test
++                 COMMAND "${Python_EXECUTABLE}"
++                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/python_binding_test.py")
++        set_tests_properties(gmmap_python_binding_test PROPERTIES
++            ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:gmmap_cpp>")
++    endif()
++endif()
+ if (GMMAP_BUILD_CUDA)
+     set_target_properties(gmm_map PROPERTIES CUDA_ARCHITECTURES "61;62;72;89")
+     target_compile_options(gmm_map PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:
+diff --git a/src/python/bindings.cpp b/src/python/bindings.cpp
+new file mode 100644
+index 0000000..7bc0255
+--- /dev/null
++++ b/src/python/bindings.cpp
+@@ -0,0 +1,394 @@
++#include "gmm_map/map.h"
++
++#include <pybind11/numpy.h>
++#include <pybind11/pybind11.h>
++#include <pybind11/stl.h>
++
++#include <algorithm>
++#include <atomic>
++#include <cmath>
++#include <cstdint>
++#include <fstream>
++#include <memory>
++#include <stdexcept>
++#include <string>
++
++namespace py = pybind11;
++
++namespace {
++
++struct MapConfig {
++    int width = 640;
++    int height = 480;
++    float fx = 320.0f;
++    float fy = 320.0f;
++    float cx = 320.0f;
++    float cy = 240.0f;
++    float max_depth = 20.0f;
++    int num_threads = 4;
++
++    float hellinger_free = 0.4f;
++    float hellinger_occupied_scale = 5.0f;
++    float hellinger_oversized = 0.4f;
++    float hellinger_min = 1.0e-6f;
++    float min_gaussian_length = 0.5f;
++    float frame_max_scale = 4.0f;
++    float fusion_max_scale = 10.0f;
++    float fusion_bounds_scale = 2.0f;
++    float query_bounds_scale = 2.0f;
++
++    float adaptive_threshold_scale = 0.70f;
++    float noise_floor = 0.05f;
++    float noise_threshold = 0.2f;
++    int occlusion_pixels = 10;
++    int fit_check_points = 16;
++    float line_threshold = 0.3f;
++    int max_incomplete_clusters = 2;
++    float normal_similarity = 0.50f;
++    int sparse_points = 2;
++    int minimum_lines = 8;
++    int minimum_pixels = 200;
++    float free_space_distance_scale = 1.0f;
++
++    bool update_occupied = true;
++    bool update_free = true;
++    bool fuse_across_frames = true;
++};
++
++void validateConfig(const MapConfig& config) {
++    if (config.width <= 0 || config.height <= 0 || config.fx <= 0.0f ||
++        config.fy <= 0.0f || config.max_depth <= 0.0f ||
++        config.num_threads <= 0 || config.min_gaussian_length <= 0.0f ||
++        config.frame_max_scale <= 0.0f || config.fusion_max_scale <= 0.0f ||
++        config.fusion_bounds_scale <= 0.0f ||
++        config.query_bounds_scale <= 0.0f || config.fit_check_points <= 0 ||
++        config.minimum_lines <= 0 || config.minimum_pixels <= 0) {
++        throw std::invalid_argument("invalid GMMap configuration");
++    }
++}
++
++gmm::map_param makeParameters(const MapConfig& config) {
++    validateConfig(config);
++    gmm::map_param parameters;
++    parameters.dataset = "tartanair";
++    parameters.num_threads = config.num_threads;
++    parameters.measure_memory = false;
++    parameters.frame_alg_name = "spgf_extended";
++    parameters.max_depth = config.max_depth;
++    parameters.depth_scale = 1.0f;
++    parameters.hell_thresh_squard_free = config.hellinger_free;
++    parameters.hell_thresh_squard_obs_scale =
++        config.hellinger_occupied_scale;
++    parameters.hell_thresh_squard_oversized_gau =
++        config.hellinger_oversized;
++    parameters.hell_thresh_squard_min = config.hellinger_min;
++    parameters.min_gau_len = config.min_gaussian_length;
++    parameters.frame_max_scale = config.frame_max_scale;
++    parameters.fusion_max_scale = config.fusion_max_scale;
++    parameters.gau_fusion_bd = config.fusion_bounds_scale;
++    parameters.gau_rtree_bd = config.query_bounds_scale;
++    parameters.track_color = false;
++    parameters.track_intensity = false;
++    parameters.min_num_neighbor_clusters = 4;
++    parameters.cur_debug_frame = false;
++
++    auto& frame = parameters.gmm_frame_param;
++    frame.dataset = parameters.dataset;
++    frame.img_width = config.width;
++    frame.img_height = config.height;
++    frame.num_threads = config.num_threads;
++    frame.measure_memory = false;
++    frame.preserve_details_far_objects = false;
++    frame.occ_x_t = config.occlusion_pixels;
++    frame.noise_thresh = config.noise_threshold;
++    frame.sparse_t = config.sparse_points;
++    frame.ncheck_t = config.fit_check_points;
++    frame.adaptive_thresh_scale = config.adaptive_threshold_scale;
++    frame.max_depth = config.max_depth;
++    frame.f = std::min(config.fx, config.fy);
++    frame.fx = config.fx;
++    frame.fy = config.fy;
++    frame.cx = config.cx;
++    frame.cy = config.cy;
++    frame.line_t = config.line_threshold;
++    frame.angle_t = config.normal_similarity;
++    frame.noise_floor = config.noise_floor;
++    frame.num_line_t = config.minimum_lines;
++    frame.num_pixels_t = config.minimum_pixels;
++    frame.max_incomplete_clusters = config.max_incomplete_clusters;
++    frame.free_space_dist_scale = config.free_space_distance_scale;
++    frame.debug_row_idx = config.height / 2;
++    parameters.updateParameters();
++    return parameters;
++}
++
++gmm::V readVector3(const py::array_t<float,
++                         py::array::c_style | py::array::forcecast>& values,
++                   const char* name) {
++    const auto buffer = values.request();
++    if (buffer.size != 3) {
++        throw std::invalid_argument(std::string(name) + " must have 3 values");
++    }
++    const auto* data = static_cast<const float*>(buffer.ptr);
++    return gmm::V(data[0], data[1], data[2]);
++}
++
++py::dict evidenceToPython(const std::vector<gmm::InstanceEvidence>& evidence) {
++    py::dict result;
++    for (const auto& entry : evidence) {
++        result[py::int_(entry.instance_id)] = py::make_tuple(
++            entry.weight, entry.observations);
++    }
++    return result;
++}
++
++py::dict snapshotToPython(const gmm::ComponentSnapshot& snapshot) {
++    py::dict result;
++    result["component_id"] = snapshot.component_id;
++    result["is_free"] = snapshot.kind == gmm::ComponentKind::kFree;
++    result["measurement_count"] = snapshot.measurement_count;
++    result["mixture_weight"] = snapshot.mixture_weight;
++
++    py::array_t<float> mean(3);
++    py::array_t<float> covariance({3, 3});
++    py::array_t<float> bounds_min(3);
++    py::array_t<float> bounds_max(3);
++    auto mean_view = mean.mutable_unchecked<1>();
++    auto covariance_view = covariance.mutable_unchecked<2>();
++    auto bounds_min_view = bounds_min.mutable_unchecked<1>();
++    auto bounds_max_view = bounds_max.mutable_unchecked<1>();
++    for (py::ssize_t row = 0; row < 3; ++row) {
++        mean_view(row) = snapshot.mean(row);
++        bounds_min_view(row) = snapshot.bounds.min()(row);
++        bounds_max_view(row) = snapshot.bounds.max()(row);
++        for (py::ssize_t column = 0; column < 3; ++column) {
++            covariance_view(row, column) = snapshot.covariance(row, column);
++        }
++    }
++    result["mean"] = std::move(mean);
++    result["covariance"] = std::move(covariance);
++    result["bounds_min"] = std::move(bounds_min);
++    result["bounds_max"] = std::move(bounds_max);
++    result["occupancy_mean"] =
++        snapshot.kind == gmm::ComponentKind::kOccupied ? 1.0f : 0.0f;
++    result["occupancy_variance"] = 0.0f;
++    result["instance_evidence"] =
++        evidenceToPython(snapshot.instance_evidence);
++    return result;
++}
++
++class InstanceMap {
++public:
++    explicit InstanceMap(const MapConfig& config)
++        : config_(config),
++          update_occupied_(config.update_occupied),
++          update_free_(config.update_free),
++          fuse_across_frames_(config.fuse_across_frames),
++          map_(makeParameters(config), &update_occupied_, &update_free_,
++               &fuse_across_frames_) {}
++
++    void integrateDepth(
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& depth,
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& world_from_camera) {
++        const auto depth_buffer = depth.request();
++        if (depth_buffer.ndim != 2 || depth_buffer.shape[0] != config_.height ||
++            depth_buffer.shape[1] != config_.width) {
++            throw std::invalid_argument(
++                "depth shape does not match configured height and width");
++        }
++        const auto pose_buffer = world_from_camera.request();
++        if (pose_buffer.ndim != 2 || pose_buffer.shape[0] != 4 ||
++            pose_buffer.shape[1] != 4) {
++            throw std::invalid_argument("world_from_camera must be 4x4");
++        }
++
++        const auto* pose_data = static_cast<const float*>(pose_buffer.ptr);
++        gmm::Isometry3 pose = gmm::Isometry3::Identity();
++        for (int row = 0; row < 4; ++row) {
++            for (int column = 0; column < 4; ++column) {
++                pose.matrix()(row, column) = pose_data[row * 4 + column];
++            }
++        }
++        if (!pose.matrix().allFinite() ||
++            !pose.rotation().transpose()
++                 .isApprox(pose.rotation().inverse(), 1.0e-3f) ||
++            std::abs(pose.rotation().determinant() - 1.0f) > 1.0e-3f ||
++            std::abs(pose.matrix()(3, 0)) > 1.0e-5f ||
++            std::abs(pose.matrix()(3, 1)) > 1.0e-5f ||
++            std::abs(pose.matrix()(3, 2)) > 1.0e-5f ||
++            std::abs(pose.matrix()(3, 3) - 1.0f) > 1.0e-5f) {
++            throw std::invalid_argument("world_from_camera is not a rigid pose");
++        }
++
++        const auto* depth_data = static_cast<const float*>(depth_buffer.ptr);
++        const Eigen::Map<const gmm::RowMatrixXf> depth_map(
++            depth_data, config_.height, config_.width);
++        if (!depth_map.allFinite() || (depth_map.array() < 0.0f).any()) {
++            throw std::invalid_argument(
++                "depth must contain finite non-negative metres");
++        }
++        py::gil_scoped_release release;
++        map_.insertFrame(depth_map, pose);
++    }
++
++    py::list queryComponents(
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& lower,
++        const py::array_t<float,
++            py::array::c_style | py::array::forcecast>& upper,
++        bool occupied) const {
++        const gmm::Rect bounds(readVector3(lower, "lower"),
++                               readVector3(upper, "upper"));
++        const auto snapshots = map_.queryComponents(
++            bounds, occupied ? gmm::ComponentKind::kOccupied
++                             : gmm::ComponentKind::kFree);
++        py::list result;
++        for (const auto& snapshot : snapshots) {
++            result.append(snapshotToPython(snapshot));
++        }
++        return result;
++    }
++
++    void addInstanceEvidence(std::uint64_t component_id,
++                             std::uint64_t instance_id, double weight,
++                             std::uint64_t observations,
++                             std::size_t top_k) {
++        map_.addInstanceEvidence(component_id, instance_id, weight,
++                                 observations, top_k);
++    }
++
++    py::dict componentStatistics() const {
++        const auto statistics = map_.componentStatistics();
++        py::dict result;
++        result["occupied_components"] = statistics.occupied_components;
++        result["free_components"] = statistics.free_components;
++        result["occupied_evidence_entries"] =
++            statistics.occupied_evidence_entries;
++        result["lineage_events"] = statistics.lineage_events;
++        return result;
++    }
++
++    py::dict byteAccounting() const {
++        const auto accounting = map_.byteAccounting();
++        py::dict result;
++        result["occupied_component_objects"] =
++            accounting.occupied_component_objects;
++        result["free_component_objects"] =
++            accounting.free_component_objects;
++        result["sparse_instance_evidence"] =
++            accounting.sparse_instance_evidence;
++        result["lineage"] = accounting.lineage;
++        result["rtree_estimated"] = accounting.rtree_estimated;
++        result["serialized"] = accounting.serialized;
++        return result;
++    }
++
++    py::list lineageEvents() const {
++        py::list result;
++        for (const auto& event : map_.lineageEvents()) {
++            py::dict record;
++            record["sequence"] = event.sequence;
++            record["operation"] = static_cast<std::uint8_t>(event.operation);
++            record["kind"] = static_cast<std::uint8_t>(event.kind);
++            record["result_id"] = event.result_id;
++            py::list sources;
++            for (const auto& source : event.sources) {
++                sources.append(py::make_tuple(source.component_id,
++                                              source.evidence_weight));
++            }
++            record["sources"] = std::move(sources);
++            result.append(std::move(record));
++        }
++        return result;
++    }
++
++    void save(const std::string& path) const {
++        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
++        if (!stream) {
++            throw std::runtime_error("unable to open map output: " + path);
++        }
++        map_.save(stream);
++    }
++
++    void load(const std::string& path) {
++        std::ifstream stream(path, std::ios::binary);
++        if (!stream) {
++            throw std::runtime_error("unable to open map input: " + path);
++        }
++        map_.load(stream);
++    }
++
++    std::uint64_t serializedSizeBytes() const {
++        return map_.serializedSizeBytes();
++    }
++
++private:
++    MapConfig config_;
++    std::atomic<bool> update_occupied_;
++    std::atomic<bool> update_free_;
++    std::atomic<bool> fuse_across_frames_;
++    gmm::GMMMap map_;
++};
++
++}  // namespace
++
++PYBIND11_MODULE(gmmap_cpp, module) {
++    module.doc() = "Stable GMMap instance-backend interface";
++
++    py::class_<MapConfig>(module, "MapConfig")
++        .def(py::init<>())
++#define GMMAP_CONFIG_FIELD(name) .def_readwrite(#name, &MapConfig::name)
++        GMMAP_CONFIG_FIELD(width)
++        GMMAP_CONFIG_FIELD(height)
++        GMMAP_CONFIG_FIELD(fx)
++        GMMAP_CONFIG_FIELD(fy)
++        GMMAP_CONFIG_FIELD(cx)
++        GMMAP_CONFIG_FIELD(cy)
++        GMMAP_CONFIG_FIELD(max_depth)
++        GMMAP_CONFIG_FIELD(num_threads)
++        GMMAP_CONFIG_FIELD(hellinger_free)
++        GMMAP_CONFIG_FIELD(hellinger_occupied_scale)
++        GMMAP_CONFIG_FIELD(hellinger_oversized)
++        GMMAP_CONFIG_FIELD(hellinger_min)
++        GMMAP_CONFIG_FIELD(min_gaussian_length)
++        GMMAP_CONFIG_FIELD(frame_max_scale)
++        GMMAP_CONFIG_FIELD(fusion_max_scale)
++        GMMAP_CONFIG_FIELD(fusion_bounds_scale)
++        GMMAP_CONFIG_FIELD(query_bounds_scale)
++        GMMAP_CONFIG_FIELD(adaptive_threshold_scale)
++        GMMAP_CONFIG_FIELD(noise_floor)
++        GMMAP_CONFIG_FIELD(noise_threshold)
++        GMMAP_CONFIG_FIELD(occlusion_pixels)
++        GMMAP_CONFIG_FIELD(fit_check_points)
++        GMMAP_CONFIG_FIELD(line_threshold)
++        GMMAP_CONFIG_FIELD(max_incomplete_clusters)
++        GMMAP_CONFIG_FIELD(normal_similarity)
++        GMMAP_CONFIG_FIELD(sparse_points)
++        GMMAP_CONFIG_FIELD(minimum_lines)
++        GMMAP_CONFIG_FIELD(minimum_pixels)
++        GMMAP_CONFIG_FIELD(free_space_distance_scale)
++        GMMAP_CONFIG_FIELD(update_occupied)
++        GMMAP_CONFIG_FIELD(update_free)
++        GMMAP_CONFIG_FIELD(fuse_across_frames);
++#undef GMMAP_CONFIG_FIELD
++
++    py::class_<InstanceMap>(module, "InstanceMap")
++        .def(py::init<const MapConfig&>())
++        .def("integrate_depth", &InstanceMap::integrateDepth,
++             py::arg("depth_m"), py::arg("world_from_camera"))
++        .def("query_components", &InstanceMap::queryComponents,
++             py::arg("lower"), py::arg("upper"),
++             py::arg("occupied") = true)
++        .def("add_instance_evidence", &InstanceMap::addInstanceEvidence,
++             py::arg("component_id"), py::arg("instance_id"),
++             py::arg("weight"), py::arg("observations") = 1,
++             py::arg("top_k") = 4)
++        .def("component_statistics", &InstanceMap::componentStatistics)
++        .def("byte_accounting", &InstanceMap::byteAccounting)
++        .def("lineage_events", &InstanceMap::lineageEvents)
++        .def("serialized_size_bytes", &InstanceMap::serializedSizeBytes)
++        .def("save", &InstanceMap::save)
++        .def("load", &InstanceMap::load);
++}
+diff --git a/tests/python_binding_test.py b/tests/python_binding_test.py
+new file mode 100644
+index 0000000..6cbbab9
+--- /dev/null
++++ b/tests/python_binding_test.py
+@@ -0,0 +1,64 @@
++import os
++import tempfile
++
++import numpy as np
++
++import gmmap_cpp
++
++
++def all_components(instance_map, occupied):
++    return instance_map.query_components(
++        np.array([-10.0, -10.0, -1.0], dtype=np.float32),
++        np.array([10.0, 10.0, 10.0], dtype=np.float32),
++        occupied,
++    )
++
++
++config = gmmap_cpp.MapConfig()
++config.width = 64
++config.height = 48
++config.fx = 50.0
++config.fy = 50.0
++config.cx = 31.5
++config.cy = 23.5
++config.max_depth = 5.0
++config.num_threads = 2
++config.minimum_lines = 2
++config.minimum_pixels = 20
++config.fit_check_points = 8
++config.sparse_points = 2
++config.min_gaussian_length = 0.2
++
++instance_map = gmmap_cpp.InstanceMap(config)
++depth = np.full((config.height, config.width), 2.0, dtype=np.float32)
++depth[:2] = 0.0
++instance_map.integrate_depth(depth, np.eye(4, dtype=np.float32))
++
++occupied = all_components(instance_map, True)
++free = all_components(instance_map, False)
++assert occupied
++assert free
++component_id = occupied[0]["component_id"]
++instance_map.add_instance_evidence(component_id, 7, 0.5, top_k=3)
++occupied = all_components(instance_map, True)
++assert occupied[0]["instance_evidence"][7] == (0.5, 1)
++
++try:
++    instance_map.add_instance_evidence(free[0]["component_id"], 7, 0.5)
++except RuntimeError:
++    pass
++else:
++    raise AssertionError("free Gaussian accepted instance evidence")
++
++with tempfile.NamedTemporaryFile(suffix=".gmmap", delete=False) as output:
++    map_path = output.name
++try:
++    instance_map.save(map_path)
++    assert os.path.getsize(map_path) == instance_map.serialized_size_bytes()
++    loaded = gmmap_cpp.InstanceMap(config)
++    loaded.load(map_path)
++    loaded_occupied = all_components(loaded, True)
++    assert loaded_occupied[0]["component_id"] == component_id
++    assert loaded_occupied[0]["instance_evidence"][7] == (0.5, 1)
++finally:
++    os.unlink(map_path)

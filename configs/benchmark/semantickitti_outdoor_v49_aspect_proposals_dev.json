@@ -1,0 +1,9 @@
+{
+  "extends": "semantickitti_outdoor_v47_canonical_esam_dev.json",
+  "condition": "v49 development: preserve global eSAM proposals, add aspect-preserving canonical crops",
+  "protocol": {
+    "instance_proposal_cache_required": "/runs/deadline-20260912-outdoor-dev/esam-aspect/seq08",
+    "change": "Proposal-only ablation; same cached semantic evidence, geometry, identity thresholds, frames and evaluator",
+    "status": "predeclared seq08 100-frame development only; no promotion"
+  }
+}

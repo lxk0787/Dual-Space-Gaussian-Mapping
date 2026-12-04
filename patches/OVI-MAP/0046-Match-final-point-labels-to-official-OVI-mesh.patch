@@ -1,0 +1,38 @@
+From 0840bf6d115a4271f618cef3d217cc37a1335f0a Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Thu, 6 Aug 2026 15:11:56 +0000
+Subject: [PATCH] Match final point labels to official OVI mesh
+
+---
+ .../consistent_gsm/src/global_segment_map_py.cpp      | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+index 5fc8a68..690416d 100644
+--- a/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
++++ b/mapping_ros_ws/src/consistent_panoptic_mapping/consistent_gsm/src/global_segment_map_py.cpp
+@@ -883,13 +883,18 @@ pybind11::array_t<uint16_t> GlobalSegmentMap_py::queryInstanceLabels(
+         const Point query_point(points(index, 0), points(index, 1), points(index, 2));
+         LabelVoxel* voxel = integrator_->label_layer_->getVoxelPtrByCoordinates(
+             query_point);
+-        if (voxel == nullptr || voxel->label == BackgroundLabel ||
+-            voxel->label_confidence < 0.5f) {
++        if (voxel == nullptr || voxel->label == BackgroundLabel) {
+             continue;
+         }
++        // Match MeshLabelIntegrator::getInstanceLabel exactly.  The official
++        // instance mesh applies a 0.1 frame-count threshold and does not gate
++        // vertices on LabelVoxel::label_confidence.  This query is used by the
++        // controlled GMM representation replacement, so even a superficially
++        // reasonable extra confidence gate would change the frozen OVI source
++        // partition before compression.
+         labels(index) =
+             integrator_->semantic_instance_label_fusion_ptr_->getInstanceLabel(
+-                voxel->label, excluded_instances);
++                voxel->label, 0.1f, excluded_instances);
+     }
+     return result;
+ }
+-- 
+2.25.1
+

@@ -1,0 +1,16 @@
+{
+  "extends": "outdoor_unified_u7_geometry_identity_v1.json",
+  "condition": "U18: U7 with known proposal-region overrides decided by same-CLIP logit odds against the current base class; missing-vocabulary local completion unchanged",
+  "segmentation": {
+    "lightweight": {
+      "region_override_policy": "within_clip_odds"
+    }
+  },
+  "provenance": {
+    "candidate": "U18",
+    "selection": "Single frozen development ablation on full KITTI-360 0000 and SemanticKITTI08; no scene-specific thresholds or test-aggregate tuning",
+    "unchanged": "U7 FastSAM cache, selected masks, shared CLIP encoder/checkpoint, image-domain missing-vocabulary completion, structure helper, native geometry and lineage, category-agnostic identity evidence, association thresholds, surface decoder and evaluators",
+    "hypothesis": "A known proposal class must compete against the current base class in the same per-region CLIP logit space; an unrelated SegFormer softmax confidence must not veto clear CLIP odds",
+    "limitations": "Region proposal quality and output confidence remain heuristic rather than calibrated probabilities; the frozen ln(2), unique-winner and minimum-quality gates are unchanged"
+  }
+}

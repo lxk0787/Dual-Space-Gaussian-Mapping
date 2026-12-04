@@ -1,0 +1,9 @@
+{
+  "extends": "outdoor_unified_u7_geometry_identity_v1.json",
+  "evaluation": {"online_instance_graph": {"core_partition": {
+    "enabled": true, "minimum_components": 2, "minimum_component_fraction": 0.05,
+    "maximum_dominant_purity": 0.70, "maximum_entities": 8,
+    "minimum_child_points": 5, "relative_distance_margin": 0.15
+  }}},
+  "provenance": {"candidate": "U11", "scope": "decode-only partition; original online graph and semantic frontend unchanged"}
+}

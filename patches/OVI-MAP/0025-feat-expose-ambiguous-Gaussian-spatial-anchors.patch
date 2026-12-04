@@ -1,0 +1,109 @@
+From ad1834d96cf92262d73c2519e0924f102e72b18b Mon Sep 17 00:00:00 2001
+From: lxk0787 <lxk0787@users.noreply.github.com>
+Date: Sun, 2 Aug 2026 13:52:33 +0000
+Subject: [PATCH] feat: expose ambiguous Gaussian spatial anchors
+
+---
+ scripts/backend_runtime.py   | 26 ++++++++++++++++++++++++++
+ scripts/panoptic_mapping_.py | 34 ++++++++++++++++++++++++++++++++++
+ 2 files changed, 60 insertions(+)
+
+diff --git a/scripts/backend_runtime.py b/scripts/backend_runtime.py
+index ba70e19..e0aa39a 100644
+--- a/scripts/backend_runtime.py
++++ b/scripts/backend_runtime.py
+@@ -91,6 +91,15 @@ class BackendRuntime:
+         gmmap_boundary_conditioned_reuse=True,
+         gmmap_reuse_max_aabb_gap_m=0.08,
+         gmmap_conflict_anchor_max_target_ratio=0.50,
++        gmmap_spatial_anchors=False,
++        gmmap_spatial_anchor_voxel_m=0.06,
++        gmmap_spatial_anchor_support_sigma=2.0,
++        gmmap_spatial_anchor_min_points=4,
++        gmmap_spatial_anchor_min_decode_observations=2,
++        gmmap_spatial_anchor_max_per_frame=256,
++        gmmap_spatial_anchor_max_total=8192,
++        gmmap_spatial_anchor_variance_floor=1.0e-4,
++        gmmap_spatial_anchor_association_weight=1.0,
+         gmmap_online_track_stabilization=False,
+         gmmap_online_track_min_positive_frames=5,
+         gmmap_online_track_raw_boundary_constraints=False,
+@@ -189,6 +198,23 @@ class BackendRuntime:
+                     conflict_anchor_max_target_ratio=(
+                         gmmap_conflict_anchor_max_target_ratio
+                     ),
++                    spatial_anchors_enabled=gmmap_spatial_anchors,
++                    spatial_anchor_voxel_m=gmmap_spatial_anchor_voxel_m,
++                    spatial_anchor_support_sigma=gmmap_spatial_anchor_support_sigma,
++                    spatial_anchor_min_points=gmmap_spatial_anchor_min_points,
++                    spatial_anchor_min_decode_observations=(
++                        gmmap_spatial_anchor_min_decode_observations
++                    ),
++                    spatial_anchor_max_per_frame=(
++                        gmmap_spatial_anchor_max_per_frame
++                    ),
++                    spatial_anchor_max_total=gmmap_spatial_anchor_max_total,
++                    spatial_anchor_variance_floor=(
++                        gmmap_spatial_anchor_variance_floor
++                    ),
++                    spatial_anchor_association_weight=(
++                        gmmap_spatial_anchor_association_weight
++                    ),
+                     online_track_stabilization=gmmap_online_track_stabilization,
+                     online_track_min_positive_frames=(
+                         gmmap_online_track_min_positive_frames
+diff --git a/scripts/panoptic_mapping_.py b/scripts/panoptic_mapping_.py
+index 65bbeb7..d218922 100644
+--- a/scripts/panoptic_mapping_.py
++++ b/scripts/panoptic_mapping_.py
+@@ -134,6 +134,21 @@ def parse_args():
+     parse.add_argument(
+         "--gmmap_conflict_anchor_max_target_ratio", type=float, default=0.50
+     )
++    parse.add_argument("--gmmap_spatial_anchors", action="store_true")
++    parse.add_argument("--gmmap_spatial_anchor_voxel_m", type=float, default=0.06)
++    parse.add_argument("--gmmap_spatial_anchor_support_sigma", type=float, default=2.0)
++    parse.add_argument("--gmmap_spatial_anchor_min_points", type=int, default=4)
++    parse.add_argument(
++        "--gmmap_spatial_anchor_min_decode_observations", type=int, default=2
++    )
++    parse.add_argument("--gmmap_spatial_anchor_max_per_frame", type=int, default=256)
++    parse.add_argument("--gmmap_spatial_anchor_max_total", type=int, default=8192)
++    parse.add_argument(
++        "--gmmap_spatial_anchor_variance_floor", type=float, default=1.0e-4
++    )
++    parse.add_argument(
++        "--gmmap_spatial_anchor_association_weight", type=float, default=1.0
++    )
+     parse.add_argument("--gmmap_online_track_stabilization", action="store_true")
+     parse.add_argument("--gmmap_online_track_min_positive_frames", type=int, default=5)
+     parse.add_argument(
+@@ -567,6 +582,25 @@ def main(args):
+         gmmap_conflict_anchor_max_target_ratio=(
+             args.gmmap_conflict_anchor_max_target_ratio
+         ),
++        gmmap_spatial_anchors=args.gmmap_spatial_anchors,
++        gmmap_spatial_anchor_voxel_m=args.gmmap_spatial_anchor_voxel_m,
++        gmmap_spatial_anchor_support_sigma=(
++            args.gmmap_spatial_anchor_support_sigma
++        ),
++        gmmap_spatial_anchor_min_points=args.gmmap_spatial_anchor_min_points,
++        gmmap_spatial_anchor_min_decode_observations=(
++            args.gmmap_spatial_anchor_min_decode_observations
++        ),
++        gmmap_spatial_anchor_max_per_frame=(
++            args.gmmap_spatial_anchor_max_per_frame
++        ),
++        gmmap_spatial_anchor_max_total=args.gmmap_spatial_anchor_max_total,
++        gmmap_spatial_anchor_variance_floor=(
++            args.gmmap_spatial_anchor_variance_floor
++        ),
++        gmmap_spatial_anchor_association_weight=(
++            args.gmmap_spatial_anchor_association_weight
++        ),
+         gmmap_online_track_stabilization=args.gmmap_online_track_stabilization,
+         gmmap_online_track_min_positive_frames=(
+             args.gmmap_online_track_min_positive_frames
+-- 
+2.25.1
+

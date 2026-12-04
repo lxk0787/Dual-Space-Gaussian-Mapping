@@ -1,0 +1,10 @@
+{
+  "extends": "semantickitti_outdoor_v51_verified_proposals_dev.json",
+  "condition": "v55 proposal-only FastSAM-s single-class SA-1B frontend; original frozen semantic evidence",
+  "segmentation": {"class_agnostic_regions": "FastSAM-s via pinned ultralytics 8.3.40"},
+  "protocol": {
+    "instance_proposal_cache_required": "/runs/deadline-20260912-outdoor-dev/fastsam-s/seq08",
+    "change": "Only 2D proposal frontend changes; same RGB, poses, depth, semantic cache, geometry, identity and evaluator",
+    "status": "seq08 development only; not promoted; no target-GT training"
+  }
+}
