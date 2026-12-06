@@ -1,0 +1,15 @@
+{
+  "python": "/data/external/navigation_benchmarks/splatplan-env/bin/python",
+  "cpu_only": true,
+  "files": [
+    "tests/test_dgmm_free_socp_ablation.py",
+    "tests/test_navigation_sparse_free.py",
+    "tests/test_navigation_free_metric_qp.py",
+    "tests/test_navigation_free_conic.py",
+    "tests/test_navigation_ellipsoid_constraints.py"
+  ],
+  "passed": 34,
+  "failed": 0,
+  "warnings": 2,
+  "warning_description": "unfoldNd distutils Version deprecation (unchanged dependency)"
+}

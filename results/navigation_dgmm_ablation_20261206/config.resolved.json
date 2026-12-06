@@ -1,0 +1,67 @@
+{
+  "protocol": "same archived Free-SOCP feasible domains",
+  "frozen_config": {
+    "protocol": "ground-complex-sparse-clearance-v2",
+    "parent": "configs/navigation/free_equations_v1.json",
+    "development_scenes": [
+      "easy_01_offset_doors",
+      "medium_03_pillar_gates",
+      "hard_05_warehouse",
+      "hard_09_two_storey_switchback"
+    ],
+    "development_tasks": [
+      0,
+      1
+    ],
+    "development_seed": 0,
+    "metric_weight": 0.001,
+    "clearance_target_m": 0.023,
+    "clearance_target_rule": "0.1 * fixed 0.23m body radius; nominal support-plane shaping, not calibrated uncertainty or GT-dependent margin",
+    "clearance_weight": 100.0,
+    "clearance_planes_per_segment": 8,
+    "parameter_search": false,
+    "primary_candidate": "splat_clearance_corridor",
+    "new_methods": [
+      "splat_sparse_corridor",
+      "splat_clearance_corridor",
+      "splat_clearance_conic"
+    ],
+    "sphere_radius_m": 0.23,
+    "occupied_sigma": 2.0,
+    "free_proposal_sigma": 3.0,
+    "grid_reopening": false,
+    "seed_shortcutting": false,
+    "query_budget_s": 60,
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "tasks_per_scene": 10,
+    "scenes": 30,
+    "safety": "All original occupied/task/endpoint constraints remain hard. Auxiliary hinge deficit may be nonzero. No GT mesh or evaluation success enters planning/fallback.",
+    "reporting": "Preserve all previous methods and failures; scene-wise paired bootstrap; all30 and exploratory non-development26, not a fresh unseen test claim after previous iteration."
+  },
+  "variants": {
+    "full": {
+      "metric_weight": 0.001,
+      "clearance_weight": 100,
+      "metric": "anisotropic"
+    },
+    "no_metric": {
+      "metric_weight": 0,
+      "clearance_weight": 100
+    },
+    "no_clearance": {
+      "metric_weight": 0.001,
+      "clearance_weight": 0
+    },
+    "isotropic": {
+      "metric_weight": 0.001,
+      "clearance_weight": 100,
+      "metric": "trace(W_active)/n times identity, same center, z entry unchanged in fixed-height case"
+    }
+  },
+  "fixed": "seed path, corridor sequence and A/b, conic transforms/centers, start/end/continuity/degree; no fallback or tuning; original clearance plane indices and centers retained when objective enabled",
+  "no_clearance_projection": "Removing soft auxiliary slacks leaves the projected feasible control-point domain unchanged; the full model permits arbitrarily large nonnegative slacks."
+}

@@ -1,10 +1,21 @@
 # Frozen manuscript evidence
 
-This directory contains the five exact numeric manuscript tables (`*.tex`),
+This directory contains the five exact original numeric manuscript tables (`*.tex`),
 scene/seed evidence, aggregate uncertainty, storage measurements, and paired
 navigation metrics. They are copied from the validated December 4 manuscript
 source, except for this explanatory document. No new experiment has been
 substituted for an existing result.
+
+The December 6 revision adds two targeted, explicitly separate records:
+
+- [`outdoor_diagnostics_20261206.json`](outdoor_diagnostics_20261206.json):
+  audited scene/seed outdoor accuracy, strict instance matching, class-level
+  contributions, and region-logit competition development controls.
+- [`navigation_dgmm_ablation_20261206/`](navigation_dgmm_ablation_20261206/README.md):
+  four-arm exact-domain objective ablation with 3,600 actual request records,
+  paired quality comparisons, confidence intervals, scene specifications and
+  validation receipts. This is a new CPU objective replay, not a replacement
+  for the original matched full-planning timing comparison.
 
 - `evidence_ledger.json`: source digests and full-precision table inputs.
 - `scene_seed_evidence.json`, `aggregate_uncertainties.json`: per-scene/seed

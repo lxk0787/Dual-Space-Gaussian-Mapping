@@ -40,3 +40,25 @@ Planning environment: `test_ground_navigation`, `test_navigation_free_metric_qp`
 The CPU/CUDA contact-agreement gate, matched benchmark and independent verifier
 remain part of the experiment protocol. GPU functionality was not silently
 inferred from the CPU tests.
+
+## December 6 manuscript revision
+
+The released ablation runner, reporter and test were copied byte-for-byte
+from the evaluated implementation. All 10 artifact hashes in its validation
+receipt and the three recorded source hashes match. The all-request CSV
+contains 3,600 rows: 900 request keys and four objective variants per key,
+each with the same domain fingerprint for its four variants. The four success
+counts independently recompute as 900, 785, 889, and 900.
+
+- Navigation regression suite in the original planning environment: 34 passed,
+  two unchanged dependency deprecation warnings. No GPU was allocated.
+- Release path adapter smoke test on `easy_01_offset_doors`: all 120 objective
+  replay/evaluation rows match the published domain fingerprints and acceptance
+  decisions; the full-arm control coordinates match the archived originals.
+- The two revised scientific previews were losslessly rendered from the new
+  paper figure PDFs. The remaining three figure assets and original MP4 release
+  are unchanged. All figure asset hashes match `assets/figure_assets.json`.
+
+Frozen mapping settings, the 445-entry source lock, and the original five
+benchmark tables are unchanged. These checks do not replace the full planning
+campaign or claim a new evaluation of the map frontends.

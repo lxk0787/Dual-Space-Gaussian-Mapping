@@ -207,6 +207,59 @@ iteration cap in this comparison. Independent validation is separate from
 resident-map query timing. See `configs/navigation/free_clearance_v2.json` and
 the [equation ledger](equation_code_ledger.md) for mathematical provenance.
 
+### Fixed-domain Free-SOCP objective ablation (December 6)
+
+The additional study retains **every** archived domain, seed path, endpoint
+pair, occupied half-space, and free-cell constraint of the matched campaign.
+It changes only the free metric or soft-clearance objectives. The equal-strength
+isotropic arm uses the same center and average inverse-metric eigenvalue in
+the active dimensions. This is a CPU replay, not a new full planning or timing
+benchmark. The published results and failure accounting are in
+[`results/navigation_dgmm_ablation_20261206/`](../results/navigation_dgmm_ablation_20261206/README.md).
+
+First complete §4 with the same scene/map/task configuration and retain its
+`workers/`, `evaluated/`, input maps and cached conic atlases. In particular, the
+Free-SOCP worker must have saved the seed path, exact polytope planes,
+free-component IDs and predicted splines for each of the 900 requests.
+The replay requires those prior matched campaign artifacts; the original raw
+campaign and maps are not bundled. Retain the Git revision that generated
+the archive locally, so the report can independently check historical source
+tree identities. Create a fresh ablation output directory; do not point it to
+an older experiment. The two `scripts/*dgmm-free-socp-ablation.py` files are
+byte-identical to the evaluated source. The release wrapper below only adapts
+their input paths to a newly generated local archive (the atlas cache key is
+the SHA-256 prefix of `free_conic_splat.py` used by that campaign).
+
+```bash
+# Use the original-style Linux/Python 3.8 planning environment:
+# numpy 1.24.4, scipy 1.10.1, clarabel 0.9.0.
+export CUDA_VISIBLE_DEVICES='' PYTHONPATH="$PWD/src"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+DGMM_INPUTS=/runs/navigation-ground-field-v1/inputs
+DGMM_ASSETS=/runs/navigation-ground-assets-v3/inputs
+DGMM_ARCHIVE=/runs/dsgm-release-nav-complete
+DGMM_ATLAS=/runs/navigation-free-equations-atlas-v1/$(sha256sum src/gmmapro/navigation/free_conic_splat.py | cut -c1-12)
+DGMM_ABLATION=/runs/dsgm-release-objective-ablation
+
+python release/replay_objective_ablation.py --stage solve \
+  --root "$DGMM_ABLATION" --inputs "$DGMM_INPUTS" \
+  --archive "$DGMM_ARCHIVE" --atlas "$DGMM_ATLAS" --workers 6
+python release/replay_objective_ablation.py --stage evaluate \
+  --root "$DGMM_ABLATION" --inputs "$DGMM_INPUTS" \
+  --archive "$DGMM_ARCHIVE" --atlas "$DGMM_ATLAS" --workers 6
+python release/replay_objective_ablation.py --stage report \
+  --root "$DGMM_ABLATION" --inputs "$DGMM_INPUTS" \
+  --archive "$DGMM_ARCHIVE" --atlas "$DGMM_ATLAS" --assets "$DGMM_ASSETS" \
+  --output /runs/dsgm-release-objective-report
+python -m pytest -q tests/test_dgmm_free_socp_ablation.py
+```
+
+Only replay trusted locally generated atlas files. The original study used
+744 distinct domain fingerprints across 900 requests; no variant rebuilt a
+domain. The full arm reproduced all original accepted requests. The report
+records each of 3,600 variant/request results, solver statuses, paired
+scene-bootstrap intervals, and the exact generator and parameter-gate history.
+
 ## 5. Real-world recorded RGB-D
 
 The Go2-W experiments use data-specific pose recovery, frame selection,

@@ -1,26 +1,26 @@
 {
   "system_overview": {
     "paper_figure": "teaser.pdf",
-    "source_pdf_sha256": "8d1d270a82f5468644d904da684148df7abc001b304995172803bd88f6b74950",
+    "source_pdf_sha256": "a3a7edd9ebd96677c8a28abd47c4e8f7bcd3f0944b7c29d2656ad8a3b8f42ef6",
     "asset": "system_overview.webp",
-    "asset_sha256": "da4d3d1c9bb9c62e2220dd698f3f9cad3156f050b0b051b767ca84d0dce1ec74",
+    "asset_sha256": "72fcbdbf805fb9537134042e9d8ab637725e30151bea5342ff5db54255193011",
     "dimensions": [
       2400,
       1394
     ],
-    "bytes": 1240384,
+    "bytes": 1255232,
     "encoding": "lossless WebP"
   },
   "system_architecture": {
     "paper_figure": "architecture.pdf",
-    "source_pdf_sha256": "a99c09315399094bca04a405cbeec534efde9798d1588678f94ade4a08433fdd",
+    "source_pdf_sha256": "b820d8ebd70661845ac79bc40f737a2aad78966def80b9e6ba296055361453af",
     "asset": "system_architecture.webp",
-    "asset_sha256": "533a6e7312fdd61f976f86416ab8cf679d03f5b083e23f36a80af8c7a654c14a",
+    "asset_sha256": "00f987028d0234335d8f7a53d5a6fee28412c80c655479efa61006f54da7193b",
     "dimensions": [
       2400,
       816
     ],
-    "bytes": 594862,
+    "bytes": 590000,
     "encoding": "lossless WebP"
   },
   "mapping_results": {

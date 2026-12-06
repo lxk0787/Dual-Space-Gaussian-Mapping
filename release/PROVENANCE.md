@@ -53,6 +53,17 @@ No model, parameter, scene, seed, metric, or reported table value was changed
 when preparing this release. See `docs/REPRODUCE.md` for rerun entrypoints and
 `VALIDATION.md` for the checks actually completed on the exported files.
 
+The December 6 title/figure revision retains the frozen mapping/benchmark
+tables and the original `v1.0.0` tag. It adds the actual objective-ablation
+runner and reporter (CPU replay, all 900 original matched domains per arm),
+the exact corresponding regression test, the numeric ablation report, and the
+outdoor result diagnostics. No frozen solver, mapping algorithm, thresholds,
+or existing experimental outcomes were replaced. The separate
+`release/replay_objective_ablation.py` adapter only remaps archive/input/output
+paths to support locally regenerated matched campaigns without editing the
+original experimental scripts. The historical experiment/source fingerprints
+in the ablation report retain their original identifiers.
+
 The snapshot has a source digest inventory (`source_manifest.json`) and
 independent licensing notices. Generated build trees, binary checkpoints,
 credentials, host/proxy configuration, private recording assets and historical

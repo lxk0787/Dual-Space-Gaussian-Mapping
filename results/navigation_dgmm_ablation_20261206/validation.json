@@ -1,0 +1,25 @@
+{
+  "all3600_requests": true,
+  "all900_requests_per_method": true,
+  "shared_domain_per_request": true,
+  "full_replay_success_matches": true,
+  "frozen_solver_evaluator_source_match": true,
+  "max_full_replay_error": {
+    "control_m": 6.867790421694053e-06,
+    "arc_length_m": 1.5197464477978428e-06,
+    "sampled_clearance_m": 4.470348358154297e-07
+  },
+  "unique_domains": 744,
+  "artifact_sha256": {
+    "MANUSCRIPT_TABLE.md": "09c366bebe0fcd2e122c037d2efd591eb6edc87df15fa415e5391ba07a440a18",
+    "README.md": "dbd101c3e2c22c948e93f6e8c045373408f1b5863df96720ad9c7083d85be508",
+    "ablation_table.tex": "db4c008846debb6008894887e84ff43dfa64ac9ddb2cc46ed1e7b1ef665348e5",
+    "aggregate.json": "419dec625b9e9e36ffb513350b61e14a3786337603949e423019cacedf3aa36f",
+    "config.resolved.json": "7d732a30dbb8ec21a3083947ed076dc25f234b01d0bcfbca77b7ee818622992a",
+    "manifest.json": "955f06be027409c0678fb21f51bf649927285d5b26c4b7221fa35397949a23c0",
+    "per_request.csv": "a07cdf9b0e95e294e39bcfe6108edcbcb63c8c9dc27e945d6047612fad228ac1",
+    "scene_protocol.json": "8378be58a51d30129b3962d30505c9ed69f1122413f160fe90834a17d4f165cc",
+    "scene_wise.json": "4773fe9e16bfe5eaf18d10770af5fa5cee69d3083d1f29e663fb2c89f1eb67fb",
+    "tests.json": "4399d01a90da26bea068dbcb831d4b12b8882a651fdcea40f146918beaca75bb"
+  }
+}

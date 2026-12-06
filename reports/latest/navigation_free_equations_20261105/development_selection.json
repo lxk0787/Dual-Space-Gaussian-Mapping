@@ -1,0 +1,31 @@
+{
+  "scores": [
+    {
+      "weight": 0.001,
+      "requests": 24,
+      "physical_successes": 24,
+      "mean_length_ratio": 1.0157679315581125,
+      "source_manifest": "/runs/navigation-free-equations-dev-0.001/manifest.json",
+      "source_manifest_sha256": "3bd60faad76508d94a3fe2d7958f2f4a623fb345952a5845f7a6026f15bbcef6"
+    },
+    {
+      "weight": 0.01,
+      "requests": 24,
+      "physical_successes": 24,
+      "mean_length_ratio": 1.0253655153325332,
+      "source_manifest": "/runs/navigation-free-equations-dev-0.01/manifest.json",
+      "source_manifest_sha256": "05bc189a6307730d3c254113f724b1dc4afc46cc8d469e85da4111dce9080e0a"
+    },
+    {
+      "weight": 0.1,
+      "requests": 24,
+      "physical_successes": 24,
+      "mean_length_ratio": 1.0905787972477794,
+      "source_manifest": "/runs/navigation-free-equations-dev-0.1/manifest.json",
+      "source_manifest_sha256": "8568f1e6c0be45f95b568c3587a2f1bf4411c7370c2eb5d362370c70affeea27"
+    }
+  ],
+  "selected": 0.001,
+  "main_primary": "splat_free_conic_metric",
+  "rule": "Use only four predefined dev scenes, tasks0/1 seed0; prioritize physical success then length, never full aggregate. All 80 dev requests retained under /runs."
+}

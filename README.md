@@ -1,4 +1,4 @@
-# DGMM: Dual-Space Gaussian Mixture Mapping for Open-Vocabulary Retrieval and Navigation
+# DGMM: Compact Semantic Mapping and Motion Planning with Dual-Space Gaussian Mixtures
 
 **Research implementation · IEEE RA-L manuscript companion · December 2026**
 
@@ -69,6 +69,24 @@ column. Indoor query map storage excludes the continuing-integration TSDF
 tracking state. Storage measurements use seed 0; mapping accuracy uses three
 seeds. ² Ten SemanticKITTI sequences contain eligible static instances.
 
+### Outdoor accuracy and instance support
+
+Against the reported Trident baseline, DGMM increases semantic mIoU from 24.8%
+to 27.4% on KITTI-360 and from 21.1% to 26.7% on SemanticKITTI. The paired
+scene-bootstrap gains are 2.60 pp (95% CI 0.34–4.96) and 5.52 pp (3.99–6.87).
+On KITTI-360, gains include terrain, poles and roads, while truck and building
+instances account for most of the semantic-instance AP50 gap (19.7% versus
+30.5%). The class-agnostic AP25 advantage (53.7% versus 52.2%) does not persist
+at AP50 (30.6% versus 38.1%). On SemanticKITTI the semantic-instance AP50
+point estimate improves (25.3% versus 21.9%), consistent with a lower unlabeled
+thing-point fraction (23.2% versus 34.9%); its paired confidence interval includes
+zero. The evaluation compares complete systems, not a single-factor geometry
+substitution. A development comparison isolating same-encoder region-logit
+competition improved mIoU by 1.05 and 0.13 pp on KITTI-360 0000 and
+SemanticKITTI 08 respectively. [Detailed audited results](results/outdoor_diagnostics_20261206.json).
+
+### Motion planning
+
 **Motion planning:** 30 procedurally generated development scenes, 900 requests
 per method, common native Gaussian map and a ground-constrained spherical robot
 (radius 0.23 m), independently checked against the underlying solid geometry.
@@ -86,6 +104,35 @@ execution times. Free-SOCP reduces mean query time by 33.0% relative to the
 ground-adapted Splat-Plan condition. The real-world demonstration uses a
 separate 0.13 m body radius, an 81.30 MB final query map, recorded observations
 and terrain-aware approach plans; it is not a closed-loop robot trial.
+
+### Fixed-domain objective ablation
+
+The December 6 study re-solves every archived Free-SOCP request with the same
+endpoints, continuity constraints, occupied planes and free-space cones, changing
+only objective terms. The isotropic control retains the free-cell center and
+average inverse-metric strength. Success uses all 900 requests per arm; path
+length and minimum sampled clearance differences are variant minus Full on
+pairwise common verified successes.
+
+| Variant | Success (all 900) | Common pairs | Δ length (m), mean [95% CI] | Δ min. clearance (mm), mean [95% CI] |
+|---|---:|---:|---:|---:|
+| Full | 900 (100.00%) | 900 | 0 | 0 |
+| Free metric removed | 785 (87.22%) | 785 | −0.017 [−0.020, −0.014] | −0.998 [−1.806, −0.355] |
+| Soft clearance removed | 889 (98.78%) | 889 | −0.063 [−0.078, −0.049] | −15.739 [−17.440, −13.858] |
+| Equal-strength isotropic metric | 900 (100.00%) | 900 | +0.005 [+0.003, +0.006] | +0.077 [−0.308, +0.427] |
+
+Removing the free metric leads to 115 `AlmostSolved` statuses excluded by
+the frozen solver acceptance rule; all 785 accepted solutions pass independent
+verification. Removing soft clearance produces nine solid intersections and
+two unresolved verification sweeps. The anisotropic metric has a small mean
+length advantage over the equal-strength isotropic control, without a resolved
+success or clearance advantage. The main planning benefit is therefore the
+explicit free-space domain combined with centering and clearance regularization.
+The 30 geometries are development environments previously explored before the
+frozen campaign, not a new held-out test split. Geometry and endpoints are fixed
+across planner seeds; full replication, scene protocol, all 3,600 per-request
+records, and replay checks are in the
+[objective ablation report](results/navigation_dgmm_ablation_20261206/README.md).
 
 ## Getting started
 
@@ -159,7 +206,7 @@ See [copyright and third-party notices](LICENSE-NOTICE.md).
 ## Citation
 
 When referring to this implementation, please cite the accompanying manuscript
-*DGMM: Dual-Space Gaussian Mixture Mapping for Open-Vocabulary Retrieval and Navigation*.
+*DGMM: Compact Semantic Mapping and Motion Planning with Dual-Space Gaussian Mixtures*.
 Bibliographic metadata will be updated when a public archival record is available.
 
 No publication acceptance, DOI or license grant is implied by the availability

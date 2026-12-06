@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "requests": 24,
+  "physical_successes": 24,
+  "config_sha256": "2aaf6ec9ed5ee3dfb74887805bef27c80735968de500c5baea63b423f2b5e06f",
+  "primary_mean_length_ratio": 1.0016985982786686,
+  "rule": "All24 dev requests physically pass; primary mean length ratio <=1.03 against frozen corridor+metric. No parameter search."
+}

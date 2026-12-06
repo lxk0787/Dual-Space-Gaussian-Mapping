@@ -1,0 +1,178 @@
+{
+  "integration_commit": "5c7663ac2eef7ba4945b03dbcbbbd8689dd095cd",
+  "archive_manifest_sha256": "ab914c68872659f9829b2a302e3f57adbd4e90cbf8a739128ef471801af4b0ba",
+  "frozen_solver_and_evaluator_sources": {
+    "src/gmmapro/navigation/sparse_free_spline.py": {
+      "archive": "c4e48749a3442e18d219072280bd76e6fb767c4b1af433f2095a046d1c132efe",
+      "current": "c4e48749a3442e18d219072280bd76e6fb767c4b1af433f2095a046d1c132efe"
+    },
+    "src/gmmapro/navigation/free_metric_qp.py": {
+      "archive": "9ad478be445a6c8f327dd90e491f83b21954ff61f3f0df0a0c097d57a71d6a2e",
+      "current": "9ad478be445a6c8f327dd90e491f83b21954ff61f3f0df0a0c097d57a71d6a2e"
+    },
+    "src/gmmapro/navigation/ground_splat_free.py": {
+      "archive": "69494343b484b8aad58f31814c63c3b79cbcc6700ac7edb8f45ee9e0b7f404ff",
+      "current": "69494343b484b8aad58f31814c63c3b79cbcc6700ac7edb8f45ee9e0b7f404ff"
+    },
+    "src/gmmapro/navigation/pose_spline_contract.py": {
+      "archive": "0040c537ac8a920a6f85175ba73906b2c4d1a5da6d6d106b476b86d187125dce",
+      "current": "0040c537ac8a920a6f85175ba73906b2c4d1a5da6d6d106b476b86d187125dce"
+    },
+    "src/gmmapro/navigation/trajectory_metrics.py": {
+      "archive": "518f78b5ac9872b788f4d1f15d8380ef19aed06582feb620efdda311298ccfaa",
+      "current": "518f78b5ac9872b788f4d1f15d8380ef19aed06582feb620efdda311298ccfaa"
+    },
+    "scripts/run-free-equations-navigation.py": {
+      "archive": "f6914e6ef3b2b9944ad3fd787de902445e4b8700b761e488f9263dd57baa6187",
+      "current": "f6914e6ef3b2b9944ad3fd787de902445e4b8700b761e488f9263dd57baa6187"
+    },
+    "scripts/run-free-clearance-navigation.py": {
+      "archive": "53b824add08c0df9c2ac5edc40008383663f56046fde4664b6a3f1b41faf3f69",
+      "current": "53b824add08c0df9c2ac5edc40008383663f56046fde4664b6a3f1b41faf3f69"
+    },
+    "configs/navigation/free_clearance_v2.json": {
+      "archive": "2aaf6ec9ed5ee3dfb74887805bef27c80735968de500c5baea63b423f2b5e06f",
+      "current": "2aaf6ec9ed5ee3dfb74887805bef27c80735968de500c5baea63b423f2b5e06f"
+    },
+    "src/gmmapro/navigation/free_conic_splat.py": {
+      "archive": "ab1949fcee26182e7fa32926d91976ecc5949042c588ec6ef3cb59a2e1e1bd85",
+      "current": "62ac004af755444eb64484286ef1beda742a30be7e9757ef932441d195ad1278",
+      "used_ConicFreeCell_AST_equal": true,
+      "changed_atlas_index_unused": true
+    }
+  },
+  "scripts": {
+    "scripts/run-dgmm-free-socp-ablation.py": "118f5d382714357c0d8405d4284d3662a8f61900115eb7ea4271a7ebf37378ad",
+    "scripts/report-dgmm-free-socp-ablation.py": "b8009fed19e3e4153d6388122c88d0cec8c23e7b00f583800c20b2fc170a22c2",
+    "src/gmmapro/navigation/sparse_free_spline.py": "c4e48749a3442e18d219072280bd76e6fb767c4b1af433f2095a046d1c132efe"
+  },
+  "raw_output": "/runs/navigation-dgmm-ablation-20261206",
+  "root_solve_receipt": "26e42f7557920328ba0cacbf2bb975e4584910eb538afeac9db70ffdff22f603",
+  "root_evaluation_receipt": "2e558592bb42f3d4f4ff99c76e8a6c3566838bf4046c0a27f1cde51b10b5fe95",
+  "source_sha256_by_scene": {
+    "easy_01_offset_doors": {
+      "solutions": "efe4d38d0b4424f90144762942d1d3bfe6522e3cd8e959cb92f6461c6ac7dc8e",
+      "evaluation": "d0f2ab862c7f71a65fe08051cd88f10d1516396a31508115655b1dd68f62310a"
+    },
+    "easy_02_serpentine_baffles": {
+      "solutions": "21fa23a39542327b078a6192d43ac63c86b0c600d0b25f347667299a5f100712",
+      "evaluation": "920c36736fa62f62dfbbae83aa8f28883f3d847c7d2ffcc1e232de6f823497cc"
+    },
+    "easy_03_pillar_gates": {
+      "solutions": "6b5af64d0d8f5a0a5c4f4ab4d7cd3cc5bb50959865d9f17059953fdc7b722194",
+      "evaluation": "9a25fff44fd59795abfc8d55f3277f5072f82d02cdab75aa807706654d3fed88"
+    },
+    "easy_04_mixed_gates": {
+      "solutions": "2767171012dc8c63d54f4e91790de21d194799cf4f80c7ff4fb7d948272adf8f",
+      "evaluation": "8fb1e294afa7457d326e2cf4622c9c616dc777096c6ec5ab0c5da6023ea7cf98"
+    },
+    "easy_05_warehouse": {
+      "solutions": "ca0e2dde81b975ff9d7c3c1107cbde4921477d4846ed1b61f1dd37158bdefd21",
+      "evaluation": "945f6f763197182e76415da4a9d1fe829cc3763c5e0d7fc98fab5f0ae6067da9"
+    },
+    "easy_06_u_courtyard": {
+      "solutions": "67770ac05a00079d01dd2181a9b1ffe1bb0d6f4b4db250e0219b5b62ab6ce95f",
+      "evaluation": "0e233012575bdad3f111e03d2bc532d1b1996f8e3365a135de61eba3dd7d771d"
+    },
+    "easy_07_island_forks": {
+      "solutions": "5e83067b7aa592f4bd11882fde4325c5801944ca9c1f3d9fca3ee4b1f7482e7c",
+      "evaluation": "832d326e8ab4d140e81744d3cc6ccd3496d28d09f504538cc13ae1b76e2f6db5"
+    },
+    "easy_08_staggered_crates": {
+      "solutions": "3b2b79ef4ff360d3abdc738e4db483f42770112b4409170d65ba614d720bf34f",
+      "evaluation": "13a35291fb701783613f34ca4884d21faa2c8eb09d5401b69d70bac5e14d9de3"
+    },
+    "easy_09_double_courtyard": {
+      "solutions": "4579f86b7afe97d72b3fa979dbb42bc917d39c7f2daf00b169098f338ab41a60",
+      "evaluation": "0bcdaae5e1529da399861420a41c891e7182059faf7cc988cc2fa20aa618ef26"
+    },
+    "easy_10_pillar_labyrinth": {
+      "solutions": "643808afcac8050fcde52e635c6d370d5e315ecb320b5dd37c78a8ab637a21e2",
+      "evaluation": "37617e78aac316b51c18ca86ee1c0e04b0e56155cfb21d29732758dfe0a15a10"
+    },
+    "hard_01_offset_doors": {
+      "solutions": "4e84dbb5173506ea2b0c17eb3b879f16faca1a9acb6bd3f9cab270ac89228021",
+      "evaluation": "f369a648af23a6d2bdb82df5ea4816d5450a68a8b15ee2009743d0b5e0cca5cb"
+    },
+    "hard_02_serpentine_baffles": {
+      "solutions": "622cb55a3ed1c32a74233a7c2c717d0d4ed931f692cd594ec28e2bbdc6f6b345",
+      "evaluation": "0372db6065a7d501792726919f8e3abe0d91f9164736adb24495cf5428128559"
+    },
+    "hard_03_pillar_gates": {
+      "solutions": "f55de2c606bddbb11b75d5d560efdc03303a340c9670eda3600e542d49ec035c",
+      "evaluation": "0c79053dfe433fc21175d2c97d131f3667f1760baf900b1add8c7b97d2b330da"
+    },
+    "hard_04_mixed_gates": {
+      "solutions": "159c4f36444db53f06e8a2a8759910eb560d73ff12f41f5d2953d1539a835aff",
+      "evaluation": "9eb7365a4fd571b3508a00bfda1d96db9e42d65993e0ba6a49788fd037001e96"
+    },
+    "hard_05_warehouse": {
+      "solutions": "1b3eeb721a62acd9175fe9c459dae446d3ac7e144631749fd3dc7078db69786e",
+      "evaluation": "e4fb0990530663dec3244b4f3b551a7487bfb563ada1765bd973d170795e7a7f"
+    },
+    "hard_06_u_courtyard": {
+      "solutions": "fc237cebee92f0e381ebb4c612ee361c6a371c2cc2fd1efc23d6a76d9ad627f9",
+      "evaluation": "f132149cb24f55409163eb09e00676e699ca42673d79f48eb4a2c6d86882192c"
+    },
+    "hard_07_island_forks": {
+      "solutions": "1a819aae21dfb71c6ff13a94a52833f1738fad01b8045b7ef7672e23824f3ff6",
+      "evaluation": "8a863c626e048aa81b3e49ccebf4ac6529b2b866d9d90e28f144304ac3fb1d87"
+    },
+    "hard_08_two_storey_single": {
+      "solutions": "dd9be996d95ac51ed561eb7a9f529166b809abb75885588997ae626b8f8f383f",
+      "evaluation": "d4b4dc04f911a6494c16ecb75f6b410739531605168343d1c5e3c7a6b2ba997e"
+    },
+    "hard_09_two_storey_switchback": {
+      "solutions": "c45924fb736357409331b7b8dfc7602ec48f8b9267f6e2178f992aa0bdf1a51b",
+      "evaluation": "1b2cb7840d5825cbecde786a2499fc28c9eeed1c8e92dbab2f96836caf84dc94"
+    },
+    "hard_10_two_storey_dual": {
+      "solutions": "8f869b2546b158da1725489e410a1223aeed4166d932f5c64d8de76bbc56d224",
+      "evaluation": "99a02efe79fc99def88f21f2ae81a5b70a500411e5535bc208716c9542042d0e"
+    },
+    "medium_01_offset_doors": {
+      "solutions": "53c361d2886c840b97e7dd16973ff7f37bcf7f17d60a6547ac7bdb7dc6787cb1",
+      "evaluation": "a03d768400baff410564eb8e8d5c07f4cece34d64c68040c0a0e7ee9c58eda43"
+    },
+    "medium_02_serpentine_baffles": {
+      "solutions": "25651addd0a43a8f8069e3a5e1658c4f6b82f372edec9faa8f29430f4dd86cb4",
+      "evaluation": "9c86a6aebbbe0fd9cd97b1c0f00fa036a8f2e5adce3527d40de15ccd1a9c9783"
+    },
+    "medium_03_pillar_gates": {
+      "solutions": "a3c861e0803999ad27b32a854d26e324a54bc056e5e60134c8e5b04e37c33495",
+      "evaluation": "cd3177325bb30aa4ced39ea591c1c10c910eb2eba9647f6098059d66065fe873"
+    },
+    "medium_04_mixed_gates": {
+      "solutions": "32ce6cee15ca56c342819bb70331b445abf37e3666fc3f48bd827b1eb51a3335",
+      "evaluation": "12500530d8fa426bae1dc9f19151cdb3aa44eb4a30d243be082226d6e66af787"
+    },
+    "medium_05_warehouse": {
+      "solutions": "21d61da31e6b31e3abcedf2d04a40ad32f10b55705dffb4a53a8eb4afdae8714",
+      "evaluation": "5eb570258cc18c7cf98fd434d7ab3ea9bf1589961d36756bff2eef00895707a7"
+    },
+    "medium_06_u_courtyard": {
+      "solutions": "48d2a23fd8d0bc9643a3fe3ddb23a20a0d2e026ed18fad4c4ac889a4efe8175a",
+      "evaluation": "fd361df99e8462cdf9b63bff552ccd6dadd5e0838081b8eb072d76ef2a7df15c"
+    },
+    "medium_07_island_forks": {
+      "solutions": "c19a67f5c391f05630d0ae7afda3962e6364f5bdf70f49d468c7a452d9fb0bfe",
+      "evaluation": "fc6401b9881d4c43927066e6744cfb0cb191b249a77f4c5829d135389a77c999"
+    },
+    "medium_08_staggered_crates": {
+      "solutions": "10298ce1393aac0efd46ae3df680243633337524261d6fe450332a383cbf1267",
+      "evaluation": "3d42485e3ad1760670457f043d83fa27792a3447bde178572b46caecd897fb6f"
+    },
+    "medium_09_double_courtyard": {
+      "solutions": "8cc75f15cad1ba09de85a2039a0114e5503b11ffe8a4a48e198516b20c4aed7c",
+      "evaluation": "bde1c110e443f80ecd04690300f0e600e016e456233d3238f55a366d290baff4"
+    },
+    "medium_10_pillar_labyrinth": {
+      "solutions": "8f16fadba1535ecba8dc5d88cbc00935398b8e4207f0cc3897fb3eed1c174cc9",
+      "evaluation": "9d85e4edffbcdd5fcccc543504d6c9c61a054c3bee2d23fbc92c2b05b0bd0fd9"
+    }
+  },
+  "python": "3.8.20 | packaged by conda-forge | (default, Sep 30 2024, 17:52:49) \n[GCC 13.3.0]",
+  "numpy": "1.24.4",
+  "cpu_only": true,
+  "device_env": ""
+}
